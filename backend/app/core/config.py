@@ -78,6 +78,12 @@ class Settings(BaseSettings):
     PAYSTACK_WEBHOOK_SECRET: str = ""
 
     # Sentry error tracking — leave blank to disable (safe for local dev).
+    SMS_PROVIDER: str = "console"
+    ADVANTA_API_KEY: str = ""
+    ADVANTA_PARTNER_ID: str = ""
+    ADVANTA_SENDER_ID: str = ""
+    ADVANTA_BASE_URL: str = "https://quicksms.advantasms.com/api/services"
+
     SENTRY_DSN: str = ""
 
     @field_validator("CORS_ORIGINS", mode="before")
