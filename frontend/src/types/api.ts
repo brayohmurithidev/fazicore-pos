@@ -102,6 +102,7 @@ export interface ApiOrderItem {
   unit_id: number | null
   unit_name: string | null
   conversion_factor: number
+  returned_quantity?: number
 }
 
 export interface ApiOrder {

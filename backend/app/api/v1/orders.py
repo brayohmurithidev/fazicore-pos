@@ -11,7 +11,7 @@ from app.core.security import verify_password
 from app.models.user import User, UserRole
 from app.repositories.order import OrderRepository
 from app.repositories.organization import OrganizationRepository
-from app.schemas.order import OrderCreate, OrderEdit, OrderOut, OrderVoid
+from app.schemas.order import OrderCreate, OrderEdit, OrderOut, OrderReturnCreate, OrderReturnOut, OrderVoid
 from app.services import trial as trial_service
 from app.services.order import OrderService
 
@@ -180,6 +180,31 @@ async def void_order(
 
     loaded = await repo.get_with_items(order.id)
     return OrderOut.model_validate(loaded)
+
+
+@router.post("/{order_id}/return", response_model=OrderReturnOut, status_code=status.HTTP_201_CREATED)
+async def return_order_items(
+    order_id: int,
+    body: OrderReturnCreate,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_active_user),
+) -> OrderReturnOut:
+    repo = OrderRepository(session)
+    order = await repo.get_with_items(order_id)
+    if not order or order.org_id != current_user.org_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+
+    # Refunds move money, so a cashier needs a manager or admin PIN
+    if current_user.role == UserRole.CASHIER:
+        if not body.pin:
+            raise HTTPException(status_code=403, detail="A manager or admin PIN is required")
+        actor = await _verify_elevated_pin(body.pin, current_user.org_id, session)
+    else:
+        actor = current_user
+
+    ret = await OrderService(session).return_items(order, actor.id, actor.name, body)
+    await session.commit()
+    return OrderReturnOut.model_validate(ret)
 
 
 @router.patch("/{order_id}", response_model=OrderOut)

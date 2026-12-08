@@ -131,6 +131,41 @@ class OrderItem(Base, TimestampMixin):
     unit_id: Mapped[int | None] = mapped_column(ForeignKey("product_units.id", ondelete="SET NULL"), nullable=True)
     unit_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
     conversion_factor: Mapped[float] = mapped_column(Numeric(10, 4), default=1.0, nullable=False)
+    # How much of this line has been given back by customers (see OrderReturn).
+    returned_quantity: Mapped[float] = mapped_column(QTY, default=0, server_default="0", nullable=False)
 
     order: Mapped["Order"] = relationship("Order", back_populates="items")
     product: Mapped["Product | None"] = relationship("Product", back_populates="order_items")
+
+
+class OrderReturn(Base, TimestampMixin):
+    """Items a customer brought back from a completed sale, and the money given back."""
+    __tablename__ = "order_returns"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), nullable=False, index=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    refund_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    # cash | mpesa | credit_balance (reduces what the customer owes)
+    refund_method: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    restocked: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_by_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+    items: Mapped[list["OrderReturnItem"]] = relationship(
+        "OrderReturnItem", back_populates="order_return", cascade="all, delete-orphan"
+    )
+
+
+class OrderReturnItem(Base):
+    __tablename__ = "order_return_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    return_id: Mapped[int] = mapped_column(ForeignKey("order_returns.id", ondelete="CASCADE"), nullable=False, index=True)
+    order_item_id: Mapped[int] = mapped_column(ForeignKey("order_items.id", ondelete="CASCADE"), nullable=False)
+    product_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    quantity: Mapped[float] = mapped_column(QTY, nullable=False)
+    amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+
+    order_return: Mapped["OrderReturn"] = relationship("OrderReturn", back_populates="items")

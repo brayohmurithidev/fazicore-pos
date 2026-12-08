@@ -5,7 +5,7 @@ from app.models.category import Category
 from app.models.product import Product
 from app.models.customer import Customer
 from app.models.credit_payment import CreditPayment
-from app.models.order import Order, OrderItem
+from app.models.order import Order, OrderItem, OrderReturn, OrderReturnItem
 from app.models.inventory import Inventory, InventoryTransaction
 from app.models.purchase_order import PurchaseOrder, PurchaseOrderItem
 from app.models.supplier import Supplier
@@ -35,6 +35,8 @@ __all__ = [
     "CreditPayment",
     "Order",
     "OrderItem",
+    "OrderReturn",
+    "OrderReturnItem",
     "Inventory",
     "InventoryTransaction",
     "PurchaseOrder",
