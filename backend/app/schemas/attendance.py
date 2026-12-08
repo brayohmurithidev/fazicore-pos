@@ -27,3 +27,7 @@ class ClockOutRequest(BaseModel):
     attendance_id: int
     closing_cash: float | None = None
     shift_notes: str | None = None
+
+
+class OpeningFloatRequest(BaseModel):
+    opening_float: float

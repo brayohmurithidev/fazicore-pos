@@ -173,8 +173,14 @@ export function useClockIn() {
 }
 
 export function useClockOut() {
-  return useMutation<ApiAttendance, Error, { attendance_id: number }>({
+  return useMutation<ApiAttendance, Error, { attendance_id: number; closing_cash?: number }>({
     mutationFn: (body) => api.post('/attendance/clock-out', body).then((r) => r.data),
+  })
+}
+
+export function useSetOpeningFloat() {
+  return useMutation<ApiAttendance, Error, { opening_float: number }>({
+    mutationFn: (body) => api.post('/attendance/opening-float', body).then((r) => r.data),
   })
 }
 

@@ -5,9 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
 from app.core.deps import get_current_active_user
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.repositories.attendance import AttendanceRepository
-from app.schemas.attendance import AttendanceOut, ClockInRequest, ClockOutRequest
+from app.schemas.attendance import AttendanceOut, ClockInRequest, ClockOutRequest, OpeningFloatRequest
 
 router = APIRouter(prefix="/attendance", tags=["attendance"])
 
@@ -49,9 +49,31 @@ async def clock_out(
     current_user: User = Depends(get_current_active_user),
 ) -> AttendanceOut:
     repo = AttendanceRepository(session)
+    # Only your own shift (or another in your shop, for a manager) can be closed
+    mine = await repo.get_by_id(body.attendance_id)
+    if mine is None or mine.org_id != current_user.org_id or (
+        mine.user_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.MANAGER)
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attendance record not found")
     record = await repo.clock_out(body.attendance_id, body.closing_cash, body.shift_notes)
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attendance record not found")
+    return _out(record)
+
+
+@router.post("/opening-float", response_model=AttendanceOut)
+async def set_opening_float(
+    body: OpeningFloatRequest,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_active_user),
+) -> AttendanceOut:
+    """Record the cash the till started the shift with (only while the shift is open)."""
+    repo = AttendanceRepository(session)
+    record = await repo.get_active(current_user.id)
+    if record is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No open shift")
+    record.opening_float = body.opening_float
+    await session.commit()
     return _out(record)
 
 

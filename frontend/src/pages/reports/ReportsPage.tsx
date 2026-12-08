@@ -205,7 +205,7 @@ function ShiftTab() {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
                     <div><div className="text-xs text-gray-500 mb-0.5">Sales</div><div className="font-semibold">{fmt(shift.sales_total)}</div><div className="text-xs text-gray-400">{shift.sales_count} orders</div></div>
                     <div><div className="text-xs text-gray-500 mb-0.5">Opening Float</div><div className="font-semibold">{shift.opening_float != null ? fmt(shift.opening_float) : '—'}</div></div>
-                    <div><div className="text-xs text-gray-500 mb-0.5">Expected Cash</div><div className="font-semibold">{fmt(shift.expected_cash)}</div><div className="text-xs text-gray-400">Float + Cash Sales</div></div>
+                    <div><div className="text-xs text-gray-500 mb-0.5">Expected Cash</div><div className="font-semibold">{fmt(shift.expected_cash)}</div><div className="text-xs text-gray-400">Float + cash sales{(shift.cash_refunds ?? 0) > 0 ? ` − ${fmt(shift.cash_refunds ?? 0)} refunds` : ''}</div></div>
                     <div>
                       <div className="text-xs text-gray-500 mb-0.5">Closing Cash</div>
                       <div className="font-semibold">{shift.closing_cash != null ? fmt(shift.closing_cash) : '—'}</div>
