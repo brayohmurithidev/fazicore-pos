@@ -98,6 +98,20 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  /// Apply an incremental catalog change: replace the changed rows, drop the
+  /// removed ones. Everything else stays as it was.
+  Future<void> applyProductDelta({
+    required List<LocalProductsCompanion> upserts,
+    required List<int> deleteIds,
+  }) async {
+    await batch((b) {
+      if (deleteIds.isNotEmpty) {
+        b.deleteWhere(localProducts, (t) => t.id.isIn(deleteIds));
+      }
+      b.insertAllOnConflictUpdate(localProducts, upserts);
+    });
+  }
+
   Future<List<LocalCustomer>> allCustomers() =>
       (select(localCustomers)..orderBy([(t) => OrderingTerm(expression: t.name)])).get();
 
