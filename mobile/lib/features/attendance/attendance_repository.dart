@@ -59,3 +59,32 @@ final attendanceProvider =
       .map((e) => AttendanceRecord.fromJson(e as Map<String, dynamic>))
       .toList();
 });
+
+/// GET /attendance/status: my open shift, or null when I am clocked out.
+final myShiftProvider = FutureProvider.autoDispose<AttendanceRecord?>((ref) async {
+  final res = await ref.read(apiClientProvider).dio.get('/attendance/status');
+  if (res.data == null || res.data == '') return null;
+  return AttendanceRecord.fromJson(res.data as Map<String, dynamic>);
+});
+
+void _refreshShifts(WidgetRef ref) {
+  ref.invalidate(myShiftProvider);
+  ref.invalidate(attendanceProvider);
+}
+
+/// Starts my shift. [openingFloat] is the cash already in the drawer (optional).
+Future<void> clockIn(WidgetRef ref, {double? openingFloat}) async {
+  await ref.read(apiClientProvider).dio.post('/attendance/clock-in', data: {
+    if (openingFloat != null) 'opening_float': openingFloat,
+  });
+  _refreshShifts(ref);
+}
+
+/// Ends my shift. [closingCash] is the counted drawer total (optional).
+Future<void> clockOut(WidgetRef ref, int attendanceId, {double? closingCash}) async {
+  await ref.read(apiClientProvider).dio.post('/attendance/clock-out', data: {
+    'attendance_id': attendanceId,
+    if (closingCash != null) 'closing_cash': closingCash,
+  });
+  _refreshShifts(ref);
+}

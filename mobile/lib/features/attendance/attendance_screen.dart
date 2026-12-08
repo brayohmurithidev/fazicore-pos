@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -39,9 +40,14 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Attendance')),
       body: RefreshIndicator(
-        onRefresh: () async => ref.refresh(attendanceProvider(_dateKey).future),
+        onRefresh: () async {
+          ref.invalidate(myShiftProvider);
+          ref.invalidate(attendanceProvider(_dateKey));
+          await ref.read(attendanceProvider(_dateKey).future);
+        },
         child: Column(
           children: [
+            const _MyShiftCard(),
             // Date navigator
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -307,6 +313,134 @@ class _ShiftCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks for a cash amount. Returns the amount, null for "skip", or
+/// [_cancelled] when the person backs out.
+const _cancelled = -1.0;
+
+Future<double?> _askCash(BuildContext context, {required bool opening}) {
+  final ctrl = TextEditingController();
+  return showDialog<double?>(
+    context: context,
+    builder: (_) => AlertDialog(
+      title: Text(opening ? 'Starting cash' : 'Count the cash drawer'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            opening
+                ? 'How much cash is in the drawer right now? We use this to check your cash at the end of the day.'
+                : 'Count the cash in the drawer and enter the total. Your manager will see if it matches the sales.',
+            style: const TextStyle(color: Colors.grey),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: ctrl,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+            decoration: const InputDecoration(
+                labelText: 'Amount', prefixText: 'KES ', border: OutlineInputBorder()),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, _cancelled),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, null),
+          child: Text(opening ? 'Skip' : 'Clock out without counting'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final v = double.tryParse(ctrl.text.trim());
+            if (v != null) Navigator.pop(context, v);
+          },
+          child: Text(opening ? 'Save' : 'Save and clock out'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// My own shift: clock in with the starting cash, clock out with the cash count.
+class _MyShiftCard extends ConsumerStatefulWidget {
+  const _MyShiftCard();
+
+  @override
+  ConsumerState<_MyShiftCard> createState() => _MyShiftCardState();
+}
+
+class _MyShiftCardState extends ConsumerState<_MyShiftCard> {
+  bool _busy = false;
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiError(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _in() async {
+    final v = await _askCash(context, opening: true);
+    if (v == _cancelled || !mounted) return;
+    await _run(() => clockIn(ref, openingFloat: v));
+  }
+
+  Future<void> _out(AttendanceRecord r) async {
+    final v = await _askCash(context, opening: false);
+    if (v == _cancelled || !mounted) return;
+    await _run(() => clockOut(ref, r.id, closingCash: v));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final async = ref.watch(myShiftProvider);
+    final shift = async.valueOrNull;
+    if (async.isLoading && shift == null) return const SizedBox(height: 4);
+    final on = shift != null;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Icon(Icons.circle, size: 10, color: on ? Colors.green : Colors.grey),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(on ? 'You are clocked in' : 'You are clocked out',
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  if (on)
+                    Text(
+                      'Since ${DateFormat('h:mm a').format(shift.clockIn.toLocal())}'
+                      '${shift.openingFloat != null ? ' · Float ${kes(shift.openingFloat!)}' : ''}',
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                ],
+              ),
+            ),
+            FilledButton(
+              onPressed: _busy ? null : (on ? () => _out(shift) : _in),
+              child: Text(on ? 'Clock out' : 'Clock in'),
+            ),
           ],
         ),
       ),
