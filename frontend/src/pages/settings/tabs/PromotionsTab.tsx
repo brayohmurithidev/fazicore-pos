@@ -67,7 +67,7 @@ export function PromotionsTab() {
   const toForm = ({ id: _id, ...rest }: Promotion): PromotionInput => rest
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-gray-900">Offers</h2>

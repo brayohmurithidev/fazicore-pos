@@ -397,15 +397,15 @@ function CartItemRow({ item, offer, maxQty, catColor, onQty, onRemove, onItemDis
 
         <div className="flex-1 min-w-0">
           <div className="text-[13px] font-semibold text-gray-900 truncate">{item.name}</div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] text-gray-400">{fmtKES(item.price)} / {item.selectedUnit.name}</span>
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="text-[11px] text-gray-400 whitespace-nowrap">{fmtKES(item.price)} / {item.selectedUnit.name}</span>
             {item.itemDiscount > 0 && (
               <span className="text-[10px] font-semibold text-green-600 bg-green-50 px-1 rounded">
                 -{item.itemDiscount}%
               </span>
             )}
             {offer && (
-              <span className="max-w-[150px] truncate text-[10px] font-semibold text-amber-700 bg-amber-50 px-1 rounded" title={offer.label}>
+              <span className="max-w-full truncate text-[10px] font-semibold text-amber-700 bg-amber-50 px-1 rounded" title={offer.label}>
                 {offer.label} −{fmtKES(offer.amount)}
               </span>
             )}
