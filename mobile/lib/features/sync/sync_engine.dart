@@ -10,11 +10,14 @@ import '../../core/db/app_database.dart';
 import '../../core/providers.dart';
 import '../printing/printer_service.dart';
 import '../sell/catalog_providers.dart';
+import 'catalog_delta.dart';
 
 const _kProductsSync = 'products_last_sync';
 const _kCustomersSync = 'customers_last_sync';
 // Stores JSON: {"has_variants": [id,...], "is_variant": [id,...], "variants": {parentId: [{...}]}}
 const _kVariantMeta = 'variant_meta';
+// Highest server change id applied locally; lets the next sync fetch only what changed.
+const _kCatalogCursor = 'catalog_cursor';
 const _uuid = Uuid();
 
 class SyncState {
@@ -148,6 +151,83 @@ class SyncController extends StateNotifier<SyncState> {
 
   // ── Pull ──────────────────────────────────────────────────────────────────
   Future<void> _pullProducts() async {
+    final saved = int.tryParse(await _db.getMeta(_kCatalogCursor) ?? '');
+    if (saved != null && await _tryDeltaPull(saved)) return;
+    await _fullPullProducts();
+  }
+
+  /// Asks the server what changed since [since] and applies it. Returns false
+  /// when the whole catalog should be pulled instead (the server said so, a
+  /// variant is involved, or the server is too old to know this endpoint).
+  Future<bool> _tryDeltaPull(int since) async {
+    try {
+      final res = await _api.dio.get('/sync/catalog-changes', queryParameters: {'since': since});
+      final delta = CatalogDelta.fromJson(res.data as Map<String, dynamic>);
+      final meta = await _readVariantMeta();
+      if (delta.needsFullPull(variantParentIds: meta.parents, variantChildIds: meta.children)) {
+        return false;
+      }
+      await _db.applyProductDelta(
+        upserts: delta.products.map(_productRow).toList(),
+        deleteIds: delta.deletedIds,
+      );
+      await _db.setMeta(_kCatalogCursor, delta.cursor.toString());
+      await _db.setMeta(_kProductsSync, DateTime.now().toIso8601String());
+      return true;
+    } catch (_) {
+      return false; // any doubt: fall back to the full pull, which is always right
+    }
+  }
+
+  Future<({Set<int> parents, Set<int> children})> _readVariantMeta() async {
+    final raw = await _db.getMeta(_kVariantMeta);
+    final parents = <int>{};
+    final children = <int>{};
+    if (raw != null) {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      parents.addAll(((m['has_variants'] as List?) ?? const []).map((e) => (e as num).toInt()));
+      final variants = (m['variants'] as Map?) ?? const {};
+      for (final list in variants.values) {
+        for (final v in (list as List)) {
+          final id = (v as Map)['id'];
+          if (id is num) children.add(id.toInt());
+        }
+      }
+    }
+    return (parents: parents, children: children);
+  }
+
+  /// One cursor read *before* the full pull, so a change that lands while we
+  /// download is replayed on the next delta rather than lost.
+  Future<int?> _fetchCursor() async {
+    try {
+      final res = await _api.dio.get('/sync/catalog-changes');
+      return ((res.data as Map)['cursor'] as num?)?.toInt();
+    } catch (_) {
+      return null; // older server without the endpoint: keep full pulls
+    }
+  }
+
+  LocalProductsCompanion _productRow(Map<String, dynamic> j) => LocalProductsCompanion.insert(
+        id: Value(j['id'] as int),
+        name: j['name'] as String,
+        price: (j['price'] ?? 0).toDouble(),
+        cost: Value((j['cost'] as num?)?.toDouble()),
+        sku: Value(j['sku'] as String?),
+        barcode: Value(j['barcode'] as String?),
+        unit: Value((j['unit'] ?? 'pcs').toString()),
+        categoryId: Value(j['category_id'] as int?),
+        categoryName: Value(j['category_name'] as String?),
+        stockQuantity: Value((j['stock_quantity'] ?? 0) as int),
+        minStock: Value((j['min_stock'] ?? 0) as int),
+        imageUrl: Value(j['image_url'] as String?),
+        vatRate: Value((j['vat_rate'] ?? 0).toDouble()),
+        isActive: Value((j['is_active'] ?? true) as bool),
+        trackInventory: Value((j['track_inventory'] ?? true) as bool),
+      );
+
+  Future<void> _fullPullProducts() async {
+    final cursor = await _fetchCursor();
     final rows = <LocalProductsCompanion>[];
     final allPages = <Map<String, dynamic>>[];
     var skip = 0;
@@ -159,29 +239,14 @@ class SyncController extends StateNotifier<SyncState> {
       for (final j in page) {
         // Skip child variants from the local catalog — they are only reachable via the picker
         if ((j['parent_product_id'] as int?) != null) continue;
-        rows.add(LocalProductsCompanion.insert(
-          id: Value(j['id'] as int),
-          name: j['name'] as String,
-          price: (j['price'] ?? 0).toDouble(),
-          cost: Value((j['cost'] as num?)?.toDouble()),
-          sku: Value(j['sku'] as String?),
-          barcode: Value(j['barcode'] as String?),
-          unit: Value((j['unit'] ?? 'pcs').toString()),
-          categoryId: Value(j['category_id'] as int?),
-          categoryName: Value(j['category_name'] as String?),
-          stockQuantity: Value((j['stock_quantity'] ?? 0) as int),
-          minStock: Value((j['min_stock'] ?? 0) as int),
-          imageUrl: Value(j['image_url'] as String?),
-          vatRate: Value((j['vat_rate'] ?? 0).toDouble()),
-          isActive: Value((j['is_active'] ?? true) as bool),
-          trackInventory: Value((j['track_inventory'] ?? true) as bool),
-        ));
+        rows.add(_productRow(j));
       }
       if (page.length < limit) break;
       skip += limit;
     }
     await _db.replaceProducts(rows);
     await _db.setMeta(_kProductsSync, DateTime.now().toIso8601String());
+    if (cursor != null) await _db.setMeta(_kCatalogCursor, cursor.toString());
 
     // Persist variant metadata so the sell screen can show the picker without extra API calls.
     final hasVariants = <int>[];
