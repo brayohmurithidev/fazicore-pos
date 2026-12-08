@@ -109,6 +109,11 @@ class ManageStoreScreen extends ConsumerWidget {
                 title: 'Purchase Orders',
                 onTap: () => context.push('/purchase-orders'),
               ),
+              _Row(
+                icon: Icons.fact_check_outlined,
+                title: 'Stock take',
+                onTap: () => context.push('/stock-take'),
+              ),
               if ((branches?.length ?? 0) > 1)
                 _Row(
                   icon: Icons.swap_horiz,

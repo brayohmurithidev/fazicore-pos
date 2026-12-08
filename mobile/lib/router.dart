@@ -9,6 +9,7 @@ import 'features/customers/customer_detail_screen.dart';
 import 'features/customers/customers_screen.dart';
 import 'features/etims/etims_screen.dart';
 import 'features/inventory/inventory_screen.dart';
+import 'features/stock_take/stock_take_screen.dart';
 import 'features/loyalty/loyalty_screen.dart';
 import 'features/manage/branches_screen.dart';
 import 'features/manage/business_info_screen.dart';
@@ -78,6 +79,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/purchase-orders/:id',
         builder: (_, state) =>
             PurchaseOrderDetailScreen(orderId: int.parse(state.pathParameters['id']!)),
+      ),
+      GoRoute(path: '/stock-take', builder: (_, __) => const StockTakeScreen()),
+      GoRoute(
+        path: '/stock-take/:id',
+        builder: (_, state) =>
+            StockTakeDetailScreen(countId: int.parse(state.pathParameters['id']!)),
       ),
       GoRoute(path: '/stock-transfers', builder: (_, __) => const StockTransfersScreen()),
       GoRoute(
