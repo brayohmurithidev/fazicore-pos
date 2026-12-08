@@ -78,6 +78,11 @@ class Settings(BaseSettings):
     PAYSTACK_WEBHOOK_SECRET: str = ""
 
     # Sentry error tracking — leave blank to disable (safe for local dev).
+    # Self-serve signup
+    SIGNUP_ENABLED: bool = True
+    SIGNUP_TRIAL_PLAN_SLUG: str = "starter"
+    SIGNUP_MAX_TRIALS_PER_DEVICE: int = 2
+
     SMS_PROVIDER: str = "console"
     ADVANTA_API_KEY: str = ""
     ADVANTA_PARTNER_ID: str = ""
