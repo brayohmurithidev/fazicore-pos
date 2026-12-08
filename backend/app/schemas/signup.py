@@ -44,6 +44,6 @@ class SignupResult(BaseModel):
     token_type: str = "bearer"
     org_slug: str
     org_name: str
-    trial_ends_at: str
+    trial_ends_at: str | None = None  # null until the first sale starts the clock
     user: UserOut
     preset: PresetOut

@@ -82,6 +82,9 @@ class Settings(BaseSettings):
     SIGNUP_ENABLED: bool = True
     SIGNUP_TRIAL_PLAN_SLUG: str = "starter"
     SIGNUP_MAX_TRIALS_PER_DEVICE: int = 2
+    # Trial runs from the first sale; if no sale in this many days it starts anyway.
+    TRIAL_IDLE_DAYS: int = 14
+    FREE_PLAN_SLUG: str = "free"
 
     SMS_PROVIDER: str = "console"
     ADVANTA_API_KEY: str = ""
