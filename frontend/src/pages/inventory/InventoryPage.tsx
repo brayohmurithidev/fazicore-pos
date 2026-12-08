@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router'
+import { StockTakeTab } from './StockTakeTab'
 import { downloadTextFile, buildCSV, downloadXlsx, openPrintHtml } from '@/lib/download'
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
@@ -3809,7 +3810,7 @@ function ReportsTab({ products, branchId, isMultiBranch }: { products: ApiProduc
 
 // ── Main Page ─────────────────────────────────────────────────────────────
 
-type Tab = 'products' | 'categories' | 'orders' | 'transfers' | 'suppliers' | 'reports'
+type Tab = 'products' | 'categories' | 'orders' | 'transfers' | 'suppliers' | 'stocktake' | 'reports'
 
 export function InventoryPage() {
   const { user } = useAuthStore()
@@ -3819,6 +3820,7 @@ export function InventoryPage() {
   // STOCK can reach this page too, otherwise stock-takers would gain access
   // they never had.
   const isManagerOrAbove = user?.role === 'admin' || user?.role === 'manager'
+  const canStockTake = isManagerOrAbove || user?.role === 'stock'
   const hasSupplierMgmt = useFeature('supplier_management')
   const [tab, setTab] = useState<Tab>('products')
   const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null)
@@ -3847,10 +3849,12 @@ export function InventoryPage() {
     ...(isManagerOrAbove && hasSupplierMgmt ? [{ id: 'orders' as Tab, label: 'Purchase Orders', count: pendingPOs || undefined }] : []),
     ...(isManagerOrAbove && isMultiBranch ? [{ id: 'transfers' as Tab, label: 'Transfers' }] : []),
     ...(isManagerOrAbove && hasSupplierMgmt ? [{ id: 'suppliers' as Tab, label: 'Suppliers' }] : []),
+    ...(canStockTake ? [{ id: 'stocktake' as Tab, label: 'Stock take' }] : []),
     { id: 'reports', label: 'Reports', count: lowCount + outCount || undefined },
   ]
 
   // Reset to products if active tab becomes hidden
+  if (tab === 'stocktake' && !canStockTake) setTab('products')
   if (tab === 'transfers' && (!isMultiBranch || !isManagerOrAbove)) setTab('products')
   if ((tab === 'orders' || tab === 'suppliers') && (!hasSupplierMgmt || !isManagerOrAbove)) setTab('products')
 
@@ -3933,6 +3937,7 @@ export function InventoryPage() {
       </div>
 
       {tab === 'products' && <ProductsTab branchId={effectiveBranchId} />}
+      {tab === 'stocktake' && canStockTake && <StockTakeTab branchId={effectiveBranchId} />}
       {tab === 'categories' && <CategoriesTab isAdmin={isAdmin} />}
       {tab === 'orders' && <PurchaseOrdersTab products={products} branches={branches} />}
       {tab === 'transfers' && <TransfersTab products={products} branches={branches} />}

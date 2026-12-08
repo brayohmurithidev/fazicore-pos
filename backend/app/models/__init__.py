@@ -22,9 +22,12 @@ from app.models.loyalty import LoyaltySettings, PointsTransaction
 from app.models.etims import EtimsConfig, EtimsSubmission
 from app.models.catalog_change import CatalogChange
 from app.models.trial_claim import TrialClaim
+from app.models.stock_count import StockCount, StockCountLine
 
 __all__ = [
     "TrialClaim",
+    "StockCount",
+    "StockCountLine",
     "CatalogChange",
     "Organization",
     "Branch",
