@@ -6,6 +6,7 @@ from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, Numeric, St
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.models.types import QTY
 from app.models.base import TimestampMixin
 
 
@@ -122,7 +123,7 @@ class OrderItem(Base, TimestampMixin):
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
     product_name: Mapped[str] = mapped_column(String(200), nullable=False)
     product_sku: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    quantity: Mapped[float] = mapped_column(QTY, nullable=False)
     unit_price: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
     discount_amount: Mapped[float] = mapped_column(Numeric(10, 2), default=0, nullable=False)
     total: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)

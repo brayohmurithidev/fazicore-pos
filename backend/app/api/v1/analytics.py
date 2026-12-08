@@ -6,6 +6,8 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
+
+from app.schemas.qty import Qty
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -60,8 +62,8 @@ class ReorderSuggestion(BaseModel):
     unit: str
     branch_id: int | None
     branch_name: str | None
-    current_stock: int
-    min_stock: int
+    current_stock: Qty
+    min_stock: Qty
     avg_daily_sales: float
     days_remaining: float | None  # None = no sales data
     suggested_reorder_qty: int
@@ -125,9 +127,9 @@ async def reorder_suggestions(
 
         lead_time = 7
         if avg_daily > 0:
-            suggested = max(0, int(avg_daily * (lead_time + 14)) - inv.quantity)
+            suggested = max(0, int(avg_daily * (lead_time + 14) - inv.quantity))
         else:
-            suggested = max(0, product.min_stock - inv.quantity)
+            suggested = max(0, int(product.min_stock - inv.quantity))
 
         if days_remaining is None:
             urgency = "no_sales"

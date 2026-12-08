@@ -255,3 +255,37 @@ async def test_idempotency_key_is_not_matched_across_organisations(session, shop
     # The other shop never receives our order back.
     assert exc.value.status_code == 409
     assert mine.org_id == shop.org.id
+
+
+# ── Decimal quantities (kg / litres) ─────────────────────────────────────────
+
+async def test_fractional_quantity_sells_and_deducts_exactly(session, shop):
+    shop.inv.quantity = 10
+    await session.flush()
+    data = _order(shop, qty=2.5)
+    order = await _create(session, shop, data)
+    from app.models.order import OrderItem
+
+    item = await session.scalar(select(OrderItem).where(OrderItem.order_id == order.id))
+    assert item.quantity == 2.5
+    await session.refresh(shop.inv)
+    assert shop.inv.quantity == 7.5
+
+
+async def test_repeated_fractions_do_not_drift(session, shop):
+    shop.inv.quantity = 1
+    await session.flush()
+    for _ in range(10):
+        await _create(session, shop, _order(shop, qty=0.1, recorded_at_till=True))
+    await session.refresh(shop.inv)
+    assert shop.inv.quantity == pytest.approx(0.0, abs=1e-9)
+
+
+def test_whole_quantities_serialise_as_integers_for_old_clients():
+    from app.schemas.order import OrderItemCreate
+
+    whole = OrderItemCreate(product_id=1, product_name="x", quantity=3, unit_price=10)
+    frac = OrderItemCreate(product_id=1, product_name="x", quantity=0.25, unit_price=10)
+    assert whole.model_dump(mode="json")["quantity"] == 3
+    assert isinstance(whole.model_dump(mode="json")["quantity"], int)
+    assert frac.model_dump(mode="json")["quantity"] == 0.25

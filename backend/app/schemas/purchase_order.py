@@ -2,13 +2,15 @@ from datetime import date, datetime
 
 from pydantic import BaseModel
 
+from app.schemas.qty import Qty
+
 from app.models.purchase_order import POStatus
 
 
 class POItemCreate(BaseModel):
     product_id: int | None = None
     product_name: str | None = None
-    quantity: int
+    quantity: Qty
     unit_cost: float
     expiry_date: date | None = None
     unit_id: int | None = None
@@ -26,7 +28,7 @@ class POItemOut(BaseModel):
     id: int
     product_id: int | None
     product_name: str
-    quantity: int
+    quantity: Qty
     unit_cost: float
     expiry_date: date | None = None
     unit_id: int | None = None

@@ -6,6 +6,8 @@ from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
+
+from app.schemas.qty import Qty
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -297,8 +299,8 @@ class StockLevelItem(BaseModel):
     category_name: str | None
     branch_id: int | None
     branch_name: str | None
-    quantity: int
-    min_stock: int
+    quantity: Qty
+    min_stock: Qty
     cost: float
     price: float
     stock_value: float

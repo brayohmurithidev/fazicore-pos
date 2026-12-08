@@ -16,7 +16,7 @@ class InventoryService:
         self,
         product_id: int,
         branch_id: int | None,
-        qty_change: int,
+        qty_change: float,
         type: TransactionType,
         performed_by: int,
         notes: str | None,
@@ -67,7 +67,7 @@ class InventoryService:
         from_branch_id: int,
         to_branch_id: int,
         product_id: int,
-        qty: int,
+        qty: float,
         performed_by: int,
     ) -> None:
         from_inv = await self.inventory_repo.get_by_product_branch(product_id, from_branch_id)

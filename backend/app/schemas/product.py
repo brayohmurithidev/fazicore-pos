@@ -3,6 +3,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.schemas.qty import Qty
+
 
 class ProductUnitCreate(BaseModel):
     name: str
@@ -49,7 +51,7 @@ class ProductCreate(BaseModel):
     unit: str = "piece"
     vat_rate: float = 0.16
     expiry_date: date | None = None
-    min_stock: int = 10
+    min_stock: Qty = 10
     track_inventory: bool = True
     initial_stock: int = 0
     # When creating a variant-parent, pass the attribute options here.
@@ -73,7 +75,7 @@ class ProductUpdate(BaseModel):
     unit: str | None = None
     vat_rate: float | None = None
     expiry_date: date | None = None
-    min_stock: int | None = None
+    min_stock: Qty | None = None
     is_active: bool | None = None
     track_inventory: bool | None = None
     variant_options: dict[str, list[str]] | None = None
@@ -109,7 +111,7 @@ class ProductVariantOut(BaseModel):
     price: float
     cost: float | None
     attributes: dict[str, Any] | None
-    stock_quantity: int = 0
+    stock_quantity: Qty = 0
     is_active: bool
 
     model_config = {"from_attributes": True}
@@ -131,10 +133,10 @@ class ProductOut(BaseModel):
     unit: str
     vat_rate: float
     expiry_date: date | None
-    min_stock: int
+    min_stock: Qty
     is_active: bool
     track_inventory: bool
-    stock_quantity: int = 0
+    stock_quantity: Qty = 0
     units: list[ProductUnitOut] = []
     created_at: datetime
     parent_product_id: int | None = None

@@ -122,7 +122,7 @@ class OrderService:
                         )
                     if inv is not None:
                         # Base units to deduct = sold qty × conversion factor
-                        base_qty = round(item_data.quantity * item_data.conversion_factor)
+                        base_qty = round(item_data.quantity * item_data.conversion_factor, 3)
                         has_batches = await self.inventory_repo.has_any_batch(
                             item_data.product_id, inv.branch_id
                         )
