@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
 import { LoginPage } from '@/pages/auth/LoginPage'
+import { SignupPage } from '@/pages/auth/SignupPage'
 import { DashboardPage } from '@/pages/dashboard/DashboardPage'
 import { POSPage } from '@/pages/pos/POSPage'
 import { InventoryPage } from '@/pages/inventory/InventoryPage'
@@ -52,6 +53,15 @@ const router = createBrowserRouter([
       <>
         {isTauri && <div className="fixed top-0 inset-x-0 z-50"><TitleBar /></div>}
         <LoginPage />
+      </>
+    ),
+  },
+  {
+    path: '/signup',
+    element: (
+      <>
+        {isTauri && <div className="fixed top-0 inset-x-0 z-50"><TitleBar /></div>}
+        <SignupPage />
       </>
     ),
   },

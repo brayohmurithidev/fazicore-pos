@@ -1574,3 +1574,45 @@ export function usePaystackMobileMoneyStatus(reference: string | null, enabled: 
     refetchInterval: enabled ? 3000 : false,
   })
 }
+
+// ── Self-serve signup ──────────────────────────────────────────────────────
+
+export type BusinessType =
+  | 'shop' | 'minimart' | 'supermarket' | 'grocery' | 'retail'
+  | 'wholesale' | 'boutique' | 'bar' | 'restaurant' | 'other'
+
+export interface SignupResult extends TokenResponse {
+  org_slug: string
+  org_name: string
+  trial_ends_at: string | null
+}
+
+export function signupErrorMessage(err: unknown): string {
+  const e = err as { response?: { data?: { detail?: unknown } }; message?: string }
+  const d = e?.response?.data?.detail
+  if (typeof d === 'string') return d
+  if (Array.isArray(d) && d[0]?.msg) return String(d[0].msg).replace(/^Value error, /, '')
+  if (!e?.response) return 'Cannot reach the server. Check your internet connection.'
+  return 'Something went wrong. Please try again.'
+}
+
+export function useSignupOtpRequest() {
+  return useMutation<{ sent: boolean; expires_in: number }, Error, { phone: string }>({
+    mutationFn: (body) => api.post('/signup/otp/request', body).then((r) => r.data),
+  })
+}
+
+export function useSignupOtpVerify() {
+  return useMutation<{ signup_token: string }, Error, { phone: string; code: string }>({
+    mutationFn: (body) => api.post('/signup/otp/verify', body).then((r) => r.data),
+  })
+}
+
+export function useSignupComplete() {
+  return useMutation<SignupResult, Error, {
+    signup_token: string; phone: string; business_name: string; business_type: BusinessType
+    owner_name: string; pin: string; device_id: string
+  }>({
+    mutationFn: (body) => api.post('/signup/complete', body).then((r) => r.data),
+  })
+}

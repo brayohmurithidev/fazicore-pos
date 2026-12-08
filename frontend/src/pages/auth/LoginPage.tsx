@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { ChevronLeft, Building2, Lock, AlertCircle, Loader2, Delete, HardDrive } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { RoleBadge } from '@/components/shared/RoleBadge'
@@ -613,6 +613,12 @@ function OnlineLoginPage() {
                 Continue
               </button>
             </form>
+            {!isLocalMode && (
+              <p className="text-sm text-gray-400 text-center mt-5">
+                New here?{' '}
+                <Link to="/signup" className="font-semibold text-amber-600 hover:text-amber-700">Start a free trial</Link>
+              </p>
+            )}
           </div>
         </div>
 
