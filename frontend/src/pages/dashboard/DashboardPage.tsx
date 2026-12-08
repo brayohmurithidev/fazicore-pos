@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PayBadge } from '@/components/shared/PayBadge'
+import { GettingStarted } from '@/components/shared/GettingStarted'
 import { useAuthStore } from '@/stores/auth'
 import { useDashboard, useOrders, useBranches, useAnalyticsSummary } from '@/lib/queries'
 import { fmtKES } from '@/lib/data'
@@ -179,6 +180,8 @@ export function DashboardPage() {
           {today.toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
         </div>
       </div>
+
+      <GettingStarted />
 
       {/* Hero row: revenue dominates, secondary stats de-emphasized */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4 mb-5 sm:mb-6">
