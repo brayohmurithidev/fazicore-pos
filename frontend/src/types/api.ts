@@ -510,6 +510,7 @@ export interface ApiShiftReport {
   sales_total: number
   cash_sales: number
   mpesa_sales: number
+  cash_refunds?: number
   expected_cash: number
   variance: number | null
 }

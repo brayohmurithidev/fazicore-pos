@@ -13,7 +13,7 @@ import { NotificationBell } from '@/components/shared/NotificationBell'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { usePlanStore } from '@/stores/plan'
-import { useBranches, useDashboard, useOrgInfo, useClockOut } from '@/lib/queries'
+import { useBranches, useDashboard, useOrgInfo, useClockOut, useSetOpeningFloat } from '@/lib/queries'
 import { useQueryClient } from '@tanstack/react-query'
 import { useFeatureFlags } from '@/hooks/useFeature'
 import { useInactivityLogout } from '@/hooks/useInactivityLogout'
@@ -21,6 +21,7 @@ import { useOfflineSync } from '@/hooks/useOfflineSync'
 import { isTauri } from '@/hooks/useTauri'
 import { useOfflineStore } from '@/stores/offline'
 import { TitleBar } from '@/components/layout/TitleBar'
+import { TillCashDialog } from '@/components/shared/TillCashDialog'
 import type { Role } from '@/types'
 import { cn } from '@/lib/utils'
 
@@ -91,6 +92,10 @@ export function AppShell() {
   const seedFromOrg = useSettingsStore((s) => s.seedFromOrg)
   const featureFlags = useFeatureFlags()
   const clockOutMutation = useClockOut()
+  const setOpeningFloat = useSetOpeningFloat()
+  const [closingTill, setClosingTill] = useState(false)
+  // Ask for the starting cash once per shift (cashiers and managers; owners often just look in)
+  const [floatAsked, setFloatAsked] = useState(false)
 
   useInactivityLogout(15 * 60 * 1000)
   useOfflineSync()
@@ -139,11 +144,27 @@ export function AppShell() {
     navigate(`/inventory?q=${encodeURIComponent(q)}`)
   }
 
+  const floatKey = attendanceId ? `till-float-asked-${attendanceId}` : null
+  const askFloat =
+    !!attendanceId && !!user && user.role !== 'admin' && !floatAsked &&
+    !!floatKey && !sessionStorage.getItem(floatKey)
+  const markFloatAsked = () => {
+    if (floatKey) sessionStorage.setItem(floatKey, '1')
+    setFloatAsked(true)
+  }
+
+  // Clock Out opens the cash count first; it can be skipped
   const handleClockOut = () => {
     if (!attendanceId) return
+    if (user?.role === 'admin') return finishClockOut()
+    setClosingTill(true)
+  }
+
+  const finishClockOut = (closingCash?: number) => {
+    if (!attendanceId) return
     clockOutMutation.mutate(
-      { attendance_id: attendanceId },
-      { onSettled: () => setClockOut() }
+      { attendance_id: attendanceId, closing_cash: closingCash },
+      { onSettled: () => { setClosingTill(false); setClockOut() } }
     )
   }
 
@@ -487,6 +508,25 @@ export function AppShell() {
         </main>
       </div>
       <Toaster />
+      {askFloat && !closingTill && (
+        <TillCashDialog
+          mode="open"
+          isPending={setOpeningFloat.isPending}
+          onSkip={markFloatAsked}
+          onConfirm={(amount) =>
+            setOpeningFloat.mutate({ opening_float: amount }, { onSettled: markFloatAsked })
+          }
+        />
+      )}
+      {closingTill && (
+        <TillCashDialog
+          mode="close"
+          isPending={clockOutMutation.isPending}
+          onSkip={() => finishClockOut()}
+          onCancel={() => setClosingTill(false)}
+          onConfirm={(amount) => finishClockOut(amount)}
+        />
+      )}
       <PrintPreviewModal />
       <UpdateBanner />
       </div>

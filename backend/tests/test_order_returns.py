@@ -55,3 +55,31 @@ async def test_damaged_goods_are_refunded_but_not_restocked(session, shop):
     await OrderService(session).return_items(order, shop.cashier.id, "W", _ret(order, 1, restock=False))
     await session.refresh(shop.inv)
     assert shop.inv.quantity == 2  # unchanged since the sale
+
+
+async def test_shift_expected_cash_nets_off_change_and_cash_refunds(session, shop):
+    from datetime import date, datetime, timedelta, timezone
+    from types import SimpleNamespace
+
+    from app.api.v1.reports import shift_report
+    from app.models.attendance import Attendance
+    from app.models.user import UserRole
+
+    session.add(Attendance(
+        user_id=shop.cashier.id, org_id=shop.org.id, date=date.today(),
+        clock_in=datetime.now(timezone.utc) - timedelta(hours=1), opening_float=1000,
+    ))
+    data = _order(shop, qty=2, cash_amount=500)
+    data.amount_paid = 500  # total 400, so 100 change
+    order = await OrderRepository(session).get_with_items(
+        (await _create(session, shop, data)).id
+    )
+    await OrderService(session).return_items(order, shop.cashier.id, "W", _ret(order, 1))  # 200 cash back
+    await session.commit()
+
+    admin = SimpleNamespace(role=UserRole.ADMIN, org_id=shop.org.id)
+    [shift] = await shift_report(report_date=None, user_id=None, branch_id=None, session=session, current_user=admin)
+
+    assert shift.cash_sales == 400
+    assert shift.cash_refunds == 200
+    assert shift.expected_cash == 1200

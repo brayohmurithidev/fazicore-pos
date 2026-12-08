@@ -18,6 +18,10 @@ class AttendanceRepository:
         await self.session.refresh(record)
         return record
 
+    async def get_by_id(self, attendance_id: int) -> Attendance | None:
+        result = await self.session.execute(select(Attendance).where(Attendance.id == attendance_id))
+        return result.scalar_one_or_none()
+
     async def clock_out(self, attendance_id: int, closing_cash: float | None = None, shift_notes: str | None = None) -> Attendance | None:
         result = await self.session.execute(select(Attendance).where(Attendance.id == attendance_id))
         record = result.scalar_one_or_none()

@@ -17,7 +17,7 @@ from app.core.deps import get_current_active_user
 from app.models.attendance import Attendance
 from app.models.branch import Branch
 from app.models.inventory import Inventory
-from app.models.order import Order, OrderItem, OrderStatus, PaymentMethod
+from app.models.order import Order, OrderItem, OrderReturn, OrderStatus, PaymentMethod
 from app.models.product import Product
 from app.models.user import User, UserRole
 
@@ -203,6 +203,7 @@ class ShiftReportItem(BaseModel):
     sales_total: float
     cash_sales: float
     mpesa_sales: float
+    cash_refunds: float = 0
     expected_cash: float
     variance: float | None
 
@@ -260,13 +261,29 @@ async def shift_report(
         shift_orders = ord_result.scalars().all()
 
         sales_total = sum(float(o.total or 0) for o in shift_orders)
-        cash_sales = sum(float(o.cash_amount or 0) for o in shift_orders)
+        # cash_amount is what the customer handed over; the change went back out
+        # of the drawer, so only the net stays in it.
+        cash_sales = sum(max(0.0, float(o.cash_amount or 0) - float(o.change_given or 0)) for o in shift_orders)
         mpesa_sales = sum(
             float(o.mpesa_amount or 0) for o in shift_orders
         )
 
         opening = float(rec.opening_float or 0)
-        expected_cash = opening + cash_sales
+        ret_stmt = (
+            select(func.coalesce(func.sum(OrderReturn.refund_amount), 0))
+            .join(Order, Order.id == OrderReturn.order_id)
+            .where(
+                OrderReturn.org_id == current_user.org_id,
+                OrderReturn.refund_method == "cash",
+                OrderReturn.created_at >= clock_in_utc,
+                OrderReturn.created_at <= shift_end_utc,
+            )
+        )
+        if branch_id or rec.branch_id:
+            ret_stmt = ret_stmt.where(Order.branch_id == (branch_id or rec.branch_id))
+        cash_refunds = float((await session.execute(ret_stmt)).scalar() or 0)
+
+        expected_cash = opening + cash_sales - cash_refunds
         closing = float(rec.closing_cash) if rec.closing_cash is not None else None
         variance = round(closing - expected_cash, 2) if closing is not None else None
 
@@ -283,6 +300,7 @@ async def shift_report(
             sales_total=round(sales_total, 2),
             cash_sales=round(cash_sales, 2),
             mpesa_sales=round(mpesa_sales, 2),
+            cash_refunds=round(cash_refunds, 2),
             expected_cash=round(expected_cash, 2),
             variance=variance,
         ))
