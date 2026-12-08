@@ -40,4 +40,46 @@ class AuthRepository {
     final res = await api.dio.get('/users/me');
     return AppUser.fromJson(res.data as Map<String, dynamic>);
   }
+
+  /// POST /signup/otp/request: texts a 6-digit code to [phone].
+  Future<void> signupOtpRequest(String phone) async {
+    await api.dio.post('/signup/otp/request', data: {'phone': phone});
+  }
+
+  /// POST /signup/otp/verify: returns the signup token.
+  Future<String> signupOtpVerify(String phone, String code) async {
+    final res = await api.dio.post('/signup/otp/verify', data: {'phone': phone, 'code': code});
+    return (res.data as Map)['signup_token'] as String;
+  }
+
+  /// POST /signup/complete: creates the business and the owner, and signs in.
+  /// Returns the new business slug along with the usual login result.
+  Future<(LoginResult, String)> signupComplete({
+    required String token,
+    required String phone,
+    required String businessName,
+    required String businessType,
+    required String ownerName,
+    required String pin,
+    String? deviceId,
+  }) async {
+    final res = await api.dio.post('/signup/complete', data: {
+      'signup_token': token,
+      'phone': phone,
+      'business_name': businessName,
+      'business_type': businessType,
+      'owner_name': ownerName,
+      'pin': pin,
+      if (deviceId != null) 'device_id': deviceId,
+    });
+    final d = res.data as Map<String, dynamic>;
+    return (
+      LoginResult(
+        d['access_token'] as String,
+        d['refresh_token'] as String,
+        AppUser.fromJson(d['user'] as Map<String, dynamic>),
+      ),
+      d['org_slug'] as String,
+    );
+  }
 }

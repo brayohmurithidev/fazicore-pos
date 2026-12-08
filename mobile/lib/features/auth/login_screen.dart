@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/api_client.dart';
 import '../../core/providers.dart';
@@ -136,6 +137,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
           onPressed: _loading ? null : _loadUsers,
           child: Text(_loading ? 'Connecting…' : (cached.isEmpty ? 'Continue' : 'Continue as $cached')),
+        ),
+        const SizedBox(height: 4),
+        TextButton(
+          onPressed: _loading ? null : () => context.push('/signup'),
+          child: const Text('New here? Start a free trial'),
         ),
       ],
     );

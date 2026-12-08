@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'features/attendance/attendance_screen.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/login_screen.dart';
+import 'features/auth/signup_screen.dart';
 import 'features/customers/customer_detail_screen.dart';
 import 'features/customers/customers_screen.dart';
 import 'features/etims/etims_screen.dart';
@@ -39,7 +40,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final auth = ref.read(authControllerProvider);
       if (auth.status == AuthStatus.unknown) return null; // splash handled by builder
       final loggedIn = auth.status == AuthStatus.loggedIn;
-      final atLogin = state.matchedLocation == '/login';
+      final atLogin = state.matchedLocation == '/login' || state.matchedLocation == '/signup';
       if (!loggedIn) return atLogin ? null : '/login';
       if (loggedIn && atLogin) return '/';
       return null;
@@ -48,6 +49,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/', builder: (_, __) => const HomeShell()),
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
+      GoRoute(path: '/signup', builder: (_, __) => const SignupScreen()),
       GoRoute(
         path: '/sales/:id',
         builder: (_, state) =>
