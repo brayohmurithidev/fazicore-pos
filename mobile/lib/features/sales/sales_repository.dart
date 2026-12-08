@@ -12,6 +12,7 @@ class OrderItem {
   final num unitPrice;
   final num total;
   final String? unitName;
+  final double returnedQuantity;
 
   OrderItem({
     required this.id,
@@ -21,7 +22,10 @@ class OrderItem {
     required this.unitPrice,
     required this.total,
     this.unitName,
+    this.returnedQuantity = 0,
   });
+
+  double get returnable => quantity - returnedQuantity;
 
   factory OrderItem.fromJson(Map<String, dynamic> j) => OrderItem(
         id: j['id'] as int,
@@ -31,6 +35,7 @@ class OrderItem {
         unitPrice: (j['unit_price'] ?? 0) as num,
         total: (j['total'] ?? 0) as num,
         unitName: j['unit_name'] as String?,
+        returnedQuantity: parseQty(j['returned_quantity'] ?? 0),
       );
 }
 
@@ -141,3 +146,26 @@ final saleDetailProvider =
   final res = await api.dio.get('/orders/$id');
   return Order.fromJson(res.data as Map<String, dynamic>);
 });
+
+/// POST /orders/{id}/return. [lines] maps order item id -> quantity to return.
+/// Cashiers need a manager/admin [pin].
+Future<void> returnOrderItems(
+  WidgetRef ref,
+  int orderId,
+  Map<int, double> lines, {
+  String? reason,
+  bool restock = true,
+  String? pin,
+}) async {
+  final api = ref.read(apiClientProvider);
+  await api.dio.post('/orders/$orderId/return', data: {
+    'items': [
+      for (final e in lines.entries) {'order_item_id': e.key, 'quantity': e.value},
+    ],
+    if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    'restock': restock,
+    if (pin != null && pin.isNotEmpty) 'pin': pin,
+  });
+  ref.invalidate(saleDetailProvider(orderId));
+  ref.invalidate(salesProvider);
+}
