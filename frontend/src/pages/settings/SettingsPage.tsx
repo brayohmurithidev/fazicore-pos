@@ -1264,6 +1264,7 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
   const paystackCheckout = usePaystackCheckout()
   const verifyPaystack = useVerifyPaystack()
   const [psRef, setPsRef] = useState<string | null>(null)
+  const [psStarting, setPsStarting] = useState(false)
   const amount = billing === 'annual' ? plan.price_annual : plan.price_monthly
 
   const pollEnabled = step === 'polling' && !!initiated && !psRef
@@ -1311,21 +1312,32 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
 
   async function handlePaystack() {
     setErrorMsg('')
-    setStep('waiting')
+    setPsStarting(true)
     try {
       const r = await paystackCheckout.mutateAsync({ plan_slug: plan.slug, interval: billing })
-      if ('__TAURI_INTERNALS__' in window) {
-        const { open } = await import('@tauri-apps/plugin-shell')
-        await open(r.authorization_url)
-      } else {
-        window.open(r.authorization_url, '_blank', 'noopener')
+      try {
+        if ('__TAURI_INTERNALS__' in window) {
+          const { open } = await import('@tauri-apps/plugin-shell')
+          await open(r.authorization_url)
+        } else {
+          window.open(r.authorization_url, '_blank', 'noopener')
+        }
+      } catch {
+        // Browser could not be opened automatically: keep going, the user can open the link by hand.
+        setErrorMsg(`Open this link to pay: ${r.authorization_url}`)
       }
       setPsRef(r.reference)
       setStep('polling')
     } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? 'Could not start payment.'
-      setErrorMsg(msg)
+      const err = e as { code?: string; response?: { data?: { detail?: string } } }
+      setErrorMsg(
+        err.code === 'ECONNABORTED'
+          ? 'Payment provider took too long to respond. Please try again.'
+          : err.response?.data?.detail ?? 'Could not start payment.'
+      )
       setStep('idle')
+    } finally {
+      setPsStarting(false)
     }
   }
 
@@ -1493,10 +1505,10 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
             {billingCfg?.paystack_enabled && !isDowngrade && (
               <button
                 onClick={handlePaystack}
-                disabled={step === 'waiting'}
+                disabled={step === 'waiting' || psStarting}
                 className="w-full mt-2 py-2.5 border border-gray-300 text-gray-800 rounded-xl text-sm font-bold hover:bg-gray-50 disabled:opacity-50 transition-colors"
               >
-                Pay with card or M-Pesa (Paystack)
+                {psStarting ? 'Opening Paystack…' : 'Pay with card or M-Pesa (Paystack)'}
               </button>
             )}
           </>

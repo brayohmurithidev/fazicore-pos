@@ -1279,7 +1279,7 @@ export function useBillingConfig() {
 export function usePaystackCheckout() {
   return useMutation({
     mutationFn: (data: { plan_slug: string; interval: 'monthly' | 'annual' }) =>
-      api.post('/billing/checkout', data).then((r) => r.data as { reference: string; authorization_url: string; amount: number }),
+      api.post('/billing/checkout', data, { timeout: 25_000 }).then((r) => r.data as { reference: string; authorization_url: string; amount: number }),
   })
 }
 
