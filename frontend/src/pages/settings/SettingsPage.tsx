@@ -1525,7 +1525,7 @@ function PlanCollapsible({ title, defaultOpen = true, children }: {
   )
 }
 
-function PlanCard({ plan, isCurrent, currentPlanSlug }: { plan: ApiPlanInfo; isCurrent: boolean; currentPlanSlug?: string }) {
+function PlanCard({ plan, isCurrent, currentPlanSlug, onTrial = false }: { plan: ApiPlanInfo; isCurrent: boolean; currentPlanSlug?: string; onTrial?: boolean }) {
   const isEnterprise = plan.slug === 'enterprise'
   const isRecommended = plan.is_recommended && !isCurrent
   const [showModal, setShowModal] = useState(false)
@@ -1594,6 +1594,16 @@ function PlanCard({ plan, isCurrent, currentPlanSlug }: { plan: ApiPlanInfo; isC
             </li>
           ))}
         </ul>
+      )}
+
+      {/* A shop on a free trial of this plan must be able to start paying for it. */}
+      {isCurrent && onTrial && plan.price_monthly > 0 && (
+        <button
+          onClick={() => setShowModal(true)}
+          className="mt-auto w-full py-2 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors"
+        >
+          Subscribe to {plan.name}
+        </button>
       )}
 
       {!isCurrent && (
@@ -1702,7 +1712,7 @@ function PlanTab() {
       <PlanCollapsible title="Available Plans" defaultOpen={false}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {sortedPlans.map((plan) => (
-            <PlanCard key={plan.slug} plan={plan} isCurrent={plan.is_current} currentPlanSlug={sub.current_plan} />
+            <PlanCard key={plan.slug} plan={plan} isCurrent={plan.is_current} currentPlanSlug={sub.current_plan} onTrial={sub.status === 'trial'} />
           ))}
         </div>
       </PlanCollapsible>
