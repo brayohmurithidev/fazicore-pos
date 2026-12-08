@@ -2,6 +2,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
@@ -59,30 +60,43 @@ async def create_order(
     current_user: User = Depends(get_current_active_user),
 ) -> OrderOut:
     from app.models.order import Order as OrderModel
+    org_repo = OrganizationRepository(session)
+    org = await org_repo.get(current_user.org_id)
+    if not org:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Organization not found")
+    service = OrderService(session)
+    # One order writer per organisation at a time: keeps the daily order number
+    # sequence collision-free and makes an idempotent retry wait for the original
+    # request instead of racing it.
+    await service.acquire_order_lock(current_user.org_id)
+
     # Idempotency: return existing order if same key already processed
     if data.idempotency_key:
         existing = await session.scalar(
-            select(OrderModel).where(OrderModel.idempotency_key == data.idempotency_key)
+            select(OrderModel).where(
+                OrderModel.org_id == current_user.org_id,
+                OrderModel.idempotency_key == data.idempotency_key,
+            )
         )
         if existing:
             repo = OrderRepository(session)
             loaded = await repo.get_with_items(existing.id)
             return OrderOut.model_validate(loaded)
 
-    org_repo = OrganizationRepository(session)
-    org = await org_repo.get(current_user.org_id)
-    if not org:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Organization not found")
-    service = OrderService(session)
     branch_id = data.branch_id or current_user.branch_id
-    order = await service.create_order(
-        org_id=current_user.org_id,
-        cashier_id=current_user.id,
-        cashier_name=current_user.name,
-        branch_id=branch_id,
-        org_slug=org.slug,
-        data=data,
-    )
+    try:
+        order = await service.create_order(
+            org_id=current_user.org_id,
+            cashier_id=current_user.id,
+            cashier_name=current_user.name,
+            branch_id=branch_id,
+            org_slug=org.slug,
+            data=data,
+        )
+    except IntegrityError:
+        # The idempotency key is unique across all organisations; a key that
+        # already belongs to another organisation must not leak that order.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Order conflicts with an existing record (duplicate idempotency key or order number)")
     repo = OrderRepository(session)
     loaded = await repo.get_with_items(order.id)
     return OrderOut.model_validate(loaded)
@@ -110,6 +124,7 @@ async def list_orders(
     search: str | None = Query(None),
     payment_method: str | None = Query(None),
     cashier_id: int | None = Query(None),
+    stock_mismatch: bool | None = Query(None),
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> list[OrderOut]:
@@ -119,7 +134,7 @@ async def list_orders(
     orders = await repo.get_by_org(
         current_user.org_id, effective_branch, skip, limit,
         date_from=date_from, date_to=date_to, search=search, payment_method=payment_method,
-        cashier_id=effective_cashier_id,
+        cashier_id=effective_cashier_id, stock_mismatch=stock_mismatch,
     )
     return [OrderOut.model_validate(o) for o in orders]
 

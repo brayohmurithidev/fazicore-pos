@@ -26,6 +26,7 @@ class OrderRepository(BaseRepository[Order, OrderCreate, OrderOut]):
         search: str | None = None,
         payment_method: str | None = None,
         cashier_id: int | None = None,
+        stock_mismatch: bool | None = None,
     ) -> list[Order]:
         stmt = (
             select(Order)
@@ -41,7 +42,11 @@ class OrderRepository(BaseRepository[Order, OrderCreate, OrderOut]):
         if date_to is not None:
             stmt = stmt.where(Order.created_at <= datetime(date_to.year, date_to.month, date_to.day, 23, 59, 59, tzinfo=timezone.utc))
         if search:
-            stmt = stmt.where(Order.order_number.ilike(f"%{search}%"))
+            stmt = stmt.where(
+                Order.order_number.ilike(f"%{search}%") | Order.receipt_ref.ilike(f"%{search}%")
+            )
+        if stock_mismatch is not None:
+            stmt = stmt.where(Order.stock_mismatch == stock_mismatch)
         if payment_method:
             stmt = stmt.where(Order.payment_method == payment_method)
         stmt = stmt.order_by(Order.created_at.desc()).offset(skip).limit(limit)

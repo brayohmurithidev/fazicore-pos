@@ -1,10 +1,10 @@
 import math
 import random
 import string
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit_log import AuditLog
@@ -25,12 +25,62 @@ def _generate_order_number(org_prefix: str, today: date, sequence: int) -> str:
     return f"{prefix}-{date_str}-{sequence:05d}"
 
 
+# Namespace for the per-organisation advisory lock taken while creating orders.
+_ORDER_LOCK_NS = 7201
+# How far back a till may claim a sale happened (clock drift, long outages).
+_MAX_OFFLINE_AGE = timedelta(days=30)
+_MAX_CLOCK_SKEW = timedelta(minutes=5)
+
+
+def effective_sale_time(data: OrderCreate, now: datetime) -> datetime | None:
+    """When a till-recorded sale really happened, or None to use the server's clock.
+
+    Only sales already completed at the till may carry their own timestamp, and a
+    timestamp from the future or from more than 30 days ago is ignored so a wrong
+    device clock cannot rewrite old reports.
+    """
+    ts = data.client_created_at
+    if not data.recorded_at_till or ts is None:
+        return None
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    ts = ts.astimezone(timezone.utc)
+    if ts > now + _MAX_CLOCK_SKEW or ts < now - _MAX_OFFLINE_AGE:
+        return None
+    return min(ts, now)
+
+
 class OrderService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.order_repo = OrderRepository(session)
         self.product_repo = ProductRepository(session)
         self.inventory_repo = InventoryRepository(session)
+
+    async def acquire_order_lock(self, org_id: int) -> None:
+        """Serialise order creation per organisation for the current transaction.
+
+        Order numbers are a per-day sequence, and idempotent retries race with the
+        original request, so both need one writer at a time per organisation. On
+        Postgres this is a transaction-scoped advisory lock (released at commit or
+        rollback). Other databases (the SQLite used in tests) skip it.
+        """
+        bind = self.session.bind
+        if bind is not None and bind.dialect.name == "postgresql":
+            await self.session.execute(
+                text("SELECT pg_advisory_xact_lock(:ns, :org)"),
+                {"ns": _ORDER_LOCK_NS, "org": org_id},
+            )
+
+    async def _next_order_number(self, org_id: int, org_slug: str, day: date) -> str:
+        sequence = await self.order_repo.count_today_for_org(org_id, day) + 1
+        # Backdated or voided-and-deleted rows can make count+1 collide with an
+        # existing number, so step forward until the number is free.
+        while True:
+            number = _generate_order_number(org_slug, day, sequence)
+            if await self.order_repo.get_by_number(number, org_id) is None:
+                return number
+            sequence += 1
 
     async def create_order(
         self,
@@ -41,9 +91,14 @@ class OrderService:
         org_slug: str,
         data: OrderCreate,
     ) -> Order:
-        today = datetime.now(timezone.utc).date()
-        count = await self.order_repo.count_today_for_org(org_id, today)
-        order_number = _generate_order_number(org_slug, today, count + 1)
+        now = datetime.now(timezone.utc)
+        sale_time = effective_sale_time(data, now)
+        today = (sale_time or now).date()
+        order_number = await self._next_order_number(org_id, org_slug, today)
+        # A sale already handed to the customer is a fact: never reject it for
+        # stock, record it and flag the shortfall for a manager to review.
+        accept_as_fact = data.recorded_at_till
+        stock_shortfalls: list[dict] = []
 
         subtotal = 0.0
         tax_amount = 0.0
@@ -76,19 +131,33 @@ class OrderService:
                                 item_data.product_id, inv.branch_id
                             )
                             if batch_avail < base_qty:
-                                raise HTTPException(
-                                    status_code=status.HTTP_400_BAD_REQUEST,
-                                    detail=f"Insufficient non-expired stock for '{item_data.product_name}'",
-                                )
+                                if not accept_as_fact:
+                                    raise HTTPException(
+                                        status_code=status.HTTP_400_BAD_REQUEST,
+                                        detail=f"Insufficient non-expired stock for '{item_data.product_name}'",
+                                    )
+                                stock_shortfalls.append({
+                                    "product_id": item_data.product_id,
+                                    "name": item_data.product_name,
+                                    "sold": base_qty,
+                                    "available": max(batch_avail, 0),
+                                })
                             await self.inventory_repo.deduct_from_batches(
-                                item_data.product_id, inv.branch_id, base_qty
+                                item_data.product_id, inv.branch_id, min(base_qty, max(batch_avail, 0))
                             )
                         else:
                             if inv.available_quantity < base_qty:
-                                raise HTTPException(
-                                    status_code=status.HTTP_400_BAD_REQUEST,
-                                    detail=f"Insufficient stock for '{item_data.product_name}'",
-                                )
+                                if not accept_as_fact:
+                                    raise HTTPException(
+                                        status_code=status.HTTP_400_BAD_REQUEST,
+                                        detail=f"Insufficient stock for '{item_data.product_name}'",
+                                    )
+                                stock_shortfalls.append({
+                                    "product_id": item_data.product_id,
+                                    "name": item_data.product_name,
+                                    "sold": base_qty,
+                                    "available": max(inv.available_quantity, 0),
+                                })
                         from app.models.inventory import TransactionType
                         await self.inventory_repo.adjust(
                             inv,
@@ -168,11 +237,31 @@ class OrderService:
             credit_customer_name=data.credit_customer_name,
             credit_customer_phone=data.credit_customer_phone,
             notes=data.notes,
+            idempotency_key=data.idempotency_key,
+            receipt_ref=data.receipt_ref,
+            device_id=data.device_id,
+            client_created_at=data.client_created_at,
+            is_offline=data.offline,
+            stock_mismatch=bool(stock_shortfalls),
             items=order_items,
+            **({"created_at": sale_time} if sale_time is not None else {}),
         )
         self.session.add(order)
         await self.session.flush()
         await self.session.refresh(order)
+
+        if stock_shortfalls:
+            self.session.add(AuditLog(
+                org_id=org_id,
+                user_id=cashier_id,
+                user_name=cashier_name,
+                action="order.stock_mismatch",
+                entity_type="order",
+                entity_id=order.id,
+                entity_name=order.order_number,
+                details={"shortfalls": stock_shortfalls, "receipt_ref": data.receipt_ref},
+            ))
+            await self.session.flush()
 
         # ── Customer stats + loyalty points ──────────────────────────────
         if resolved_customer_id:
