@@ -179,7 +179,7 @@ async function _printReceipt(sale: SaleInfo, settings: Settings) {
     <hr class="divider">
     <div class="footer">
       <div>Thank you for your purchase!</div>
-      <div style="margin-top:2px">Powered by Fazi POS</div>
+      <div style="margin-top:2px">Powered by Fazistore</div>
     </div>
   `
 

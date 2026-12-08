@@ -89,7 +89,7 @@ function buildPrintHtml(title: string, headers: string[], rows: (string | number
     <div class="sub">${subtitle ?? ''} &nbsp;·&nbsp; Generated ${new Date().toLocaleString('en-KE')}</div>
     <table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead>
     <tbody>${tableRows}</tbody></table>
-    <div class="footer"><span>Powered by Fazi POS</span><span>${rows.length} records</span></div>
+    <div class="footer"><span>Powered by Fazistore</span><span>${rows.length} records</span></div>
     <script>window.onload=()=>{window.print()}<\/script></body></html>`
 }
 

@@ -140,7 +140,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
           )}
           <div className="mt-6 pt-4 border-t border-gray-100 flex justify-between text-[11px] text-gray-400">
             <span>Cashier: {sale.cashier}</span>
-            <span>Powered by Fazi POS</span>
+            <span>Powered by Fazistore</span>
           </div>
         </div>
         <div className="flex gap-2">
@@ -234,7 +234,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
             <div style={{ borderTop: '1px dashed #999', margin: '6px 0' }} />
             <div style={{ textAlign: 'center', fontSize: 11, marginTop: 6 }}>
               <div>Thank you for shopping with us!</div>
-              <div style={{ marginTop: 4 }}>Powered by Fazi POS</div>
+              <div style={{ marginTop: 4 }}>Powered by Fazistore</div>
             </div>
           </div>
         </div>

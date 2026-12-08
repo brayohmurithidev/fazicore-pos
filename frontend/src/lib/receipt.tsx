@@ -125,7 +125,7 @@ export async function renderReceipt(sale: SaleInfo, settings: Settings): Promise
       {/* ── Footer ── */}
       <Line />
       <Text align="center">Thank you for shopping with us!</Text>
-      <Text align="center">Powered by Fazi POS</Text>
+      <Text align="center">Powered by Fazistore</Text>
       <Br />
       <Br />
       <Br />
@@ -148,7 +148,7 @@ export async function renderTestReceipt(settings: Settings): Promise<Uint8Array>
       <Text>Date: {date}  {time}</Text>
       <Line />
       <Text align="center">Printer is working correctly!</Text>
-      <Text align="center">Powered by Fazi POS</Text>
+      <Text align="center">Powered by Fazistore</Text>
       <Br />
       <Br />
       <Br />
