@@ -84,6 +84,33 @@ class AuthController extends StateNotifier<AuthState> {
     state = AuthState(AuthStatus.loggedIn, result.user);
   }
 
+  /// Finishes signup: same as signing in, with the brand-new business and owner.
+  Future<void> completeSignup({
+    required String token,
+    required String phone,
+    required String businessName,
+    required String businessType,
+    required String ownerName,
+    required String pin,
+  }) async {
+    final db = ref.read(appDatabaseProvider);
+    final (result, slug) = await ref.read(authRepositoryProvider).signupComplete(
+          token: token,
+          phone: phone,
+          businessName: businessName,
+          businessType: businessType,
+          ownerName: ownerName,
+          pin: pin,
+          deviceId: await db.deviceId(),
+        );
+    final store = ref.read(secureStoreProvider);
+    await store.saveSlug(slug);
+    await store.saveTokens(result.accessToken, result.refreshToken);
+    await db.setMeta('cashier_name', result.user.name);
+    await db.setMeta(_kCurrentUser, jsonEncode(result.user.toJson()));
+    state = AuthState(AuthStatus.loggedIn, result.user);
+  }
+
   Future<void> logout() async {
     await ref.read(secureStoreProvider).clearTokens();
     try {
