@@ -147,6 +147,7 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
     // our API is reachable (captive portal, dead uplink, server down, API blocked).
     // On desktop, probe /health so "offline" reflects what actually matters.
     let probeTimer: ReturnType<typeof setInterval> | undefined
+    let failedProbes = 0
     if (isTauri()) {
       const probe = async () => {
         let reachable = false
@@ -160,10 +161,14 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
             reachable = r.ok
           } catch { reachable = false } finally { clearTimeout(t) }
         }
+        // One slow or dropped probe must not flash the "Offline" banner on a good
+        // connection: going offline needs 2 failures in a row, coming back is instant.
+        failedProbes = reachable ? 0 : failedProbes + 1
+        const next = reachable || failedProbes < 2
         const was = get().isOnline
-        if (reachable !== was) {
-          set({ isOnline: reachable })
-          if (reachable) store.syncNow()
+        if (next !== was) {
+          set({ isOnline: next })
+          if (next) store.syncNow()
         }
       }
       void probe()
