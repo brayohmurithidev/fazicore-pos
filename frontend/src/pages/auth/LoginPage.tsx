@@ -358,7 +358,10 @@ function OnlineLoginPage() {
   const { login, orgSlug, setOrgSlug, lastLogin, setClockedIn } = useAuthStore()
   const navigate = useNavigate()
 
-  const { data: apiUsers, isError: usersError, isLoading: usersLoading } = useOrgUsers(orgSlug)
+  const { data: apiUsers, isError: usersError, error: usersErr, isLoading: usersLoading, refetch: refetchUsers } = useOrgUsers(orgSlug)
+  // Tell a wrong slug (server answered 404) from an unreachable server (no response).
+  const usersStatus = (usersErr as { response?: { status?: number } } | null)?.response?.status
+  const slugNotFound = usersStatus === 404
   const pinLogin = usePinLogin()
   const clockIn = useClockIn()
 
@@ -753,10 +756,24 @@ function OnlineLoginPage() {
             <div className="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center mb-3">
               <AlertCircle size={22} className="text-red-500" />
             </div>
-            <div className="font-semibold text-gray-900 mb-1">Can't reach "{orgSlug}"</div>
-            <div className="text-sm text-gray-500 mb-5">
-              No internet and no saved sign-in for this business yet. Connect once to enable offline login.
+            <div className="font-semibold text-gray-900 mb-1">
+              {slugNotFound ? `No business named "${orgSlug}"` : `Can't reach "${orgSlug}"`}
             </div>
+            <div className="text-sm text-gray-500 mb-5">
+              {slugNotFound
+                ? 'Check the spelling of the business slug, or ask your admin for the right one. The business may also be switched off.'
+                : usersStatus
+                  ? `The server answered with an error (${usersStatus}). Try again in a moment.`
+                  : 'No internet and no saved sign-in for this business yet. Connect once to enable offline login.'}
+            </div>
+            {!slugNotFound && (
+              <button
+                onClick={() => { void refetchUsers() }}
+                className="text-sm font-semibold px-5 py-2.5 mb-2 border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                Try again
+              </button>
+            )}
             <button
               onClick={() => { setEditingSlug(true); setSlugInput(orgSlug) }}
               className="text-sm font-semibold px-5 py-2.5 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors"
