@@ -83,3 +83,12 @@ async def test_shift_expected_cash_nets_off_change_and_cash_refunds(session, sho
     assert shift.cash_sales == 400
     assert shift.cash_refunds == 200
     assert shift.expected_cash == 1200
+
+
+async def test_refund_shares_order_level_discount(session, shop):
+    data = _order(shop, qty=2)  # 400
+    data.discount_amount = 40  # cart-level 10% off -> customer paid 360
+    data.amount_paid = 360
+    order = await OrderRepository(session).get_with_items((await _create(session, shop, data)).id)
+    ret = await OrderService(session).return_items(order, shop.cashier.id, "W", _ret(order, 1))
+    assert ret.refund_amount == 180  # half of what was actually paid, not 200

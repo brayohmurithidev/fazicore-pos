@@ -685,6 +685,59 @@ export function useEditOrder() {
   })
 }
 
+// ── Promotions ────────────────────────────────────────────────────────────
+
+import type { Promotion } from './promotions'
+import { useAuthStore } from '@/stores/auth'
+
+export type PromotionInput = Omit<Promotion, 'id'>
+
+const promoCacheKey = (org: string) => `fazistore-promos:${org}`
+
+/** What the till applies. Cached on the device so offers still work offline. */
+export function useCurrentPromotions(): Promotion[] {
+  const orgSlug = useAuthStore((s) => s.orgSlug)
+  const { data } = useQuery<Promotion[]>({
+    queryKey: ['promotions', 'current', orgSlug],
+    queryFn: async () => {
+      const list: Promotion[] = await api.get('/promotions/current').then((r) => r.data)
+      try { localStorage.setItem(promoCacheKey(orgSlug), JSON.stringify(list)) } catch { /* storage full or blocked */ }
+      return list
+    },
+    placeholderData: () => {
+      try { return JSON.parse(localStorage.getItem(promoCacheKey(orgSlug)) ?? '[]') as Promotion[] } catch { return [] }
+    },
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    retry: false,
+  })
+  return data ?? []
+}
+
+export function usePromotions() {
+  return useQuery<Promotion[]>({
+    queryKey: ['promotions', 'all'],
+    queryFn: () => api.get('/promotions/').then((r) => r.data),
+  })
+}
+
+export function useSavePromotion() {
+  const qc = useQueryClient()
+  return useMutation<Promotion, Error, { id?: number; body: PromotionInput }>({
+    mutationFn: ({ id, body }) =>
+      (id ? api.put(`/promotions/${id}`, body) : api.post('/promotions/', body)).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['promotions'] }),
+  })
+}
+
+export function useDeletePromotion() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, number>({
+    mutationFn: (id) => api.delete(`/promotions/${id}`).then(() => undefined),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['promotions'] }),
+  })
+}
+
 // ── Stock take ────────────────────────────────────────────────────────────
 
 export interface ApiStockCountLine {

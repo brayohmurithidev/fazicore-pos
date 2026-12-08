@@ -417,7 +417,11 @@ class OrderService:
                     detail=f"Only {left:g} of {item.product_name} can still be returned",
                 )
             # item.total is what the customer actually paid for the line (after discount)
-            amount = round(float(item.total) * qty / float(item.quantity), 2)
+            amount = float(item.total) * qty / float(item.quantity)
+            # Order-level discounts (cart %, points, promotions) are shared across the lines
+            if float(order.subtotal or 0) > 0:
+                amount *= float(order.total) / float(order.subtotal)
+            amount = round(amount, 2)
             refund += amount
             lines.append((item, qty, amount))
         if not lines:
