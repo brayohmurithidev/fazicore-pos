@@ -94,7 +94,7 @@ async def reorder_suggestions(
     )
     sales_stmt = _apply_order_branch_filter(sales_stmt, effective)
     sales_result = await session.execute(sales_stmt)
-    sales_map: dict[int, int] = {row.product_id: int(row.qty_sold) for row in sales_result}
+    sales_map: dict[int, float] = {row.product_id: float(row.qty_sold) for row in sales_result}
 
     # Fetch branch names for display
     branch_names: dict[int, str] = {}
@@ -175,7 +175,7 @@ class AgingItem(BaseModel):
     category_name: str | None
     branch_id: int | None
     branch_name: str | None
-    current_stock: int
+    current_stock: Qty
     cost_value: float
     last_sale_days_ago: int | None  # None = never sold
     aging_bucket: str  # "fresh" | "slow" | "stale" | "dead" | "never_sold"
@@ -298,7 +298,7 @@ class ProductPerformance(BaseModel):
     product_id: int
     product_name: str
     sku: str | None
-    qty_sold: int
+    qty_sold: Qty
     revenue: float
     cost: float
     profit: float

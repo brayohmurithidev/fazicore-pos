@@ -2,6 +2,8 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel
+
+from app.schemas.qty import Qty
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
@@ -21,7 +23,7 @@ router = APIRouter(prefix="/inventory", tags=["inventory"])
 class ManualAdjustRequest(BaseModel):
     product_id: int
     branch_id: int | None = None
-    qty_change: int
+    qty_change: Qty
     type: TransactionType = TransactionType.ADJUSTMENT
     notes: str | None = None
 
@@ -32,9 +34,9 @@ class InventoryTransactionOut(BaseModel):
     product_id: int = 0
     product_name: str | None = None
     type: TransactionType
-    quantity_change: int
-    quantity_before: int
-    quantity_after: int
+    quantity_change: Qty
+    quantity_before: Qty
+    quantity_after: Qty
     notes: str | None
     performed_by: int | None
     performed_by_name: str | None = None
@@ -140,8 +142,8 @@ class InventoryBatchOut(BaseModel):
     product_name: str | None = None
     branch_id: int | None
     batch_number: str | None
-    quantity_received: int
-    quantity_remaining: int
+    quantity_received: Qty
+    quantity_remaining: Qty
     cost_per_unit: float
     expiry_date: date | None
     received_date: date
