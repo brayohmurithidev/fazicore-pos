@@ -2,6 +2,8 @@ from datetime import datetime, UTC
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
+
+from app.schemas.qty import Qty
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -25,7 +27,7 @@ class TransferInitiate(BaseModel):
     product_id: int
     from_branch_id: int
     to_branch_id: int
-    quantity: int
+    quantity: Qty
     notes: str | None = None
 
 
@@ -39,7 +41,7 @@ class TransferOut(BaseModel):
     from_branch_name: str | None = None
     to_branch_id: int
     to_branch_name: str | None = None
-    quantity: int
+    quantity: Qty
     status: TransferStatus
     notes: str | None
     initiated_by: int | None

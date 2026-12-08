@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.qty import Qty
+
 from app.models.order import OrderStatus, PaymentMethod, PaymentStatus
 
 
@@ -9,7 +11,7 @@ class OrderItemEdit(BaseModel):
     product_id: int | None = None
     product_name: str
     product_sku: str | None = None
-    quantity: int
+    quantity: Qty
     unit_price: float
     discount_amount: float = 0
     unit_id: int | None = None
@@ -33,7 +35,7 @@ class OrderItemCreate(BaseModel):
     product_id: int | None = None
     product_name: str
     product_sku: str | None = None
-    quantity: int
+    quantity: Qty
     unit_price: float
     discount_amount: float = 0
     unit_id: int | None = None
@@ -71,7 +73,7 @@ class OrderItemOut(BaseModel):
     product_id: int | None
     product_name: str
     product_sku: str | None
-    quantity: int
+    quantity: Qty
     unit_price: float
     discount_amount: float
     total: float

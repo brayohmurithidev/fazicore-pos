@@ -64,7 +64,7 @@ def _build_payload(order: Order, config: EtimsConfig, seq: int, org_name: str) -
             "pkgUnitCd": "EA",
             "pkg": 1,
             "qtyUnitCd": getattr(item, "unit_name", None) or "EA",
-            "qty": int(item.quantity),
+            "qty": float(item.quantity),
             "prc": float(item.unit_price),
             "splyAmt": sply,
             "dcRt": 0,

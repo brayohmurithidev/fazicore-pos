@@ -116,7 +116,7 @@ class InventoryRepository(BaseRepository[Inventory, InventoryUpdate, InventoryUp
         return sum(b.quantity_remaining for b in batches)
 
     async def deduct_from_batches(
-        self, product_id: int, branch_id: int | None, quantity: int
+        self, product_id: int, branch_id: int | None, quantity: float
     ) -> bool:
         """FIFO deduction skipping expired batches. Returns False if insufficient stock."""
         batches = await self.get_fifo_batches(product_id, branch_id, exclude_expired=True)
@@ -127,9 +127,9 @@ class InventoryRepository(BaseRepository[Inventory, InventoryUpdate, InventoryUp
             if remaining <= 0:
                 break
             take = min(remaining, batch.quantity_remaining)
-            batch.quantity_remaining -= take
+            batch.quantity_remaining = round(batch.quantity_remaining - take, 3)
             self.session.add(batch)
-            remaining -= take
+            remaining = round(remaining - take, 3)
         await self.session.flush()
         return True
 

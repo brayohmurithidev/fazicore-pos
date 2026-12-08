@@ -5,6 +5,7 @@ from sqlalchemy import Boolean, Date, Enum, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.models.types import QTY
 from app.models.base import TimestampMixin
 
 
@@ -44,7 +45,7 @@ class PurchaseOrderItem(Base, TimestampMixin):
     order_id: Mapped[int] = mapped_column(ForeignKey("purchase_orders.id", ondelete="CASCADE"))
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
     product_name: Mapped[str] = mapped_column(String(200))
-    quantity: Mapped[int] = mapped_column(Integer, default=0)
+    quantity: Mapped[float] = mapped_column(QTY, default=0)
     unit_cost: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
     expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Multi-unit fields — null means base unit

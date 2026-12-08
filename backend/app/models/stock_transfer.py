@@ -4,6 +4,7 @@ from sqlalchemy import Enum, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.models.types import QTY
 from app.models.base import TimestampMixin
 
 
@@ -23,7 +24,7 @@ class StockTransfer(Base, TimestampMixin):
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), nullable=False)
     from_branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), nullable=False)
     to_branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), nullable=False)
-    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    quantity: Mapped[float] = mapped_column(QTY, nullable=False)
     # The table column is a plain VARCHAR (see the phase2 migration), not a
     # native Postgres enum. native_enum=False keeps SQLAlchemy from emitting a
     # ::transferstatus cast (the type was never created), and values_callable

@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
+
+from app.schemas.qty import Qty
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -674,7 +676,7 @@ async def delete_variant(
 
 class _VariantStockEntry(BaseModel):
     variant_id: int
-    qty: int
+    qty: Qty
 
 
 class _VariantBulkStockIn(BaseModel):

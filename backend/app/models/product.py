@@ -5,6 +5,7 @@ from sqlalchemy import Boolean, Date, ForeignKey, Integer, JSON, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.models.types import QTY
 from app.models.base import TimestampMixin
 
 
@@ -28,7 +29,7 @@ class Product(Base, TimestampMixin):
     unit: Mapped[str] = mapped_column(String(20), default="piece")
     vat_rate: Mapped[float] = mapped_column(Numeric(5, 4), default=0.16)
     expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    min_stock: Mapped[int] = mapped_column(Integer, default=10)
+    min_stock: Mapped[float] = mapped_column(QTY, default=10)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     track_inventory: Mapped[bool] = mapped_column(Boolean, default=True)
     parent_product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True)
