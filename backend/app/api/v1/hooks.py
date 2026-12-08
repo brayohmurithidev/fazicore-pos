@@ -453,5 +453,13 @@ async def paystack_webhook(
         reference = data.get("reference", "")
         amount_cents = data.get("amount", 0)
         logger.info("Paystack charge.success ref=%s amount=%s", reference, amount_cents)
+        if reference.startswith("SUB-"):
+            # Plan purchase: never trust the payload, re-verify with Paystack and activate.
+            from app.services import platform_billing as _pb
+            try:
+                await _pb.verify_and_apply(session, reference)
+            except Exception:
+                logger.exception("Plan activation from webhook failed ref=%s", reference)
+                raise HTTPException(status_code=500, detail="activation failed")
 
     return {"status": "ok"}
