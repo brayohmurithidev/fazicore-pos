@@ -5,13 +5,18 @@ import 'package:intl/intl.dart';
 import '../../core/api_client.dart';
 import '../../core/features.dart';
 import '../../core/theme.dart';
+import 'billing_repository.dart';
+import 'pay_screen.dart';
 import 'plan_provider.dart';
+import '../auth/auth_controller.dart';
+import '../../core/format.dart';
 
 class SubscriptionScreen extends ConsumerWidget {
   const SubscriptionScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isAdmin = ref.watch(authControllerProvider).user?.isAdmin ?? false;
     final async = ref.watch(planProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Subscription')),
@@ -57,6 +62,10 @@ class SubscriptionScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+                if (isAdmin) ...[
+                  const SizedBox(height: 16),
+                  const _UpgradeSection(),
+                ],
                 const SizedBox(height: 16),
                 _heading('Usage'),
                 Card(
@@ -101,7 +110,7 @@ class SubscriptionScreen extends ConsumerWidget {
                 const _BillingHistory(),
                 const Padding(
                   padding: EdgeInsets.all(8),
-                  child: Text('Billing & plan changes are managed from the web admin.',
+                  child: Text('Billing history and invoices are also on the web admin.',
                       style: TextStyle(color: Colors.grey, fontSize: 12)),
                 ),
               ],
@@ -200,6 +209,83 @@ class _BillingHistory extends ConsumerWidget {
           const SizedBox(height: 2),
           Text(inv.status.toUpperCase(), style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w700)),
         ],
+      ),
+    );
+  }
+}
+
+/// Pick a plan and pay (card or M-Pesa through Paystack). Admin only.
+class _UpgradeSection extends ConsumerStatefulWidget {
+  const _UpgradeSection();
+
+  @override
+  ConsumerState<_UpgradeSection> createState() => _UpgradeSectionState();
+}
+
+class _UpgradeSectionState extends ConsumerState<_UpgradeSection> {
+  String _interval = 'monthly';
+  String? _busySlug;
+
+  Future<void> _pay(BillingPlan p) async {
+    setState(() => _busySlug = p.slug);
+    try {
+      final co = await startCheckout(ref, p.slug, _interval);
+      if (!mounted) return;
+      final paid = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => PayScreen(checkout: co)),
+      );
+      if (paid == true && mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('${p.name} is now active. Thank you!')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiError(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _busySlug = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final plans = ref.watch(billingPlansProvider).valueOrNull ?? const <BillingPlan>[];
+    if (plans.isEmpty) return const SizedBox.shrink();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Upgrade', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'monthly', label: Text('Monthly')),
+                ButtonSegment(value: 'annual', label: Text('Yearly')),
+              ],
+              selected: {_interval},
+              onSelectionChanged: (s) => setState(() => _interval = s.first),
+            ),
+            const SizedBox(height: 8),
+            for (final p in plans)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(_interval == 'monthly'
+                    ? '${kes(p.priceMonthly)} per month'
+                    : '${kes(p.priceAnnual)} per year'),
+                trailing: FilledButton(
+                  onPressed: _busySlug != null ? null : () => _pay(p),
+                  child: _busySlug == p.slug
+                      ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('Pay'),
+                ),
+              ),
+            const Text('Pay by card or M-Pesa. Your plan switches on as soon as the payment goes through.',
+                style: TextStyle(color: Colors.grey, fontSize: 12)),
+          ],
+        ),
       ),
     );
   }
