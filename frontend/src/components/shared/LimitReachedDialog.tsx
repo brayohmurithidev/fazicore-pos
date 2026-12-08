@@ -1,4 +1,6 @@
+import { useNavigate } from 'react-router'
 import { AlertTriangle, ArrowUpCircle } from 'lucide-react'
+import { useAuthStore } from '@/stores/auth'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 
@@ -26,6 +28,8 @@ const RESOURCE_LABEL: Record<string, string> = {
 
 export function LimitReachedDialog({ limit, onClose }: { limit: LimitError | null; onClose: () => void }) {
   const label = limit ? (RESOURCE_LABEL[limit.resource] ?? limit.resource) : ''
+  const navigate = useNavigate()
+  const isAdmin = useAuthStore((s) => s.user?.role) === 'admin'
 
   return (
     <Dialog open={!!limit} onOpenChange={(v) => !v && onClose()}>
@@ -46,9 +50,18 @@ export function LimitReachedDialog({ limit, onClose }: { limit: LimitError | nul
             </p>
             <div className="w-full bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-800 flex items-start gap-2.5 mb-4 text-left">
               <ArrowUpCircle size={15} className="shrink-0 mt-0.5 text-amber-600" />
-              <span>Contact your platform admin to upgrade your plan and unlock more {label}.</span>
+              <span>
+                {isAdmin
+                  ? `Upgrade your plan to unlock more ${label}.`
+                  : `Ask your shop admin to upgrade the plan to unlock more ${label}.`}
+              </span>
             </div>
-            <Button variant="outline" className="w-full" onClick={onClose}>Got it</Button>
+            {isAdmin && (
+              <Button className="w-full mb-2" onClick={() => { onClose(); navigate('/settings?tab=plan') }}>
+                See plans and upgrade
+              </Button>
+            )}
+            <Button variant="outline" className="w-full" onClick={onClose}>Not now</Button>
           </div>
         )}
       </DialogContent>
