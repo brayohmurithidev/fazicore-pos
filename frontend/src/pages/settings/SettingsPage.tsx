@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { RefreshCw } from 'lucide-react'
 import {
   CheckCircle2, XCircle, Pencil, X, Check, Zap, Loader2, Lock, Star,
@@ -1715,7 +1715,12 @@ export function SettingsPage() {
   const { user } = useAuthStore()
   const flags = useFeatureFlags()
   const navigate = useNavigate()
-  const [tab, setTab] = useState<TabId>('general')
+  // ?tab=plan deep-links here from the plan-limit dialog
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState<TabId>(() => {
+    const t = searchParams.get('tab') as TabId | null
+    return t && ['plan'].includes(t) ? t : 'general'
+  })
 
   const isAdmin = user?.role === 'admin'
 
