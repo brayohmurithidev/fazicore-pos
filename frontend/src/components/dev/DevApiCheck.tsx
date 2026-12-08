@@ -11,26 +11,38 @@ export function DevApiCheck() {
   const [problem, setProblem] = useState<string | null>(null)
 
   useEffect(() => {
-    const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), 5000)
-    fetch(`${API_BASE}/health`, { signal: ctrl.signal })
-      .then(async (r) => {
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    const check = async () => {
+      const ctrl = new AbortController()
+      const abort = setTimeout(() => ctrl.abort(), 5000)
+      try {
+        const r = await fetch(`${API_BASE}/health`, { signal: ctrl.signal })
         const ok = r.ok && (r.headers.get('content-type') ?? '').includes('json')
         if (!ok) throw new Error(`HTTP ${r.status}`)
-      })
-      .catch(() => {
+        if (!stopped) setProblem(null)
+      } catch {
         const shown = API_BASE || '(not set, so this dev server)'
         const local = !API_BASE || /localhost|127\.0\.0\.1/.test(API_BASE)
         const msg =
           `API not reachable at ${shown}.` +
           (local
             ? ' Start the backend (docker compose up -d in backend/), or set VITE_API_URL in frontend/.env to https://fazistore-api.fazilabs.com.'
-            : ' Check your network and VITE_API_URL in frontend/.env.')
+            : ' Check your network, VITE_API_URL in frontend/.env, and that the API allows this origin (CORS_ORIGINS).')
         console.error(`[dev] ${msg}`)
-        setProblem(msg)
-      })
-      .finally(() => clearTimeout(timer))
-    return () => { clearTimeout(timer); ctrl.abort() }
+        if (!stopped) {
+          setProblem(msg)
+          // Keep checking so the banner clears itself once the API is back.
+          timer = setTimeout(check, 5000)
+        }
+      } finally {
+        clearTimeout(abort)
+      }
+    }
+
+    check()
+    return () => { stopped = true; if (timer) clearTimeout(timer) }
   }, [])
 
   if (!problem) return null
