@@ -62,17 +62,17 @@ class $LocalProductsTable extends LocalProducts
   static const VerificationMeta _stockQuantityMeta =
       const VerificationMeta('stockQuantity');
   @override
-  late final GeneratedColumn<int> stockQuantity = GeneratedColumn<int>(
+  late final GeneratedColumn<double> stockQuantity = GeneratedColumn<double>(
       'stock_quantity', aliasedName, false,
-      type: DriftSqlType.int,
+      type: DriftSqlType.double,
       requiredDuringInsert: false,
       defaultValue: const Constant(0));
   static const VerificationMeta _minStockMeta =
       const VerificationMeta('minStock');
   @override
-  late final GeneratedColumn<int> minStock = GeneratedColumn<int>(
+  late final GeneratedColumn<double> minStock = GeneratedColumn<double>(
       'min_stock', aliasedName, false,
-      type: DriftSqlType.int,
+      type: DriftSqlType.double,
       requiredDuringInsert: false,
       defaultValue: const Constant(0));
   static const VerificationMeta _imageUrlMeta =
@@ -236,9 +236,9 @@ class $LocalProductsTable extends LocalProducts
       categoryName: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}category_name']),
       stockQuantity: attachedDatabase.typeMapping
-          .read(DriftSqlType.int, data['${effectivePrefix}stock_quantity'])!,
+          .read(DriftSqlType.double, data['${effectivePrefix}stock_quantity'])!,
       minStock: attachedDatabase.typeMapping
-          .read(DriftSqlType.int, data['${effectivePrefix}min_stock'])!,
+          .read(DriftSqlType.double, data['${effectivePrefix}min_stock'])!,
       imageUrl: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}image_url']),
       vatRate: attachedDatabase.typeMapping
@@ -266,8 +266,8 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
   final String unit;
   final int? categoryId;
   final String? categoryName;
-  final int stockQuantity;
-  final int minStock;
+  final double stockQuantity;
+  final double minStock;
   final String? imageUrl;
   final double vatRate;
   final bool isActive;
@@ -310,8 +310,8 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
     if (!nullToAbsent || categoryName != null) {
       map['category_name'] = Variable<String>(categoryName);
     }
-    map['stock_quantity'] = Variable<int>(stockQuantity);
-    map['min_stock'] = Variable<int>(minStock);
+    map['stock_quantity'] = Variable<double>(stockQuantity);
+    map['min_stock'] = Variable<double>(minStock);
     if (!nullToAbsent || imageUrl != null) {
       map['image_url'] = Variable<String>(imageUrl);
     }
@@ -362,8 +362,8 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
       unit: serializer.fromJson<String>(json['unit']),
       categoryId: serializer.fromJson<int?>(json['categoryId']),
       categoryName: serializer.fromJson<String?>(json['categoryName']),
-      stockQuantity: serializer.fromJson<int>(json['stockQuantity']),
-      minStock: serializer.fromJson<int>(json['minStock']),
+      stockQuantity: serializer.fromJson<double>(json['stockQuantity']),
+      minStock: serializer.fromJson<double>(json['minStock']),
       imageUrl: serializer.fromJson<String?>(json['imageUrl']),
       vatRate: serializer.fromJson<double>(json['vatRate']),
       isActive: serializer.fromJson<bool>(json['isActive']),
@@ -383,8 +383,8 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
       'unit': serializer.toJson<String>(unit),
       'categoryId': serializer.toJson<int?>(categoryId),
       'categoryName': serializer.toJson<String?>(categoryName),
-      'stockQuantity': serializer.toJson<int>(stockQuantity),
-      'minStock': serializer.toJson<int>(minStock),
+      'stockQuantity': serializer.toJson<double>(stockQuantity),
+      'minStock': serializer.toJson<double>(minStock),
       'imageUrl': serializer.toJson<String?>(imageUrl),
       'vatRate': serializer.toJson<double>(vatRate),
       'isActive': serializer.toJson<bool>(isActive),
@@ -402,8 +402,8 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
           String? unit,
           Value<int?> categoryId = const Value.absent(),
           Value<String?> categoryName = const Value.absent(),
-          int? stockQuantity,
-          int? minStock,
+          double? stockQuantity,
+          double? minStock,
           Value<String?> imageUrl = const Value.absent(),
           double? vatRate,
           bool? isActive,
@@ -523,8 +523,8 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
   final Value<String> unit;
   final Value<int?> categoryId;
   final Value<String?> categoryName;
-  final Value<int> stockQuantity;
-  final Value<int> minStock;
+  final Value<double> stockQuantity;
+  final Value<double> minStock;
   final Value<String?> imageUrl;
   final Value<double> vatRate;
   final Value<bool> isActive;
@@ -574,8 +574,8 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
     Expression<String>? unit,
     Expression<int>? categoryId,
     Expression<String>? categoryName,
-    Expression<int>? stockQuantity,
-    Expression<int>? minStock,
+    Expression<double>? stockQuantity,
+    Expression<double>? minStock,
     Expression<String>? imageUrl,
     Expression<double>? vatRate,
     Expression<bool>? isActive,
@@ -610,8 +610,8 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
       Value<String>? unit,
       Value<int?>? categoryId,
       Value<String?>? categoryName,
-      Value<int>? stockQuantity,
-      Value<int>? minStock,
+      Value<double>? stockQuantity,
+      Value<double>? minStock,
       Value<String?>? imageUrl,
       Value<double>? vatRate,
       Value<bool>? isActive,
@@ -666,10 +666,10 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
       map['category_name'] = Variable<String>(categoryName.value);
     }
     if (stockQuantity.present) {
-      map['stock_quantity'] = Variable<int>(stockQuantity.value);
+      map['stock_quantity'] = Variable<double>(stockQuantity.value);
     }
     if (minStock.present) {
-      map['min_stock'] = Variable<int>(minStock.value);
+      map['min_stock'] = Variable<double>(minStock.value);
     }
     if (imageUrl.present) {
       map['image_url'] = Variable<String>(imageUrl.value);
@@ -1692,8 +1692,8 @@ typedef $$LocalProductsTableCreateCompanionBuilder = LocalProductsCompanion
   Value<String> unit,
   Value<int?> categoryId,
   Value<String?> categoryName,
-  Value<int> stockQuantity,
-  Value<int> minStock,
+  Value<double> stockQuantity,
+  Value<double> minStock,
   Value<String?> imageUrl,
   Value<double> vatRate,
   Value<bool> isActive,
@@ -1710,8 +1710,8 @@ typedef $$LocalProductsTableUpdateCompanionBuilder = LocalProductsCompanion
   Value<String> unit,
   Value<int?> categoryId,
   Value<String?> categoryName,
-  Value<int> stockQuantity,
-  Value<int> minStock,
+  Value<double> stockQuantity,
+  Value<double> minStock,
   Value<String?> imageUrl,
   Value<double> vatRate,
   Value<bool> isActive,
@@ -1754,10 +1754,10 @@ class $$LocalProductsTableFilterComposer
   ColumnFilters<String> get categoryName => $composableBuilder(
       column: $table.categoryName, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get stockQuantity => $composableBuilder(
+  ColumnFilters<double> get stockQuantity => $composableBuilder(
       column: $table.stockQuantity, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get minStock => $composableBuilder(
+  ColumnFilters<double> get minStock => $composableBuilder(
       column: $table.minStock, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get imageUrl => $composableBuilder(
@@ -1811,11 +1811,11 @@ class $$LocalProductsTableOrderingComposer
       column: $table.categoryName,
       builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get stockQuantity => $composableBuilder(
+  ColumnOrderings<double> get stockQuantity => $composableBuilder(
       column: $table.stockQuantity,
       builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get minStock => $composableBuilder(
+  ColumnOrderings<double> get minStock => $composableBuilder(
       column: $table.minStock, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<String> get imageUrl => $composableBuilder(
@@ -1868,10 +1868,10 @@ class $$LocalProductsTableAnnotationComposer
   GeneratedColumn<String> get categoryName => $composableBuilder(
       column: $table.categoryName, builder: (column) => column);
 
-  GeneratedColumn<int> get stockQuantity => $composableBuilder(
+  GeneratedColumn<double> get stockQuantity => $composableBuilder(
       column: $table.stockQuantity, builder: (column) => column);
 
-  GeneratedColumn<int> get minStock =>
+  GeneratedColumn<double> get minStock =>
       $composableBuilder(column: $table.minStock, builder: (column) => column);
 
   GeneratedColumn<String> get imageUrl =>
@@ -1922,8 +1922,8 @@ class $$LocalProductsTableTableManager extends RootTableManager<
             Value<String> unit = const Value.absent(),
             Value<int?> categoryId = const Value.absent(),
             Value<String?> categoryName = const Value.absent(),
-            Value<int> stockQuantity = const Value.absent(),
-            Value<int> minStock = const Value.absent(),
+            Value<double> stockQuantity = const Value.absent(),
+            Value<double> minStock = const Value.absent(),
             Value<String?> imageUrl = const Value.absent(),
             Value<double> vatRate = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
@@ -1956,8 +1956,8 @@ class $$LocalProductsTableTableManager extends RootTableManager<
             Value<String> unit = const Value.absent(),
             Value<int?> categoryId = const Value.absent(),
             Value<String?> categoryName = const Value.absent(),
-            Value<int> stockQuantity = const Value.absent(),
-            Value<int> minStock = const Value.absent(),
+            Value<double> stockQuantity = const Value.absent(),
+            Value<double> minStock = const Value.absent(),
             Value<String?> imageUrl = const Value.absent(),
             Value<double> vatRate = const Value.absent(),
             Value<bool> isActive = const Value.absent(),

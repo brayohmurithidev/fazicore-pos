@@ -2,6 +2,8 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
+
+from app.schemas.qty import Qty
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -608,8 +610,8 @@ class NotificationItem(BaseModel):
     type: str          # "low_stock" | "out_of_stock"
     product_id: int
     product_name: str
-    current_stock: int
-    min_stock: int
+    current_stock: Qty
+    min_stock: Qty
     branch_id: int | None = None
     branch_name: str | None = None
 

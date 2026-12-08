@@ -17,8 +17,9 @@ class LocalProducts extends Table {
   TextColumn get unit => text().withDefault(const Constant('pcs'))();
   IntColumn get categoryId => integer().nullable()();
   TextColumn get categoryName => text().nullable()();
-  IntColumn get stockQuantity => integer().withDefault(const Constant(0))();
-  IntColumn get minStock => integer().withDefault(const Constant(0))();
+  // Fractional so kg / litre stock fits (schema v2; v1 stored whole numbers).
+  RealColumn get stockQuantity => real().withDefault(const Constant(0))();
+  RealColumn get minStock => real().withDefault(const Constant(0))();
   TextColumn get imageUrl => text().nullable()();
   RealColumn get vatRate => real().withDefault(const Constant(0))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
@@ -71,7 +72,20 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'fazipos'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            // The catalog is only a cache of the server, so rebuild it with the
+            // new column types and force the next sync to pull it in full.
+            await m.deleteTable('local_products');
+            await m.createTable(localProducts);
+            await customStatement("DELETE FROM sync_meta WHERE key IN ('catalog_cursor', 'products_last_sync')");
+          }
+        },
+      );
 
   // ── Catalog ────────────────────────────────────────────────────────────────
   Future<List<LocalProduct>> allProducts() =>

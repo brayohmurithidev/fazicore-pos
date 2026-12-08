@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../core/qty.dart';
 
 class InventoryItem {
   final int id;
@@ -8,9 +9,9 @@ class InventoryItem {
   final String? productName;
   final int? branchId;
   final String? branchName;
-  final int quantity;
-  final int reservedQuantity;
-  final int lowStockThreshold;
+  final double quantity;
+  final double reservedQuantity;
+  final double lowStockThreshold;
 
   InventoryItem({
     required this.id,
@@ -31,9 +32,9 @@ class InventoryItem {
         productName: j['product_name'] as String?,
         branchId: j['branch_id'] as int?,
         branchName: j['branch_name'] as String?,
-        quantity: (j['quantity'] ?? 0) as int,
-        reservedQuantity: (j['reserved_quantity'] ?? 0) as int,
-        lowStockThreshold: (j['low_stock_threshold'] ?? 0) as int,
+        quantity: parseQty(j['quantity']),
+        reservedQuantity: parseQty(j['reserved_quantity']),
+        lowStockThreshold: parseQty(j['low_stock_threshold']),
       );
 }
 
@@ -58,14 +59,14 @@ Future<void> adjustInventory(
   WidgetRef ref, {
   required int productId,
   int? branchId,
-  required int qtyChange,
+  required num qtyChange,
   String? notes,
 }) async {
   final api = ref.read(apiClientProvider);
   await api.dio.post('/inventory/adjust', data: {
     'product_id': productId,
     if (branchId != null) 'branch_id': branchId,
-    'qty_change': qtyChange,
+    'qty_change': qtyForJson(qtyChange),
     'type': 'adjustment',
     if (notes != null && notes.isNotEmpty) 'notes': notes,
   });

@@ -53,7 +53,7 @@ class ProductCreate(BaseModel):
     expiry_date: date | None = None
     min_stock: Qty = 10
     track_inventory: bool = True
-    initial_stock: int = 0
+    initial_stock: Qty = 0
     # When creating a variant-parent, pass the attribute options here.
     # e.g. {"Size": ["S","M","L","XL"], "Color": ["Red","Blue"]}
     variant_options: dict[str, list[str]] | None = None
@@ -90,7 +90,7 @@ class VariantCreate(BaseModel):
     barcode: str | None = None
     price: float | None = None   # defaults to parent price
     cost: float | None = None
-    initial_stock: int = 0
+    initial_stock: Qty = 0
 
 
 class VariantAttributeIn(BaseModel):

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import 'inventory_repository.dart';
+import '../../core/qty.dart';
 
 class InventoryScreen extends ConsumerWidget {
   const InventoryScreen({super.key});
@@ -70,10 +71,10 @@ class InventoryScreen extends ConsumerWidget {
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text([
                       if (it.branchName != null) it.branchName!,
-                      if (it.reservedQuantity > 0) '${it.reservedQuantity} reserved',
+                      if (it.reservedQuantity > 0) '${fmtQty(it.reservedQuantity)} reserved',
                     ].join(' · ')),
                     trailing: Text(
-                      '${it.quantity}',
+                      fmtQty(it.quantity),
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -121,7 +122,7 @@ class _AdjustDialogState extends State<_AdjustDialog> {
   }
 
   Future<void> _submit() async {
-    final delta = int.tryParse(_qtyController.text.trim());
+    final delta = double.tryParse(_qtyController.text.trim());
     if (delta == null || delta == 0) {
       setState(() => _error = 'Enter a non-zero quantity (use - to remove)');
       return;
@@ -159,11 +160,11 @@ class _AdjustDialogState extends State<_AdjustDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Current: ${it.quantity}', style: const TextStyle(color: Colors.grey)),
+          Text('Current: ${fmtQty(it.quantity)}', style: const TextStyle(color: Colors.grey)),
           const SizedBox(height: 12),
           TextField(
             controller: _qtyController,
-            keyboardType: const TextInputType.numberWithOptions(signed: true),
+            keyboardType: const TextInputType.numberWithOptions(signed: true, decimal: true),
             autofocus: true,
             decoration: const InputDecoration(
               labelText: 'Quantity change',

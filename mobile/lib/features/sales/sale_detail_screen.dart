@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/format.dart';
 import 'sales_repository.dart';
 import 'sales_screen.dart' show PaymentChip;
+import '../../core/qty.dart';
 
 class SaleDetailScreen extends ConsumerWidget {
   final int orderId;
@@ -63,7 +64,7 @@ class SaleDetailScreen extends ConsumerWidget {
                       dense: true,
                       title: Text(it.productName),
                       subtitle: Text(
-                        '${it.quantity}${it.unitName != null ? ' ${it.unitName}' : ''} × ${kes(it.unitPrice)}',
+                        '${fmtQty(it.quantity)}${it.unitName != null ? ' ${it.unitName}' : ''} × ${kes(it.unitPrice)}',
                       ),
                       trailing: Text(kes(it.total), style: const TextStyle(fontWeight: FontWeight.w600)),
                     ),

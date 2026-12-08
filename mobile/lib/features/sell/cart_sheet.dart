@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/format.dart';
+import '../../core/qty.dart';
 import '../../core/theme.dart';
 import 'cart_controller.dart';
 import 'checkout_screen.dart';
@@ -35,6 +36,31 @@ Future<num?> askPercent(BuildContext context, String title, num initial) {
         FilledButton(
           onPressed: () => Navigator.pop(context, (num.tryParse(ctrl.text.trim()) ?? 0).clamp(0, 100)),
           child: const Text('Apply'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Asks for an exact quantity, for products sold by the kilo, litre or metre.
+Future<double?> askQuantity(BuildContext context, String title, double initial, String unit) {
+  final ctrl = TextEditingController(text: initial > 0 ? fmtQty(initial) : '');
+  return showDialog<double>(
+    context: context,
+    builder: (_) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: ctrl,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+        decoration: InputDecoration(labelText: 'Quantity', suffixText: unit, border: const OutlineInputBorder()),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, parseQty(ctrl.text)),
+          child: const Text('Set'),
         ),
       ],
     ),
@@ -183,6 +209,12 @@ class _LineRow extends ConsumerWidget {
                 qty: line.qty,
                 onDec: () => notifier.setQty(line.product.id, line.qty - 1),
                 onInc: atStockLimit ? null : () => notifier.add(line.product),
+                onTapQty: isMeasuredUnit(line.product.unit)
+                    ? () async {
+                        final v = await askQuantity(context, line.product.name, line.qty, line.product.unit);
+                        if (v != null) notifier.setQty(line.product.id, v);
+                      }
+                    : null,
               ),
               SizedBox(
                 width: 84,
@@ -229,10 +261,11 @@ class _LineRow extends ConsumerWidget {
 }
 
 class _QtyStepper extends StatelessWidget {
-  final int qty;
+  final double qty;
   final VoidCallback onDec;
   final VoidCallback? onInc; // null when at the stock ceiling
-  const _QtyStepper({required this.qty, required this.onDec, required this.onInc});
+  final VoidCallback? onTapQty; // set for kg/litre products: type an exact quantity
+  const _QtyStepper({required this.qty, required this.onDec, required this.onInc, this.onTapQty});
 
   @override
   Widget build(BuildContext context) {
@@ -244,10 +277,16 @@ class _QtyStepper extends StatelessWidget {
           icon: Icon(qty <= 1 ? Icons.delete_outline : Icons.remove_circle_outline),
           onPressed: onDec,
         ),
-        SizedBox(
-          width: 24,
-          child: Text('$qty', textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.w600)),
+        InkWell(
+          onTap: onTapQty,
+          child: SizedBox(
+            width: onTapQty != null ? 48 : 24,
+            child: Text(fmtQty(qty), textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  decoration: onTapQty != null ? TextDecoration.underline : null,
+                )),
+          ),
         ),
         IconButton(
           visualDensity: VisualDensity.compact,

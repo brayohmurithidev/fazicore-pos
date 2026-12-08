@@ -8,6 +8,7 @@ import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/mpesa_logo.dart';
 import 'reports_repository.dart';
+import '../../core/qty.dart';
 
 class ReportsScreen extends ConsumerWidget {
   const ReportsScreen({super.key});
@@ -262,7 +263,7 @@ class _BestSellingCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Text('${p.qty} sold', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                      Text('${fmtQty(p.qty)} sold', style: const TextStyle(color: Colors.grey, fontSize: 12)),
                     ],
                   ),
                 ],
