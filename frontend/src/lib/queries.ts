@@ -136,6 +136,8 @@ export const FEATURE_CATALOG = [
   { key: 'supplier_management', label: 'Supplier Management',     group: 'Operations', description: 'Manage suppliers and create purchase orders' },
   { key: 'barcode_mode',        label: 'Barcode Scanner',         group: 'Operations', description: 'Scan barcodes to add products at POS' },
   { key: 'custom_units',        label: 'Custom Product Units',    group: 'Operations', description: 'Define custom units of measure for products' },
+  { key: 'product_images',      label: 'Product Images',          group: 'Operations', description: 'Upload and display product photos in inventory' },
+  { key: 'attendance_tracking', label: 'Attendance Tracking',     group: 'HR',         description: 'Staff clock in/out and attendance reporting' },
   { key: 'api_access',          label: 'API Access',              group: 'Developer',  description: 'REST API access for third-party integrations' },
 ] as const
 
