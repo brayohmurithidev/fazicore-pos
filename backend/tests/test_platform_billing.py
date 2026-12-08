@@ -79,3 +79,9 @@ async def test_annual_gets_365_days(session):
     await pb.apply_verified_payment(session, f"SUB-{org.id}-Y", _tx(org, amount=499000, interval="annual"))
     sub = await session.scalar(select(Subscription).where(Subscription.organization_id == org.id))
     assert (sub.current_period_end - sub.current_period_start).days == 365
+
+
+async def test_declined_card_reports_failed(session):
+    org, _ = await _setup(session)
+    assert await pb.apply_verified_payment(session, f"SUB-{org.id}-F", _tx(org, status="failed")) == "failed"
+    assert await session.scalar(select(func.count()).select_from(Subscription)) == 0
