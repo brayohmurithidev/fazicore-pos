@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from app.api.v1 import admin, analytics, attendance, audit, auth, branches, catalog_sync, categories, customers, dashboard, download, etims, expenditures, hooks, inventory, loyalty, mpesa, orders, org, paystack, platform, products, purchase_orders, reports, seed, stock_transfers, suppliers, uploads, users
+from app.api.v1 import admin, analytics, attendance, audit, auth, signup, branches, catalog_sync, categories, customers, dashboard, download, etims, expenditures, hooks, inventory, loyalty, mpesa, orders, org, paystack, platform, products, purchase_orders, reports, seed, stock_transfers, suppliers, uploads, users
 from app.api.v1.analytics import sales_router
 from app.core.config import settings
 from app.middleware.tenant import TenantMiddleware
@@ -68,6 +68,7 @@ app.mount("/static", StaticFiles(directory=_static_dir), name="static")
 API_PREFIX = "/api/v1"
 
 app.include_router(auth.router, prefix=API_PREFIX)
+app.include_router(signup.router, prefix=API_PREFIX)
 app.include_router(products.router, prefix=API_PREFIX)
 app.include_router(categories.router, prefix=API_PREFIX)
 app.include_router(branches.router, prefix=API_PREFIX)

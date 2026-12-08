@@ -21,8 +21,10 @@ from app.models.price_history import PriceHistory
 from app.models.loyalty import LoyaltySettings, PointsTransaction
 from app.models.etims import EtimsConfig, EtimsSubmission
 from app.models.catalog_change import CatalogChange
+from app.models.trial_claim import TrialClaim
 
 __all__ = [
+    "TrialClaim",
     "CatalogChange",
     "Organization",
     "Branch",
