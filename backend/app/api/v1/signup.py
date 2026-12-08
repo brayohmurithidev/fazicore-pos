@@ -51,6 +51,6 @@ async def complete(body: SignupComplete, session: AsyncSession = Depends(get_ses
     org = r["org"]
     return SignupResult(
         access_token=r["access_token"], refresh_token=r["refresh_token"],
-        org_slug=org.slug, org_name=org.name, trial_ends_at=org.trial_ends_at.isoformat(),
+        org_slug=org.slug, org_name=org.name, trial_ends_at=org.trial_ends_at.isoformat() if org.trial_ends_at else None,
         user=user, preset=r["preset"],
     )

@@ -144,7 +144,9 @@ async def complete_signup(
 
     preset = preset_for(business_type)
     now = datetime.now(UTC)
-    trial_end = now + timedelta(days=plan.trial_days or 14)
+    # The trial clock starts at the first sale (services.trial). Until then the
+    # subscription end is only an upper bound.
+    upper_bound = now + timedelta(days=settings.TRIAL_IDLE_DAYS + (plan.trial_days or 14))
 
     org = Organization(
         name=business_name.strip(),
@@ -156,7 +158,7 @@ async def complete_signup(
         max_users=plan.max_users,
         max_products=plan.max_products,
         max_branches=plan.max_branches,
-        trial_ends_at=trial_end,
+        trial_ends_at=None,
         custom_units=list(preset.units),
     )
     try:
@@ -180,7 +182,7 @@ async def complete_signup(
     session.add(Subscription(
         organization_id=org.id, plan_id=plan.id, status=SubscriptionStatus.TRIALING,
         billing_interval=BillingInterval.MONTHLY, current_period_start=now,
-        current_period_end=trial_end, billing_phone=org.phone,
+        current_period_end=upper_bound, billing_phone=org.phone,
     ))
     session.add(TrialClaim(phone_hash=ph, device_hash=dh, org_id=org.id))
     await session.flush()

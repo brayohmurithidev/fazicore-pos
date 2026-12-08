@@ -12,6 +12,7 @@ from app.models.user import User, UserRole
 from app.repositories.order import OrderRepository
 from app.repositories.organization import OrganizationRepository
 from app.schemas.order import OrderCreate, OrderEdit, OrderOut, OrderVoid
+from app.services import trial as trial_service
 from app.services.order import OrderService
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -97,6 +98,7 @@ async def create_order(
         # The idempotency key is unique across all organisations; a key that
         # already belongs to another organisation must not leak that order.
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Order conflicts with an existing record (duplicate idempotency key or order number)")
+    await trial_service.start_trial_on_first_sale(session, org)
     repo = OrderRepository(session)
     loaded = await repo.get_with_items(order.id)
     return OrderOut.model_validate(loaded)
