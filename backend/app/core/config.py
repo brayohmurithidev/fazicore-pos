@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     MINIO_SECRET_KEY: str = "minioadmin123"
     MINIO_BUCKET_NAME: str = "fazipos"
     MINIO_SECURE: bool = False
+    MINIO_REGION: str = ""  # S3 region; Contabo e.g. "default"/"eu2", MinIO leave empty
+    # Full public base for object URLs (no trailing slash), e.g. Contabo:
+    # https://eu2.contabostorage.com/<tenant_id>:<bucket>. Falls back to the MinIO-style URL.
+    MEDIA_PUBLIC_BASE_URL: str = ""
 
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
 

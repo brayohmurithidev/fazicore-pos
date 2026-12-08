@@ -30,6 +30,7 @@ def get_minio() -> Minio:
             access_key=settings.MINIO_ACCESS_KEY,
             secret_key=settings.MINIO_SECRET_KEY,
             secure=settings.MINIO_SECURE,
+            region=settings.MINIO_REGION or None,
         )
     return _client
 
@@ -43,20 +44,23 @@ def _ensure_bucket() -> None:
     try:
         if not client.bucket_exists(settings.MINIO_BUCKET_NAME):
             client.make_bucket(settings.MINIO_BUCKET_NAME)
-            policy = f'''{{
-                "Version":"2012-10-17",
-                "Statement":[{{
-                    "Effect":"Allow",
-                    "Principal":{{"AWS":["*"]}},
-                    "Action":["s3:GetObject"],
-                    "Resource":["arn:aws:s3:::{settings.MINIO_BUCKET_NAME}/*"]
-                }}]
-            }}'''
-            client.set_bucket_policy(settings.MINIO_BUCKET_NAME, policy)
+            _set_public_read(client)
         _bucket_ready = True
     except Exception as exc:
         log.warning("MinIO bucket setup failed (will retry): %s", exc)
         raise
+
+
+def _set_public_read(client: Minio) -> None:
+    """Best effort: some S3 providers manage public access in their own panel."""
+    policy = (
+        '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},'
+        '"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::%s/*"]}]}' % settings.MINIO_BUCKET_NAME
+    )
+    try:
+        client.set_bucket_policy(settings.MINIO_BUCKET_NAME, policy)
+    except Exception as exc:
+        log.warning("Could not set public-read policy (set it in the provider panel): %s", exc)
 
 
 def upload_file(file_data: bytes, filename: str, content_type: str) -> str:
@@ -75,6 +79,8 @@ def upload_file(file_data: bytes, filename: str, content_type: str) -> str:
 
 
 def get_file_url(object_name: str) -> str:
+    if settings.MEDIA_PUBLIC_BASE_URL:
+        return f"{settings.MEDIA_PUBLIC_BASE_URL.rstrip('/')}/{object_name}"
     scheme = "https" if settings.MINIO_SECURE else "http"
     public = settings.MINIO_PUBLIC_ENDPOINT or settings.MINIO_ENDPOINT
     return f"{scheme}://{public}/{settings.MINIO_BUCKET_NAME}/{object_name}"
