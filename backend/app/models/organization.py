@@ -14,6 +14,11 @@ class OrgType(str, enum.Enum):
     BAR = "bar"
     SUPERMARKET = "supermarket"
     RESTAURANT = "restaurant"
+    GROCERY = "grocery"
+    SHOP = "shop"
+    RETAIL = "retail"
+    WHOLESALE = "wholesale"
+    BOUTIQUE = "boutique"
     OTHER = "other"
 
 
