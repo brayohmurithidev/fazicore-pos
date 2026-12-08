@@ -36,7 +36,7 @@ export function StockTakeTab({ branchId }: { branchId?: number }) {
           different and fix your stock for you. Nothing changes until you confirm.
         </p>
         <Button
-          className="mt-4"
+          className="mx-auto mt-4 w-auto min-w-44 self-center"
           disabled={start.isPending}
           onClick={() =>
             start.mutate({ branch_id: branchId }, { onError: (e) => toast.error(errMsg(e, 'Could not start the stock take')) })
@@ -56,7 +56,7 @@ export function StockTakeTab({ branchId }: { branchId?: number }) {
                 <span className="font-medium text-gray-800">
                   {new Date(c.completed_at ?? c.created_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })}
                 </span>
-                <span className="text-gray-500">{c.lines_counted} products counted · by {c.created_by_name ?? '—'}</span>
+                <span className="text-gray-500">{c.lines_counted} {c.lines_counted === 1 ? 'product' : 'products'} counted · by {c.created_by_name ?? '—'}</span>
               </div>
             ))}
           </div>
@@ -210,7 +210,7 @@ function CountScreen({ countId }: { countId: number }) {
             <Input
               ref={(el) => { inputs.current[l.id] = el }}
               type="number" inputMode="decimal" min={0}
-              className="h-9 w-24 text-right"
+              className="h-9 w-24 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               placeholder="—"
               value={entries[l.id] ?? ''}
               onChange={(e) => {
