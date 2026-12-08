@@ -42,6 +42,12 @@ class CheckoutOut(BaseModel):
     amount: int
 
 
+@router.get("/config")
+async def billing_config(_: Annotated[User, Depends(require_roles(UserRole.ADMIN))]):
+    """Lets the app show the Paystack option only when the platform key is set."""
+    return {"paystack_enabled": bool(settings.PAYSTACK_PLATFORM_SECRET_KEY)}
+
+
 @router.get("/plans", response_model=list[PlanOut])
 async def list_plans(
     _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],

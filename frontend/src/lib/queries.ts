@@ -1268,6 +1268,32 @@ export function useUpgradeSubscription() {
   })
 }
 
+export function useBillingConfig() {
+  return useQuery({
+    queryKey: ['billing-config'],
+    queryFn: () => api.get('/billing/config').then((r) => r.data as { paystack_enabled: boolean }),
+    staleTime: 5 * 60_000,
+  })
+}
+
+export function usePaystackCheckout() {
+  return useMutation({
+    mutationFn: (data: { plan_slug: string; interval: 'monthly' | 'annual' }) =>
+      api.post('/billing/checkout', data).then((r) => r.data as { reference: string; authorization_url: string; amount: number }),
+  })
+}
+
+export function useVerifyPaystack() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (reference: string) =>
+      api.get(`/billing/verify/${reference}`).then((r) => r.data as { result: 'activated' | 'already_applied' | 'not_paid' }),
+    onSuccess: (data) => {
+      if (data.result !== 'not_paid') qc.invalidateQueries({ queryKey: ['subscription'] })
+    },
+  })
+}
+
 export function useQueryUpgradeStatus() {
   const qc = useQueryClient()
   return useMutation({

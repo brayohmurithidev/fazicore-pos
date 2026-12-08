@@ -26,6 +26,7 @@ import {
   useMpesaCredentials, useSaveMpesaCredentials, useDeleteMpesaCredentials,
   useSetLiveMpesaEnvironment, useRegisterC2bUrls, useSimulateC2b,
   useOrgInfo, useUpgradeSubscription, useStkStatus, useQueryUpgradeStatus,
+  useBillingConfig, usePaystackCheckout, useVerifyPaystack,
   usePaystackCredentials, useSavePaystackCredentials, useDeletePaystackCredentials,
   type MpesaCredentialsOut, type UpgradeInitiated,
 } from '@/lib/queries'
@@ -1259,9 +1260,13 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
 
   const upgrade = useUpgradeSubscription()
   const queryStatus = useQueryUpgradeStatus()
+  const { data: billingCfg } = useBillingConfig()
+  const paystackCheckout = usePaystackCheckout()
+  const verifyPaystack = useVerifyPaystack()
+  const [psRef, setPsRef] = useState<string | null>(null)
   const amount = billing === 'annual' ? plan.price_annual : plan.price_monthly
 
-  const pollEnabled = step === 'polling' && !!initiated
+  const pollEnabled = step === 'polling' && !!initiated && !psRef
   const { data: stkStatus } = useStkStatus(initiated?.checkout_request_id ?? null, pollEnabled)
 
   // Elapsed timer while polling
@@ -1273,8 +1278,10 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
 
   // Timeout after POLL_TIMEOUT_SECS
   useEffect(() => {
-    if (step === 'polling' && elapsed >= POLL_TIMEOUT_SECS) setStep('timed_out')
-  }, [elapsed, step])
+    // Paystack checkout takes longer (card entry, 3DS), so it gets a 10-minute window.
+    const limit = psRef ? 600 : POLL_TIMEOUT_SECS
+    if (step === 'polling' && elapsed >= limit) setStep('timed_out')
+  }, [elapsed, step, psRef])
 
   // React to callback-based poll result
   useEffect(() => {
@@ -1287,7 +1294,52 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
     }
   }, [stkStatus, step])
 
+  // Paystack: after the checkout page is opened, poll our server until the payment is confirmed.
+  useEffect(() => {
+    if (!psRef || step !== 'polling') return
+    let stop = false
+    const tick = async () => {
+      try {
+        const r = await verifyPaystack.mutateAsync(psRef)
+        if (!stop && r.result !== 'not_paid') setStep('success')
+      } catch { /* keep polling; the server verifies with Paystack each time */ }
+    }
+    const t = window.setInterval(tick, 4000)
+    return () => { stop = true; clearInterval(t) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [psRef, step])
+
+  async function handlePaystack() {
+    setErrorMsg('')
+    setStep('waiting')
+    try {
+      const r = await paystackCheckout.mutateAsync({ plan_slug: plan.slug, interval: billing })
+      if ('__TAURI_INTERNALS__' in window) {
+        const { open } = await import('@tauri-apps/plugin-shell')
+        await open(r.authorization_url)
+      } else {
+        window.open(r.authorization_url, '_blank', 'noopener')
+      }
+      setPsRef(r.reference)
+      setStep('polling')
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? 'Could not start payment.'
+      setErrorMsg(msg)
+      setStep('idle')
+    }
+  }
+
   async function handleCheckStatus() {
+    if (psRef) {
+      try {
+        const r = await verifyPaystack.mutateAsync(psRef)
+        if (r.result !== 'not_paid') setStep('success')
+        else setErrorMsg('Payment not confirmed yet. If you paid, wait a minute and try again.')
+      } catch {
+        setErrorMsg('Could not confirm the payment. Please try again.')
+      }
+      return
+    }
     if (!initiated) return
     try {
       const result = await queryStatus.mutateAsync(initiated.checkout_request_id)
@@ -1339,16 +1391,18 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
             <Loader2 size={40} className="text-amber-500 animate-spin" />
             <div>
               <div className="font-bold text-base text-gray-900">Waiting for payment…</div>
-              <div className="text-sm text-gray-500 mt-1">Check your phone ({phone}) and enter your M-Pesa PIN.</div>
+              <div className="text-sm text-gray-500 mt-1">
+                {psRef ? 'Complete the payment in the Paystack page that opened in your browser. This window updates by itself.' : `Check your phone (${phone}) and enter your M-Pesa PIN.`}
+              </div>
             </div>
             <div className="text-xs text-gray-400">KES {amount.toLocaleString()} · {billing}</div>
             <div className="w-full bg-gray-100 rounded-full h-1 overflow-hidden">
               <div
                 className="h-full bg-amber-400 rounded-full transition-all"
-                style={{ width: `${Math.min(100, (elapsed / POLL_TIMEOUT_SECS) * 100)}%` }}
+                style={{ width: `${Math.min(100, (elapsed / (psRef ? 600 : POLL_TIMEOUT_SECS)) * 100)}%` }}
               />
             </div>
-            <div className="text-[11px] text-gray-400">{POLL_TIMEOUT_SECS - elapsed}s remaining</div>
+            <div className="text-[11px] text-gray-400">{(psRef ? 600 : POLL_TIMEOUT_SECS) - elapsed}s remaining</div>
           </div>
 
         ) : step === 'timed_out' ? (
@@ -1435,6 +1489,16 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
             >
               {step === 'waiting' ? <><Loader2 size={14} className="animate-spin" /> Sending prompt…</> : `Pay KES ${amount.toLocaleString()}`}
             </button>
+
+            {billingCfg?.paystack_enabled && !isDowngrade && (
+              <button
+                onClick={handlePaystack}
+                disabled={step === 'waiting'}
+                className="w-full mt-2 py-2.5 border border-gray-300 text-gray-800 rounded-xl text-sm font-bold hover:bg-gray-50 disabled:opacity-50 transition-colors"
+              >
+                Pay with card or M-Pesa (Paystack)
+              </button>
+            )}
           </>
         )}
       </div>
