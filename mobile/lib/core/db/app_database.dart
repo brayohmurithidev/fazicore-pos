@@ -116,6 +116,21 @@ class AppDatabase extends _$AppDatabase {
   Future<List<PendingOrder>> pendingOrdersList() =>
       (select(pendingOrders)..orderBy([(t) => OrderingTerm(expression: t.createdAt)])).get();
 
+  Future<List<PendingOrder>> failedOrdersList() =>
+      (select(pendingOrders)
+            ..where((t) => t.status.equals('failed'))
+            ..orderBy([(t) => OrderingTerm(expression: t.createdAt)]))
+          .get();
+
+  Future<int> failedCount() async {
+    final c = countAll();
+    final row = await (selectOnly(pendingOrders)
+          ..addColumns([c])
+          ..where(pendingOrders.status.equals('failed')))
+        .getSingle();
+    return row.read(c) ?? 0;
+  }
+
   Future<int> pendingCount() async {
     final c = countAll();
     final row = await (selectOnly(pendingOrders)..addColumns([c])).getSingle();
