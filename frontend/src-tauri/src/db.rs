@@ -752,6 +752,52 @@ pub fn get_local_sales_report(
 
 // ── Offline order queue (sync-based orders) ────────────────────────────────────
 
+/// Stable per-install device id, created on first use and kept in `sync_meta`.
+fn device_id(conn: &Connection) -> SqlResult<String> {
+    let existing: Option<String> = conn
+        .query_row("SELECT value FROM sync_meta WHERE key='device_id'", [], |r| r.get(0))
+        .ok();
+    if let Some(id) = existing {
+        return Ok(id);
+    }
+    let id = Uuid::new_v4().to_string();
+    conn.execute(
+        "INSERT INTO sync_meta (key, value) VALUES ('device_id', ?1)",
+        params![id],
+    )?;
+    Ok(id)
+}
+
+/// Next till-side receipt ref, e.g. `A3F9-000123`: first four hex digits of the
+/// device id plus a counter that only goes up on this device. Matches the
+/// mobile app's format so the server can find any printed receipt.
+fn next_receipt_ref(conn: &Connection, device_id: &str) -> SqlResult<String> {
+    let current: i64 = conn
+        .query_row("SELECT value FROM sync_meta WHERE key='receipt_counter'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    let next = current + 1;
+    conn.execute(
+        "INSERT INTO sync_meta (key, value) VALUES ('receipt_counter', ?1)
+         ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        params![next.to_string()],
+    )?;
+    let hex: String = device_id
+        .chars()
+        .filter(|c| *c != '-')
+        .collect::<String>()
+        .to_uppercase();
+    let code = if hex.len() >= 4 { hex[..4].to_string() } else { format!("{hex:0<4}") };
+    Ok(format!("{code}-{next:06}"))
+}
+
+/// Queue a till sale for sync. The payload is stamped as a fact the till has
+/// already handed to the customer (`recorded_at_till`), with the device id,
+/// a device receipt ref and the time it was rung up, so the server records it
+/// even if stock has since changed.
 pub fn create_offline_order(
     conn: &Connection,
     payload: &str,
@@ -759,10 +805,24 @@ pub fn create_offline_order(
 ) -> SqlResult<String> {
     let id = Uuid::new_v4().to_string();
     let now = Utc::now().to_rfc3339();
+    let device = device_id(conn)?;
+    let receipt_ref = next_receipt_ref(conn, &device)?;
+
+    let mut body: serde_json::Value = serde_json::from_str(payload)
+        .unwrap_or_else(|_| serde_json::Value::Object(Default::default()));
+    if let Some(obj) = body.as_object_mut() {
+        obj.insert("recorded_at_till".into(), true.into());
+        obj.insert("offline".into(), true.into());
+        obj.insert("device_id".into(), device.into());
+        obj.insert("receipt_ref".into(), receipt_ref.into());
+        obj.insert("client_created_at".into(), now.clone().into());
+    }
+    let stamped = if body.is_object() { body.to_string() } else { payload.to_string() };
+
     conn.execute(
         "INSERT INTO offline_orders (id, payload, branch_id, status, created_at)
          VALUES (?1, ?2, ?3, 'pending', ?4)",
-        params![id, payload, branch_id, now],
+        params![id, stamped, branch_id, now],
     )?;
     Ok(id)
 }
@@ -856,4 +916,54 @@ pub fn get_sync_status(conn: &Connection) -> SqlResult<SyncStatus> {
         products_last_sync: get_meta(conn, "products_last_sync")?,
         customers_last_sync: get_meta(conn, "customers_last_sync")?,
     })
+}
+
+#[cfg(test)]
+mod offline_order_tests {
+    use super::*;
+
+    fn conn() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE offline_orders (id TEXT PRIMARY KEY, payload TEXT NOT NULL,
+               branch_id INTEGER, status TEXT NOT NULL DEFAULT 'pending', error TEXT,
+               created_at TEXT NOT NULL, synced_at TEXT);",
+        )
+        .unwrap();
+        c
+    }
+
+    fn payload_of(c: &Connection, id: &str) -> serde_json::Value {
+        let p: String = c
+            .query_row("SELECT payload FROM offline_orders WHERE id=?1", params![id], |r| r.get(0))
+            .unwrap();
+        serde_json::from_str(&p).unwrap()
+    }
+
+    #[test]
+    fn stamps_offline_flags_and_keeps_payload() {
+        let c = conn();
+        let id = create_offline_order(&c, r#"{"total":100}"#, Some(1)).unwrap();
+        let p = payload_of(&c, &id);
+        assert_eq!(p["total"], 100);
+        assert_eq!(p["recorded_at_till"], true);
+        assert_eq!(p["offline"], true);
+        assert!(p["client_created_at"].is_string());
+        assert!(p["device_id"].as_str().unwrap().len() >= 32);
+    }
+
+    #[test]
+    fn receipt_refs_count_up_on_one_device() {
+        let c = conn();
+        let a = create_offline_order(&c, "{}", None).unwrap();
+        let b = create_offline_order(&c, "{}", None).unwrap();
+        let (pa, pb) = (payload_of(&c, &a), payload_of(&c, &b));
+        assert_eq!(pa["device_id"], pb["device_id"]);
+        let ra = pa["receipt_ref"].as_str().unwrap();
+        let rb = pb["receipt_ref"].as_str().unwrap();
+        assert!(ra.ends_with("-000001"), "{ra}");
+        assert!(rb.ends_with("-000002"), "{rb}");
+        assert_eq!(ra.len(), 11);
+    }
 }
