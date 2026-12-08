@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
 from app.schemas.qty import Qty
@@ -18,6 +18,14 @@ from app.schemas.inventory import InventoryOut, StockTransferRequest
 from app.services.inventory import InventoryService
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
+
+# Changing stock moves money-equivalent value, so cashiers cannot do it directly.
+_STOCK_ROLES = (UserRole.ADMIN, UserRole.MANAGER, UserRole.STOCK)
+
+
+def _require_stock_role(user: User) -> None:
+    if user.role not in _STOCK_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only stock staff, managers and admins can change stock")
 
 
 class ManualAdjustRequest(BaseModel):
@@ -85,6 +93,10 @@ async def adjust_inventory(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> InventoryOut:
+    _require_stock_role(current_user)
+    product = await session.get(Product, data.product_id)
+    if product is None or product.org_id != current_user.org_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     # Non-admins are always scoped to their own branch, regardless of what the client sends
     effective_branch = data.branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
     service = InventoryService(session)
@@ -191,6 +203,7 @@ async def transfer_stock(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> None:
+    _require_stock_role(current_user)
     service = InventoryService(session)
     await service.transfer(
         org_id=current_user.org_id,
