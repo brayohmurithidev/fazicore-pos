@@ -18,6 +18,7 @@ import 'cart_controller.dart';
 import 'catalog_providers.dart';
 import 'stk_service.dart';
 import 'success_screen.dart';
+import '../../core/qty.dart';
 
 enum PayMethod { cash, mpesa, credit }
 
@@ -543,7 +544,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 'product_id': l.product.id,
                 'product_name': l.product.name,
                 'product_sku': l.product.sku,
-                'quantity': l.qty,
+                'quantity': qtyForJson(l.qty),
                 'unit_price': l.product.price,
                 'discount_amount': l.lineDiscount,
               })

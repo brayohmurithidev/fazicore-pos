@@ -2,12 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/providers.dart';
+import '../../core/qty.dart';
 
 class OrderItem {
   final int id;
   final String productName;
   final String? productSku;
-  final int quantity;
+  final double quantity;
   final num unitPrice;
   final num total;
   final String? unitName;
@@ -26,7 +27,7 @@ class OrderItem {
         id: j['id'] as int,
         productName: (j['product_name'] ?? '') as String,
         productSku: j['product_sku'] as String?,
-        quantity: (j['quantity'] ?? 0) as int,
+        quantity: parseQty(j['quantity']),
         unitPrice: (j['unit_price'] ?? 0) as num,
         total: (j['total'] ?? 0) as num,
         unitName: j['unit_name'] as String?,

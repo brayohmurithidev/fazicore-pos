@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../core/qty.dart';
 
 class StockTransfer {
   final int id;
@@ -11,7 +12,7 @@ class StockTransfer {
   final String? fromBranchName;
   final int toBranchId;
   final String? toBranchName;
-  final int quantity;
+  final double quantity;
   final String status;
   final String? notes;
   final String? initiatorName;
@@ -44,7 +45,7 @@ class StockTransfer {
         fromBranchName: j['from_branch_name'] as String?,
         toBranchId: j['to_branch_id'] as int,
         toBranchName: j['to_branch_name'] as String?,
-        quantity: (j['quantity'] ?? 0) as int,
+        quantity: parseQty(j['quantity']),
         status: (j['status'] ?? 'initiated').toString(),
         notes: j['notes'] as String?,
         initiatorName: j['initiator_name'] as String?,
@@ -65,14 +66,14 @@ Future<void> initiateTransfer(
   required int productId,
   required int fromBranchId,
   required int toBranchId,
-  required int quantity,
+  required num quantity,
   String? notes,
 }) async {
   await ref.read(apiClientProvider).dio.post('/stock-transfers/', data: {
     'product_id': productId,
     'from_branch_id': fromBranchId,
     'to_branch_id': toBranchId,
-    'quantity': quantity,
+    'quantity': qtyForJson(quantity),
     if (notes != null && notes.isNotEmpty) 'notes': notes,
   });
 }

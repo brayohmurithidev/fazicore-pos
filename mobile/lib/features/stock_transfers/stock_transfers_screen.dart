@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../manage/manage_repository.dart';
 import '../sell/catalog_providers.dart';
 import 'stock_transfers_repository.dart';
+import '../../core/qty.dart';
 
 const _statuses = ['All', 'initiated', 'in_transit', 'confirmed', 'cancelled'];
 const _statusLabels = {
@@ -123,7 +124,7 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text('Qty ${t.quantity}',
+                              Text('Qty ${fmtQty(t.quantity)}',
                                   style: const TextStyle(fontWeight: FontWeight.w600)),
                               const SizedBox(height: 4),
                               Container(
@@ -217,7 +218,7 @@ class _InitiateTransferSheetState extends State<_InitiateTransferSheet> {
         productId: _productId!,
         fromBranchId: _fromBranchId!,
         toBranchId: _toBranchId!,
-        quantity: int.parse(_qtyCtrl.text),
+        quantity: double.parse(_qtyCtrl.text),
         notes: _notesCtrl.text.trim(),
       );
       widget.ref.invalidate(stockTransfersProvider);
@@ -287,10 +288,10 @@ class _InitiateTransferSheetState extends State<_InitiateTransferSheet> {
             TextFormField(
               controller: _qtyCtrl,
               decoration: const InputDecoration(labelText: 'Quantity *'),
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
               validator: (v) {
                 if (v == null || v.isEmpty) return 'Required';
-                if (int.tryParse(v) == null || int.parse(v) <= 0) return 'Must be > 0';
+                if (double.tryParse(v) == null || double.parse(v) <= 0) return 'Must be > 0';
                 return null;
               },
             ),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import 'stock_transfers_repository.dart';
+import '../../core/qty.dart';
 
 const _statusLabels = {
   'initiated': 'Initiated',
@@ -75,7 +76,7 @@ class StockTransferDetailScreen extends ConsumerWidget {
                       const SizedBox(height: 12),
                       _meta('Product',
                           t.productName ?? 'Product #${t.productId}'),
-                      _meta('Quantity', t.quantity.toString()),
+                      _meta('Quantity', fmtQty(t.quantity)),
                       _meta(
                           'Route',
                           '${t.fromBranchName ?? "Branch ${t.fromBranchId}"} → ${t.toBranchName ?? "Branch ${t.toBranchId}"}'),

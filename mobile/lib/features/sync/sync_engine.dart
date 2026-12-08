@@ -11,6 +11,7 @@ import '../../core/providers.dart';
 import '../printing/printer_service.dart';
 import '../sell/catalog_providers.dart';
 import 'catalog_delta.dart';
+import '../../core/qty.dart';
 
 const _kProductsSync = 'products_last_sync';
 const _kCustomersSync = 'customers_last_sync';
@@ -218,8 +219,8 @@ class SyncController extends StateNotifier<SyncState> {
         unit: Value((j['unit'] ?? 'pcs').toString()),
         categoryId: Value(j['category_id'] as int?),
         categoryName: Value(j['category_name'] as String?),
-        stockQuantity: Value((j['stock_quantity'] ?? 0) as int),
-        minStock: Value((j['min_stock'] ?? 0) as int),
+        stockQuantity: Value(parseQty(j['stock_quantity'])),
+        minStock: Value(parseQty(j['min_stock'])),
         imageUrl: Value(j['image_url'] as String?),
         vatRate: Value((j['vat_rate'] ?? 0).toDouble()),
         isActive: Value((j['is_active'] ?? true) as bool),

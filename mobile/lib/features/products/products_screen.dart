@@ -11,6 +11,7 @@ import '../manage/plan_provider.dart';
 import '../sync/sync_engine.dart';
 import 'product_form_screen.dart';
 import 'products_repository.dart';
+import '../../core/qty.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
@@ -190,7 +191,7 @@ class _ProductTile extends ConsumerWidget {
             const SizedBox(height: 4),
             if (p.trackInventory)
               Text(
-                '${p.stockQuantity} ${p.unit}',
+                '${fmtQty(p.stockQuantity)} ${p.unit}',
                 style: TextStyle(
                   fontSize: 12,
                   color: p.isLowStock ? AppColors.warning : Colors.grey,
@@ -1002,7 +1003,7 @@ class _VariantStockSheetState extends ConsumerState<_VariantStockSheet> {
                     child: Column(
                       children: [
                         Text(
-                          '${v.stockQuantity}',
+                          fmtQty(v.stockQuantity),
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
@@ -1054,7 +1055,7 @@ class _VariantStockSheetState extends ConsumerState<_VariantStockSheet> {
             children: [
               Expanded(child: Text(attrLabel, style: const TextStyle(fontSize: 13))),
               Text(
-                '${v.stockQuantity}',
+                fmtQty(v.stockQuantity),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,

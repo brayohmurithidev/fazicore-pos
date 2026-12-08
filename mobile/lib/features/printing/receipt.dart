@@ -1,5 +1,6 @@
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:intl/intl.dart';
+import '../../core/qty.dart';
 
 final _money = NumberFormat('#,##0', 'en_KE');
 String _m(num v) => _money.format(v);
@@ -7,7 +8,7 @@ final _dt = DateFormat('d MMM yyyy, h:mm a');
 
 class ReceiptLine {
   final String name;
-  final int qty;
+  final double qty;
   final num unitPrice;
   final num lineTotal;
   const ReceiptLine(this.name, this.qty, this.unitPrice, this.lineTotal);
@@ -87,8 +88,8 @@ Future<List<int>> buildReceiptBytes(Receipt r, {int paperMm = 80}) async {
 
   for (final it in r.items) {
     bytes += g.row([
-      PosColumn(text: it.name, width: 6),
-      PosColumn(text: 'x${it.qty}', width: 2, styles: const PosStyles(align: PosAlign.center)),
+      PosColumn(text: it.name, width: 5),
+      PosColumn(text: 'x${fmtQty(it.qty)}', width: 3, styles: const PosStyles(align: PosAlign.center)),
       PosColumn(text: _m(it.lineTotal), width: 4, styles: const PosStyles(align: PosAlign.right)),
     ]);
   }
@@ -151,7 +152,7 @@ String receiptToText(Receipt r) {
   if (r.cashier != null && r.cashier!.isNotEmpty) b.writeln('Served by: ${r.cashier}');
   b.writeln('—————————————');
   for (final it in r.items) {
-    b.writeln('${it.name}  x${it.qty}   KES ${_m(it.lineTotal)}');
+    b.writeln('${it.name}  x${fmtQty(it.qty)}   KES ${_m(it.lineTotal)}');
   }
   b.writeln('—————————————');
   if (r.discount > 0) b.writeln('Discount: -KES ${_m(r.discount)}');

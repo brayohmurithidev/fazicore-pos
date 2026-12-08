@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import 'purchase_orders_repository.dart';
+import '../../core/qty.dart';
 
 class _LineItem {
   final TextEditingController name;
@@ -22,14 +23,14 @@ class _LineItem {
   }
 
   num get total {
-    final q = int.tryParse(qty.text) ?? 0;
+    final q = parseQty(qty.text);
     final c = num.tryParse(cost.text) ?? 0;
     return q * c;
   }
 
   Map<String, dynamic> toJson() => {
         'product_name': name.text.trim(),
-        'quantity': int.tryParse(qty.text) ?? 0,
+        'quantity': qtyForJson(parseQty(qty.text)),
         'unit_cost': num.tryParse(cost.text) ?? 0,
       };
 }
@@ -160,10 +161,10 @@ class _PurchaseOrderCreateScreenState extends ConsumerState<PurchaseOrderCreateS
                               controller: _items[i].qty,
                               decoration:
                                   const InputDecoration(labelText: 'Qty *', isDense: true),
-                              keyboardType: TextInputType.number,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               validator: (v) {
                                 if (v == null || v.isEmpty) return 'Required';
-                                if (int.tryParse(v) == null || int.parse(v) <= 0) {
+                                if (double.tryParse(v) == null || double.parse(v) <= 0) {
                                   return 'Invalid';
                                 }
                                 return null;

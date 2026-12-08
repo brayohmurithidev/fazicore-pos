@@ -1,12 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../core/qty.dart';
 
 class POItem {
   final int id;
   final int? productId;
   final String productName;
-  final int quantity;
+  final double quantity;
   final num unitCost;
   final String? expiryDate;
 
@@ -23,7 +24,7 @@ class POItem {
         id: j['id'] as int,
         productId: j['product_id'] as int?,
         productName: (j['product_name'] ?? '').toString(),
-        quantity: (j['quantity'] ?? 0) as int,
+        quantity: parseQty(j['quantity']),
         unitCost: (j['unit_cost'] ?? 0) as num,
         expiryDate: j['expiry_date'] as String?,
       );

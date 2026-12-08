@@ -12,6 +12,7 @@ import 'cart_controller.dart';
 import 'cart_sheet.dart';
 import 'catalog_providers.dart';
 import 'scan_screen.dart';
+import '../../core/qty.dart';
 
 class SellScreen extends ConsumerStatefulWidget {
   const SellScreen({super.key});
@@ -196,9 +197,9 @@ Future<void> _onProductTap(BuildContext context, WidgetRef ref, LocalProduct p) 
   ref.read(cartProvider.notifier).add(p);
 }
 
-int _totalVariantQty(Cart cart, dynamic variantMeta, int parentId) {
+double _totalVariantQty(Cart cart, dynamic variantMeta, int parentId) {
   final variants = (variantMeta?.variants[parentId] as List?) ?? const [];
-  return variants.fold<int>(0, (sum, v) {
+  return variants.fold<double>(0.0, (sum, v) {
     final vid = v['id'] as int?;
     return sum + (vid != null ? (cart.lines[vid]?.qty ?? 0) : 0);
   });
@@ -388,7 +389,7 @@ class _ProductImage extends StatelessWidget {
 }
 
 class _AddButton extends StatelessWidget {
-  final int qty;
+  final num qty;
   final VoidCallback onAdd;
   const _AddButton({required this.qty, required this.onAdd});
 
@@ -400,7 +401,7 @@ class _AddButton extends StatelessWidget {
         height: 30,
         decoration: const BoxDecoration(color: AppColors.brand, shape: BoxShape.circle),
         alignment: Alignment.center,
-        child: Text('$qty', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+        child: Text(fmtQty(qty), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
       );
     }
     return InkWell(
@@ -467,7 +468,7 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
     return widget.variants.any((v) {
       final attrs = (v['attributes'] as Map?)?.cast<String, String>() ?? {};
       return trial.entries.every((e) => attrs[e.key] == e.value) &&
-          (v['stock_quantity'] as int? ?? 0) > 0;
+          parseQty(v['stock_quantity']) > 0;
     });
   }
 
@@ -497,7 +498,7 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
   void _confirm() {
     final v = _chosenVariant;
     if (v == null || v.isEmpty) return;
-    final stock = v['stock_quantity'] as int? ?? 0;
+    final stock = parseQty(v['stock_quantity']).floor();
     if (stock == 0) return;
     final qty = _qty.clamp(1, stock);
 
@@ -511,7 +512,7 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
       unit: widget.parent.unit,
       categoryId: widget.parent.categoryId,
       categoryName: widget.parent.categoryName,
-      stockQuantity: stock,
+      stockQuantity: stock.toDouble(),
       minStock: widget.parent.minStock,
       imageUrl: widget.parent.imageUrl,
       vatRate: widget.parent.vatRate,
@@ -526,7 +527,7 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
   Widget build(BuildContext context) {
     final keys = _keysFor();
     final chosen = _chosenVariant;
-    final chosenStock = chosen?['stock_quantity'] as int? ?? 0;
+    final chosenStock = parseQty(chosen?['stock_quantity']).floor();
     final canAdd = chosen != null && chosen.isNotEmpty && chosenStock > 0;
     final cappedQty = canAdd ? _qty.clamp(1, chosenStock) : 1;
 
@@ -769,7 +770,7 @@ class _CartBar extends StatelessWidget {
               children: [
                 const Icon(Icons.shopping_cart_outlined, color: Colors.white, size: 22),
                 const SizedBox(width: 12),
-                Text('${cart.itemCount} item${cart.itemCount == 1 ? '' : 's'}',
+                Text('${fmtQty(cart.itemCount)} item${cart.itemCount == 1 ? '' : 's'}',
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16)),
                 const Spacer(),
                 Text('Total: ${kes(cart.total)}',

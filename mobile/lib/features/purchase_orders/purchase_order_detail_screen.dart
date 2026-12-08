@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import 'purchase_orders_repository.dart';
+import '../../core/qty.dart';
 
 const _statusLabels = {
   'pending': 'Pending',
@@ -91,7 +92,7 @@ class PurchaseOrderDetailScreen extends ConsumerWidget {
                     for (var i = 0; i < o.items.length; i++) ...[
                       ListTile(
                         title: Text(o.items[i].productName),
-                        subtitle: Text('Qty: ${o.items[i].quantity}'),
+                        subtitle: Text('Qty: ${fmtQty(o.items[i].quantity)}'),
                         trailing: Text(kes(o.items[i].unitCost),
                             style: const TextStyle(fontWeight: FontWeight.w600)),
                       ),

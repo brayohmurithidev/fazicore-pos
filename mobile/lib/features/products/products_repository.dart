@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../core/qty.dart';
 
 class ProductVariant {
   final int id;
@@ -9,7 +10,7 @@ class ProductVariant {
   final String? sku;
   final num price;
   final Map<String, String> attributes;
-  final int stockQuantity;
+  final double stockQuantity;
 
   ProductVariant({
     required this.id,
@@ -27,7 +28,7 @@ class ProductVariant {
         price: (j['price'] ?? 0) as num,
         attributes: ((j['attributes'] as Map?)?.cast<String, dynamic>() ?? {})
             .map((k, v) => MapEntry(k, v.toString())),
-        stockQuantity: (j['stock_quantity'] ?? 0) as int,
+        stockQuantity: parseQty(j['stock_quantity']),
       );
 }
 
@@ -42,10 +43,10 @@ class Product {
   final String? categoryName;
   final String? imageUrl;
   final String unit;
-  final int minStock;
+  final double minStock;
   final bool isActive;
   final bool trackInventory;
-  final int stockQuantity;
+  final double stockQuantity;
   final int variantCount;
   // {"options": {"Size": ["S","M","L"], "Color": ["Red","Blue"]}}
   final Map<String, List<String>> variantOptions;
@@ -90,10 +91,10 @@ class Product {
       categoryName: j['category_name'] as String?,
       imageUrl: j['image_url'] as String?,
       unit: (j['unit'] ?? 'pcs').toString(),
-      minStock: (j['min_stock'] ?? 0) as int,
+      minStock: parseQty(j['min_stock']),
       isActive: (j['is_active'] ?? true) as bool,
       trackInventory: (j['track_inventory'] ?? true) as bool,
-      stockQuantity: (j['stock_quantity'] ?? 0) as int,
+      stockQuantity: parseQty(j['stock_quantity']),
       variantCount: (j['variant_count'] ?? 0) as int,
       variantOptions: variantOptions,
     );
