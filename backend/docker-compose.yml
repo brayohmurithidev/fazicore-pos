@@ -11,9 +11,9 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@shared-postgres:5432/${POSTGRES_DB}
       # DATABASE_URL_APP re-enable after fazipos_app migration grants are confirmed applied
       REDIS_URL: redis://shared-redis:6379/0
-      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-shared-minio:9000}
-      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-}
-      MINIO_SECURE: ${MINIO_SECURE:-false}
+      S3_ENDPOINT: ${S3_ENDPOINT:-${MINIO_ENDPOINT:-shared-minio:9000}}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-${MINIO_PUBLIC_ENDPOINT:-}}
+      S3_SECURE: ${S3_SECURE:-${MINIO_SECURE:-false}}
     restart: unless-stopped
     logging:
       driver: json-file
