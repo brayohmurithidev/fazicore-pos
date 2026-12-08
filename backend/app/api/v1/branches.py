@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
 from app.core.deps import get_current_active_user, require_roles
+from app.models.catalog_change import mark_full_resync
 from app.models.branch import Branch
 from app.models.inventory import Inventory
 from app.models.organization import Organization
@@ -68,6 +69,8 @@ async def create_branch(
             .where(Inventory.branch_id == None, Inventory.product_id.in_(org_product_ids))
             .values(branch_id=oldest_branch_id)
         )
+        # Bulk update: no per-product events, so tell devices to pull everything.
+        await mark_full_resync(session, current_user.org_id)
     await session.commit()
 
     return BranchOut.model_validate(obj)
