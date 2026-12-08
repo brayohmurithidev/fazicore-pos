@@ -31,6 +31,30 @@ class OrderVoid(BaseModel):
     pin: str | None = None  # required when caller is cashier
 
 
+class ReturnLine(BaseModel):
+    order_item_id: int
+    quantity: Qty
+
+
+class OrderReturnCreate(BaseModel):
+    items: list[ReturnLine]
+    refund_method: str | None = None  # cash | mpesa | credit_balance; default follows the sale
+    reason: str | None = None
+    restock: bool = True
+    pin: str | None = None  # required when caller is cashier
+
+
+class OrderReturnOut(BaseModel):
+    id: int
+    order_id: int
+    refund_amount: float
+    refund_method: str
+    reason: str | None = None
+    restocked: bool
+
+    model_config = {"from_attributes": True}
+
+
 class OrderItemCreate(BaseModel):
     product_id: int | None = None
     product_name: str
@@ -80,6 +104,7 @@ class OrderItemOut(BaseModel):
     unit_id: int | None = None
     unit_name: str | None = None
     conversion_factor: float = 1.0
+    returned_quantity: Qty = 0
 
     model_config = {"from_attributes": True}
 

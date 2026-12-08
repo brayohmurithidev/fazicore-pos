@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { downloadTextFile } from '@/lib/download'
-import { Receipt, Download, Search, X, TrendingUp, ShoppingCart, CreditCard, Printer, Pencil, Ban, Loader2, Trash2, Plus } from 'lucide-react'
+import { Receipt, Undo2, Minus, Download, Search, X, TrendingUp, ShoppingCart, CreditCard, Printer, Pencil, Ban, Loader2, Trash2, Plus } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { PayBadge } from '@/components/shared/PayBadge'
-import { useOrders, useBranches, useVoidOrder, useEditOrder, useProducts } from '@/lib/queries'
+import { useOrders, useBranches, useVoidOrder, useReturnItems, useEditOrder, useProducts } from '@/lib/queries'
 import { useAuthStore } from '@/stores/auth'
 import { fmtKES } from '@/lib/data'
 import { toast } from '@/lib/toast'
@@ -134,6 +134,109 @@ function VoidDialog({ order, isCashier, onConfirm, onClose, isPending }: {
           >
             {isPending && <Loader2 size={13} className="animate-spin mr-1" />}
             Void Receipt
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ── Return dialog ─────────────────────────────────────────────────────────────
+
+function ReturnDialog({ order, isCashier, onConfirm, onClose, isPending }: {
+  order: ApiOrder
+  isCashier: boolean
+  onConfirm: (items: { order_item_id: number; quantity: number }[], reason: string, restock: boolean, pin?: string) => void
+  onClose: () => void
+  isPending: boolean
+}) {
+  const [qty, setQty] = useState<Record<number, number>>({})
+  const [reason, setReason] = useState('')
+  const [restock, setRestock] = useState(true)
+  const [pin, setPin] = useState('')
+
+  const left = (i: ApiOrder['items'][number]) => Math.max(0, i.quantity - (i.returned_quantity ?? 0))
+  const refund = order.items.reduce(
+    (sum, i) => sum + (i.quantity > 0 ? (i.total * (qty[i.id] ?? 0)) / i.quantity : 0), 0,
+  )
+  const picked = order.items.filter((i) => (qty[i.id] ?? 0) > 0)
+  const set = (i: ApiOrder['items'][number], n: number) =>
+    setQty((q) => ({ ...q, [i.id]: Math.max(0, Math.min(left(i), n)) }))
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Return items from #{order.order_number}</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-gray-500">Choose what the customer is bringing back.</p>
+
+        <div className="divide-y rounded-md border">
+          {order.items.map((i) => (
+            <div key={i.id} className="flex items-center justify-between gap-3 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-gray-900">{i.product_name}</p>
+                <p className="text-xs text-gray-500">
+                  {left(i) > 0 ? `${left(i)} of ${i.quantity} can be returned` : 'Already returned'}
+                </p>
+              </div>
+              {left(i) > 0 && (
+                <div className="flex items-center gap-1">
+                  <Button type="button" variant="outline" size="icon" className="h-8 w-8" onClick={() => set(i, (qty[i.id] ?? 0) - 1)}>
+                    <Minus size={13} />
+                  </Button>
+                  <span className="w-8 text-center text-sm font-semibold tabular-nums">{qty[i.id] ?? 0}</span>
+                  <Button type="button" variant="outline" size="icon" className="h-8 w-8" onClick={() => set(i, (qty[i.id] ?? 0) + 1)}>
+                    <Plus size={13} />
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="self-start text-xs font-medium text-amber-700 hover:underline"
+          onClick={() => setQty(Object.fromEntries(order.items.map((i) => [i.id, left(i)])))}
+        >
+          Return everything
+        </button>
+
+        <div className="space-y-3">
+          <div>
+            <Label className="text-xs text-gray-500 mb-1 block">Reason <span className="text-gray-400">(optional)</span></Label>
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Wrong size" />
+          </div>
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} />
+            Put the items back in stock
+          </label>
+          {isCashier && (
+            <div>
+              <Label className="text-xs text-gray-500 mb-1 block">Manager / Admin PIN <span className="text-red-400">*</span></Label>
+              <Input type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Enter PIN" />
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between rounded-md bg-gray-50 px-3 py-2">
+          <span className="text-sm text-gray-600">
+            {order.payment_method === 'credit' ? 'Reduce customer balance by' : 'Give back'}
+          </span>
+          <span className="text-lg font-bold text-gray-900">{fmtKES(refund)}</span>
+        </div>
+
+        <DialogFooter className="gap-2">
+          <Button variant="outline" size="sm" onClick={onClose} disabled={isPending}>Cancel</Button>
+          <Button
+            size="sm"
+            onClick={() =>
+              onConfirm(picked.map((i) => ({ order_item_id: i.id, quantity: qty[i.id] })), reason, restock, isCashier ? pin : undefined)
+            }
+            disabled={isPending || picked.length === 0 || (isCashier && !pin)}
+          >
+            {isPending && <Loader2 size={13} className="animate-spin mr-1" />}
+            Confirm return
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -332,11 +435,12 @@ function EditDialog({ order, isCashier, allProducts, onConfirm, onClose, isPendi
 
 // ── Order detail dialog ───────────────────────────────────────────────────────
 
-function OrderDetailDialog({ order, onClose, onVoid, onEdit, onReprint, canVoid, canEdit }: {
+function OrderDetailDialog({ order, onClose, onVoid, onEdit, onReturn, onReprint, canVoid, canEdit }: {
   order: ApiOrder | null
   onClose: () => void
   onVoid: () => void
   onEdit: () => void
+  onReturn: () => void
   onReprint: () => void
   canVoid: boolean
   canEdit: boolean
@@ -455,6 +559,11 @@ function OrderDetailDialog({ order, onClose, onVoid, onEdit, onReprint, canVoid,
           <Button variant="outline" size="sm" className="gap-1.5" onClick={onReprint}>
             <Printer size={13} /> Reprint
           </Button>
+          {order.status === 'completed' && (
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={onReturn}>
+              <Undo2 size={13} /> Return items
+            </Button>
+          )}
           {!isVoided && canEdit && (
             <Button variant="outline" size="sm" className="gap-1.5" onClick={onEdit}>
               <Pencil size={13} /> Edit
@@ -513,11 +622,13 @@ export function SalesPage() {
   const [selected, setSelected] = useState<ApiOrder | null>(null)
   const [voidTarget, setVoidTarget] = useState<ApiOrder | null>(null)
   const [editTarget, setEditTarget] = useState<ApiOrder | null>(null)
+  const [returnTarget, setReturnTarget] = useState<ApiOrder | null>(null)
 
   const { data: branches = [] } = useBranches()
   const { data: allProducts = [] } = useProducts()
   const voidOrder = useVoidOrder()
   const editOrder = useEditOrder()
+  const returnItems = useReturnItems()
 
   const effectiveBranchId = isAdmin ? (branchFilter || undefined) : undefined
 
@@ -577,6 +688,25 @@ export function SalesPage() {
         onError: (err: unknown) => {
           const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
           toast.error(msg ?? 'Failed to void receipt')
+        },
+      },
+    )
+  }
+
+  function handleReturnConfirm(
+    items: { order_item_id: number; quantity: number }[], reason: string, restock: boolean, pin?: string,
+  ) {
+    if (!returnTarget) return
+    returnItems.mutate(
+      { id: returnTarget.id, items, reason: reason || undefined, restock, pin },
+      {
+        onSuccess: (r) => {
+          toast.success(`Return recorded: ${fmtKES(r.refund_amount)}`)
+          setReturnTarget(null)
+        },
+        onError: (err: unknown) => {
+          const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+          toast.error(msg ?? 'Could not record the return')
         },
       },
     )
@@ -745,6 +875,7 @@ export function SalesPage() {
         onClose={() => setSelected(null)}
         onVoid={() => { setVoidTarget(selected); setSelected(null) }}
         onEdit={() => { setEditTarget(selected); setSelected(null) }}
+        onReturn={() => { setReturnTarget(selected); setSelected(null) }}
         onReprint={() => selected && handleReprint(selected)}
         canVoid={canVoid}
         canEdit={canEdit}
@@ -758,6 +889,17 @@ export function SalesPage() {
           onConfirm={handleVoidConfirm}
           onClose={() => setVoidTarget(null)}
           isPending={voidOrder.isPending}
+        />
+      )}
+
+      {/* Return dialog */}
+      {returnTarget && (
+        <ReturnDialog
+          order={returnTarget}
+          isCashier={isCashier}
+          onConfirm={handleReturnConfirm}
+          onClose={() => setReturnTarget(null)}
+          isPending={returnItems.isPending}
         />
       )}
 

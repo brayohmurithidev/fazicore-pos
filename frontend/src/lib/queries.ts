@@ -659,6 +659,18 @@ export function useVoidOrder() {
   })
 }
 
+export function useReturnItems() {
+  const qc = useQueryClient()
+  return useMutation<
+    { id: number; refund_amount: number; refund_method: string },
+    Error,
+    { id: number; items: { order_item_id: number; quantity: number }[]; reason?: string; restock: boolean; pin?: string }
+  >({
+    mutationFn: ({ id, ...body }) => api.post(`/orders/${id}/return`, body).then((r) => r.data),
+    onSuccess: () => invalidateOrderRelated(qc),
+  })
+}
+
 export function useEditOrder() {
   const qc = useQueryClient()
   return useMutation<ApiOrder, Error, { id: number; body: Record<string, unknown> }>({

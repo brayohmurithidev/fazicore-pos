@@ -11,11 +11,11 @@ from app.models.audit_log import AuditLog
 from app.models.customer import Customer
 from app.models.inventory import TransactionType
 from app.models.loyalty import LoyaltySettings, PointsTransaction, PointsTransactionType
-from app.models.order import Order, OrderItem, OrderStatus, PaymentStatus
+from app.models.order import Order, OrderItem, OrderReturn, OrderReturnItem, OrderStatus, PaymentMethod, PaymentStatus
 from app.repositories.inventory import InventoryRepository
 from app.repositories.order import OrderRepository
 from app.repositories.product import ProductRepository
-from app.schemas.order import OrderCreate, OrderEdit, OrderVoid
+from app.schemas.order import OrderCreate, OrderEdit, OrderReturnCreate, OrderVoid
 from app.services.etims import EtimsService
 
 
@@ -386,6 +386,111 @@ class OrderService:
         self.session.add(audit)
         await self.session.flush()
         return order
+
+    async def return_items(
+        self,
+        order: Order,
+        actor_id: int,
+        actor_name: str,
+        data: OrderReturnCreate,
+    ) -> OrderReturn:
+        """Take back some (or all) items from a completed sale: restock and refund."""
+        if order.status != OrderStatus.COMPLETED:
+            raise HTTPException(status_code=400, detail="Only completed sales can have returns")
+        if not data.items:
+            raise HTTPException(status_code=400, detail="Pick at least one item to return")
+
+        by_id = {i.id: i for i in order.items}
+        refund = 0.0
+        lines: list[tuple[OrderItem, float, float]] = []
+        for line in data.items:
+            item = by_id.get(line.order_item_id)
+            if item is None:
+                raise HTTPException(status_code=400, detail="Item is not part of this sale")
+            qty = float(line.quantity)
+            if qty <= 0:
+                continue
+            left = round(float(item.quantity) - float(item.returned_quantity or 0), 3)
+            if qty > left + 1e-9:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Only {left:g} of {item.product_name} can still be returned",
+                )
+            # item.total is what the customer actually paid for the line (after discount)
+            amount = round(float(item.total) * qty / float(item.quantity), 2)
+            refund += amount
+            lines.append((item, qty, amount))
+        if not lines:
+            raise HTTPException(status_code=400, detail="Pick at least one item to return")
+        refund = round(refund, 2)
+
+        method = data.refund_method or (
+            "credit_balance" if order.payment_method == PaymentMethod.CREDIT else "cash"
+        )
+        if method not in ("cash", "mpesa", "credit_balance"):
+            raise HTTPException(status_code=400, detail="Unknown refund method")
+
+        ret = OrderReturn(
+            org_id=order.org_id,
+            order_id=order.id,
+            refund_amount=refund,
+            refund_method=method,
+            reason=data.reason,
+            restocked=data.restock,
+            created_by=actor_id,
+            created_by_name=actor_name,
+        )
+        for item, qty, amount in lines:
+            ret.items.append(
+                OrderReturnItem(
+                    order_item_id=item.id, product_name=item.product_name, quantity=qty, amount=amount
+                )
+            )
+            item.returned_quantity = round(float(item.returned_quantity or 0) + qty, 3)
+            if data.restock and item.product_id:
+                product = await self.product_repo.get(item.product_id)
+                if product and product.track_inventory:
+                    inv = await self.inventory_repo.get_by_product_branch(item.product_id, order.branch_id)
+                    if inv is None:
+                        inv = await self.inventory_repo.get_by_product_branch(item.product_id, None)
+                    if inv is not None:
+                        # returned_quantity is in the sold unit; stock is in base units
+                        base_qty = qty * float(item.conversion_factor or 1)
+                        await self.inventory_repo.adjust(
+                            inv, base_qty, TransactionType.RETURN, actor_id,
+                            f"Return on {order.order_number}",
+                        )
+
+        if method == "credit_balance" and order.customer_id:
+            customer = await self.session.get(Customer, order.customer_id)
+            if customer is not None:
+                customer.credit_balance = max(0, float(customer.credit_balance) - refund)
+
+        if all(float(i.returned_quantity or 0) >= float(i.quantity) - 1e-9 for i in order.items):
+            order.status = OrderStatus.REFUNDED
+            order.payment_status = PaymentStatus.REFUNDED
+
+        self.session.add(ret)
+        self.session.add(
+            AuditLog(
+                org_id=order.org_id,
+                user_id=actor_id,
+                user_name=actor_name,
+                action="order.returned",
+                entity_type="order",
+                entity_id=order.id,
+                entity_name=order.order_number,
+                details={
+                    "refund": refund,
+                    "method": method,
+                    "reason": data.reason,
+                    "restocked": data.restock,
+                    "items": [{"name": i.product_name, "qty": q} for i, q, _ in lines],
+                },
+            )
+        )
+        await self.session.flush()
+        return ret
 
     async def edit_order(
         self,
