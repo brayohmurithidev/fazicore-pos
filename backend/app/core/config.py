@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import AnyHttpUrl, field_validator
+from pydantic import AliasChoices, AnyHttpUrl, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,15 +27,18 @@ class Settings(BaseSettings):
 
     REDIS_URL: str = "redis://localhost:6379/0"
 
-    MINIO_ENDPOINT: str = "localhost:9002"
-    MINIO_PUBLIC_ENDPOINT: str = ""  # browser-reachable host:port; falls back to MINIO_ENDPOINT
-    MINIO_ACCESS_KEY: str = "minioadmin"
-    MINIO_SECRET_KEY: str = "minioadmin123"
-    MINIO_BUCKET_NAME: str = "fazipos"
-    MINIO_SECURE: bool = False
-    MINIO_REGION: str = ""  # S3 region; Contabo e.g. "default"/"eu2", MinIO leave empty
+    # Object storage (any S3-compatible provider: Contabo, MinIO, ...).
+    # Legacy MINIO_* env names still work as fallbacks.
+    S3_ENDPOINT: str = Field("localhost:9002", validation_alias=AliasChoices("S3_ENDPOINT", "MINIO_ENDPOINT"))
+    # Browser-reachable host for object links; falls back to S3_ENDPOINT.
+    S3_PUBLIC_ENDPOINT: str = Field("", validation_alias=AliasChoices("S3_PUBLIC_ENDPOINT", "MINIO_PUBLIC_ENDPOINT"))
+    S3_ACCESS_KEY: str = Field("minioadmin", validation_alias=AliasChoices("S3_ACCESS_KEY", "MINIO_ACCESS_KEY"))
+    S3_SECRET_KEY: str = Field("minioadmin123", validation_alias=AliasChoices("S3_SECRET_KEY", "MINIO_SECRET_KEY"))
+    S3_BUCKET_NAME: str = Field("fazipos", validation_alias=AliasChoices("S3_BUCKET_NAME", "MINIO_BUCKET_NAME"))
+    S3_SECURE: bool = Field(False, validation_alias=AliasChoices("S3_SECURE", "MINIO_SECURE"))
+    S3_REGION: str = Field("", validation_alias=AliasChoices("S3_REGION", "MINIO_REGION"))  # Contabo: eu2
     # Full public base for object URLs (no trailing slash), e.g. Contabo:
-    # https://eu2.contabostorage.com/<tenant_id>:<bucket>. Falls back to the MinIO-style URL.
+    # https://eu2.contabostorage.com/<tenant_id>:<bucket>. Falls back to endpoint + bucket.
     MEDIA_PUBLIC_BASE_URL: str = ""
 
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]

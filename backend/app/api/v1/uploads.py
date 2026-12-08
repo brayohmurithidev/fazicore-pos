@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
 from app.core.deps import get_current_active_user
-from app.core.minio import upload_file, get_file_url, delete_file
+from app.core.storage import upload_file, get_file_url, delete_file
 from app.models.product import Product
 from app.repositories.user import UserRepository
 from app.models.user import User
