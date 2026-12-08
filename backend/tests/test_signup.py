@@ -198,3 +198,24 @@ async def test_missing_plan_is_a_clear_error(session, sms, monkeypatch):
     with pytest.raises(svc.SignupError) as e:
         await _complete(session, r, await _verified(session, r, sms))
     assert e.value.status_code == 503
+
+
+async def test_owner_is_texted_the_business_slug(session, sms):
+    r = FakeRedis()
+    token = await _verified(session, r, sms)
+    res = await _complete(session, r, token)
+    to, message = sms[-1]
+    assert res["org"].slug in message
+    assert "Jane" in message
+
+
+async def test_signup_succeeds_even_if_welcome_sms_fails(session, sms, monkeypatch):
+    r = FakeRedis()
+    token = await _verified(session, r, sms)
+
+    async def boom(to, message):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(svc, "send_sms", boom)
+    res = await _complete(session, r, token)
+    assert res["org"].slug

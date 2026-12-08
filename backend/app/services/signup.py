@@ -7,6 +7,7 @@ trial_claims table so it survives Redis flushes.
 import hashlib
 import hmac
 import json
+import logging
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -24,6 +25,8 @@ from app.models.subscription import BillingInterval, Plan, Subscription, Subscri
 from app.models.trial_claim import TrialClaim
 from app.models.user import User, UserRole
 from app.services.sms import SmsError, normalize_msisdn, send_sms
+
+logger = logging.getLogger(__name__)
 
 OTP_TTL = 10 * 60
 OTP_MAX_ATTEMPTS = 5
@@ -187,6 +190,19 @@ async def complete_signup(
     session.add(TrialClaim(phone_hash=ph, device_hash=dh, org_id=org.id))
     await session.flush()
     await redis.delete(key)
+
+    # Text the owner the business code they will need to sign in on any other
+    # device. Best effort: signup has already succeeded if this fails.
+    try:
+        res = await send_sms(
+            org.phone,
+            f"Welcome to Fazistore, {owner.name.split()[0]}! Your business code is {org.slug}. "
+            "You need it to sign in on any device. Keep this message.",
+        )
+        if not res.ok:
+            logger.warning("Welcome SMS not sent for org %s", org.id)
+    except Exception:  # noqa: BLE001
+        logger.exception("Welcome SMS failed for org %s", org.id)
 
     extra = {"org_id": org.id, "role": owner.role}
     return {
