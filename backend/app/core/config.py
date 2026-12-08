@@ -82,7 +82,7 @@ class Settings(BaseSettings):
     ADVANTA_API_KEY: str = ""
     ADVANTA_PARTNER_ID: str = ""
     ADVANTA_SENDER_ID: str = ""
-    ADVANTA_BASE_URL: str = "https://quicksms.advantasms.com/api/services"
+    ADVANTA_BASE_URL: str = ""
 
     SENTRY_DSN: str = ""
 
