@@ -622,7 +622,7 @@ export default function OrgDetailPage() {
               { label: "Products", value: org.max_products === null ? `${org.active_product_count} / ∞`    : `${org.active_product_count} / ${org.max_products}` },
               { label: "Status",   value: org.status },
               { label: "Joined",   value: fmtDate(org.created_at) },
-              { label: org.trial_ends_at ? "Trial ends" : "Country", value: org.trial_ends_at ? fmtDate(org.trial_ends_at) : (org.country || "—") },
+              { label: org.trial_ends_at || org.status === "trial" ? "Trial ends" : "Country", value: org.trial_ends_at ? fmtDate(org.trial_ends_at) : org.status === "trial" ? "At first sale" : (org.country || "—") },
             ].map(({ label, value }) => (
               <div key={label}>
                 <p className="text-[11px] text-zinc-400 uppercase tracking-wide">{label}</p>
