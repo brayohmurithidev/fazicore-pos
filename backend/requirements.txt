@@ -12,6 +12,7 @@ python-multipart==0.0.17
 redis==5.2.1
 minio==7.2.11
 celery==5.4.0
+kombu==5.4.2  # kombu>=5.5 needs redis-py>=6.1; we pin redis 5.2.1
 packaging>=23.0  # kombu redis transport imports it but does not declare it
 psycopg2-binary==2.9.10
 httpx==0.28.1
