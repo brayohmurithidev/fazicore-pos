@@ -11,6 +11,7 @@ import { CustomersPage } from '@/pages/customers/CustomersPage'
 import { ReportsPage } from '@/pages/reports/ReportsPage'
 import { AuditPage } from '@/pages/audit/AuditPage'
 import { ProfilePage } from '@/pages/profile/ProfilePage'
+import { DevApiCheck } from '@/components/dev/DevApiCheck'
 import { useAuthStore } from '@/stores/auth'
 import type { Role } from '@/types'
 
@@ -71,5 +72,10 @@ const router = createBrowserRouter([
 ])
 
 export default function App() {
-  return <RouterProvider router={router} />
+  return (
+    <>
+      {import.meta.env.DEV && <DevApiCheck />}
+      <RouterProvider router={router} />
+    </>
+  )
 }
