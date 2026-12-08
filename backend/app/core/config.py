@@ -84,6 +84,10 @@ class Settings(BaseSettings):
     # Paystack webhook secret (from Paystack dashboard → Webhooks)
     PAYSTACK_WEBHOOK_SECRET: str = ""
 
+    # Fazilabs' OWN Paystack account, used to charge shops for Fazistore plans.
+    # Separate from the per-shop credentials in the paystack table (merchant lane).
+    PAYSTACK_PLATFORM_SECRET_KEY: str = ""
+
     # Sentry error tracking — leave blank to disable (safe for local dev).
     # Self-serve signup
     SIGNUP_ENABLED: bool = True
