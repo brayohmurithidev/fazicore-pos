@@ -20,8 +20,10 @@ from app.models.invoice import SubscriptionInvoice
 from app.models.price_history import PriceHistory
 from app.models.loyalty import LoyaltySettings, PointsTransaction
 from app.models.etims import EtimsConfig, EtimsSubmission
+from app.models.catalog_change import CatalogChange
 
 __all__ = [
+    "CatalogChange",
     "Organization",
     "Branch",
     "User",
