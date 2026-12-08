@@ -21,14 +21,14 @@ pub struct BsState {
 }
 
 struct Reservation {
-    items: Vec<(i64, i64)>, // (product_id, base_qty)
+    items: Vec<(i64, f64)>, // (product_id, base_qty)
     expires: Instant,
 }
 
 #[derive(Serialize)]
 pub struct StockItem {
     pub product_id: i64,
-    pub qty: i64,
+    pub qty: f64,
 }
 
 #[derive(Deserialize)]
@@ -38,7 +38,7 @@ struct ReserveReq {
 #[derive(Deserialize)]
 struct ReserveItem {
     product_id: i64,
-    qty: i64,
+    qty: f64,
 }
 
 #[derive(Serialize)]
@@ -78,9 +78,9 @@ async fn handle_stock(State(s): State<BsState>) -> Json<Vec<StockItem>> {
     Json(items)
 }
 
-fn active_reserved(reservations: &HashMap<String, Reservation>) -> HashMap<i64, i64> {
+fn active_reserved(reservations: &HashMap<String, Reservation>) -> HashMap<i64, f64> {
     let now = Instant::now();
-    let mut map: HashMap<i64, i64> = HashMap::new();
+    let mut map: HashMap<i64, f64> = HashMap::new();
     for r in reservations.values() {
         if r.expires > now {
             for &(pid, qty) in &r.items {
@@ -101,14 +101,14 @@ async fn handle_reserve(State(s): State<BsState>, Json(req): Json<ReserveReq>) -
     {
         let conn = s.db.lock().unwrap();
         for item in &req.items {
-            let stock: i64 = conn
+            let stock: f64 = conn
                 .query_row(
                     "SELECT stock_quantity FROM products WHERE id = ?1 AND is_active = 1",
                     rusqlite::params![item.product_id],
                     |r| r.get(0),
                 )
-                .unwrap_or(0);
-            let in_reserve = reserved.get(&item.product_id).copied().unwrap_or(0);
+                .unwrap_or(0.0);
+            let in_reserve = reserved.get(&item.product_id).copied().unwrap_or(0.0);
             if stock - in_reserve < item.qty {
                 return Json(ReserveResp {
                     ok: false,
@@ -147,7 +147,7 @@ async fn handle_commit(State(s): State<BsState>, Json(req): Json<CommitReq>) -> 
     let conn = s.db.lock().unwrap();
     for (product_id, qty) in &reservation.items {
         let _ = conn.execute(
-            "UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?1) WHERE id = ?2",
+            "UPDATE products SET stock_quantity = MAX(0, ROUND(stock_quantity - ?1, 3)) WHERE id = ?2",
             rusqlite::params![qty, product_id],
         );
     }

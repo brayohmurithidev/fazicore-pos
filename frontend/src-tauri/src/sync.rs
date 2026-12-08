@@ -36,8 +36,8 @@ struct ApiProductRaw {
     unit: String,
     category_id: Option<i64>,
     category_name: Option<String>,
-    stock_quantity: i64,
-    min_stock: i64,
+    stock_quantity: f64,
+    min_stock: f64,
     image_url: Option<String>,
     #[serde(default)]
     vat_rate: f64,

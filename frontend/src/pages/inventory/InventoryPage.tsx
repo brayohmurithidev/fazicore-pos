@@ -374,7 +374,7 @@ function ProductFormModal({ open, onClose, initial, categories, allProducts, isP
 
   // For a multi-branch admin adding opening stock, ask which branch it lands in
   // (otherwise it would be recorded against no branch and show nowhere).
-  const enteredStock = parseInt(form.stock) || 0
+  const enteredStock = parseFloat(form.stock) || 0
   const needsBranchPicker = !initial && enteredStock > 0 && !!branches && branches.length > 1 && !defaultBranchId
 
   const handleCreateCat = async () => {
@@ -424,7 +424,7 @@ function ProductFormModal({ open, onClose, initial, categories, allProducts, isP
         sku: form.sku || null, barcode: form.barcode || null,
         category_id: form.category_id ? Number(form.category_id) : null,
         unit: form.unit, vat_rate: parseFloat(form.vat_rate) || 0,
-        min_stock: parseInt(form.min_stock) || 0, expiry_date: form.expiry_date || null,
+        min_stock: parseFloat(form.min_stock) || 0, expiry_date: form.expiry_date || null,
       }, enteredStock, imageFile ?? undefined, stockBranch ?? defaultBranchId)
     } catch (err: unknown) {
       const msg =
@@ -555,7 +555,7 @@ function ProductFormModal({ open, onClose, initial, categories, allProducts, isP
           {!initial && (
             <div>
               <Label className="mb-1.5 block text-xs text-gray-500">Initial Stock</Label>
-              <Input value={form.stock} onChange={(e) => set('stock', e.target.value)} type="number" placeholder="0" />
+              <Input value={form.stock} onChange={(e) => set('stock', e.target.value)} type="number" step="any" placeholder="0" />
             </div>
           )}
           {needsBranchPicker && (
@@ -574,7 +574,7 @@ function ProductFormModal({ open, onClose, initial, categories, allProducts, isP
           )}
           <div>
             <Label className="mb-1.5 block text-xs text-gray-500">Low Stock Alert (min)</Label>
-            <Input value={form.min_stock} onChange={(e) => set('min_stock', e.target.value)} type="number" />
+            <Input value={form.min_stock} onChange={(e) => set('min_stock', e.target.value)} type="number" step="any" />
           </div>
           <div>
             <Label className="mb-1.5 block text-xs text-gray-500">VAT Rate</Label>
@@ -694,9 +694,9 @@ function StockAdjustModal({ product, onClose, onSave, isPending, branches, defau
   const effectiveBranchId = defaultBranchId ?? pickedBranch
 
   if (!product) return null
-  const parsed = parseInt(qty) || 0
+  const parsed = parseFloat(qty) || 0
   const change = parsed * (dir === 'remove' ? -1 : 1)
-  const newQty = product.stock_quantity + change
+  const newQty = Math.round((product.stock_quantity + change) * 1000) / 1000
   const overRemove = dir === 'remove' && parsed > product.stock_quantity
   const canSave = parsed > 0 && !overRemove && !isPending && (!needsBranchPicker || !!pickedBranch)
 
@@ -770,7 +770,7 @@ function StockAdjustModal({ product, onClose, onSave, isPending, branches, defau
             <Input
               type="number" value={qty}
               onChange={(e) => setQty(e.target.value)}
-              placeholder="Enter quantity" min={1} autoFocus
+              placeholder="Enter quantity" step="any" min={0} autoFocus
               className={overRemove ? 'border-red-400 focus-visible:ring-red-400' : ''}
             />
             {overRemove && (
@@ -1025,7 +1025,7 @@ function VariantStockGrid({
 
   const entries = Object.entries(qtys)
     .filter(([, q]) => q !== '' && parseInt(q) > 0)
-    .map(([id, q]) => ({ variant_id: parseInt(id), qty: parseInt(q) }))
+    .map(([id, q]) => ({ variant_id: parseInt(id), qty: parseFloat(q) }))
 
   const inputCls =
     'w-full h-7 text-center text-xs border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 bg-white'
@@ -1702,8 +1702,8 @@ function ProductsTab({ branchId }: { branchId?: number }) {
         cost: parseFloat(col(cols, 'cost')) || null,
         unit: col(cols, 'unit') || 'piece',
         vat_rate: parseFloat(col(cols, 'vat_rate')) || 0.16,
-        min_stock: parseInt(col(cols, 'min_stock')) || 10,
-        initial_stock: parseInt(col(cols, 'stock_quantity')) || 0,
+        min_stock: parseFloat(col(cols, 'min_stock')) || 10,
+        initial_stock: parseFloat(col(cols, 'stock_quantity')) || 0,
       })
     }
     if (rows.length === 0) { toast.error('No valid rows found in file'); return }
@@ -2422,7 +2422,7 @@ function NewPOModal({ open, onClose, products, branches }: {
     const items = lines.filter((l) => l.qty && l.unit_cost).map((l) => ({
       product_id: l.product_id ? Number(l.product_id) : undefined,
       product_name: l.product_name,
-      quantity: parseInt(l.qty) || 0,
+      quantity: parseFloat(l.qty) || 0,
       unit_cost: parseFloat(l.unit_cost) || 0,
       expiry_date: l.expiry_date || null,
       unit_id: l.unit_id ? Number(l.unit_id) : undefined,
@@ -2533,7 +2533,7 @@ function NewPOModal({ open, onClose, products, branches }: {
                         <span className="text-xs text-gray-400 px-1">{lineProduct?.unit ?? '—'}</span>
                       )}
                     </td>
-                    <td className="px-2 py-1.5"><Input type="number" value={line.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} className="h-8 text-xs text-right" placeholder="0" /></td>
+                    <td className="px-2 py-1.5"><Input type="number" value={line.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} step="any" className="h-8 text-xs text-right" placeholder="0" /></td>
                     <td className="px-2 py-1.5"><Input type="number" value={line.unit_cost} onChange={(e) => setLine(i, 'unit_cost', e.target.value)} className="h-8 text-xs text-right" placeholder="0.00" /></td>
                     <td className="px-2 py-1.5"><Input type="date" value={line.expiry_date} onChange={(e) => setLine(i, 'expiry_date', e.target.value)} className="h-8 text-xs" /></td>
                     <td className="px-3 py-1.5 text-right text-xs font-semibold">{fmtKES((parseFloat(line.qty) || 0) * (parseFloat(line.unit_cost) || 0))}</td>
@@ -2814,12 +2814,12 @@ function NewTransferModal({ open, onClose, products, branches }: {
     ? (sourceLocations.find((l: ApiInventoryItem) => String(l.branch_id) === fromBranch)?.quantity ?? 0)
     : (selectedProduct?.stock_quantity ?? 0)
   const canTransfer = fromBranch && toBranch && fromBranch !== toBranch && productId
-    && parseInt(qty) > 0 && parseInt(qty) <= sourceQty
+    && parseFloat(qty) > 0 && parseFloat(qty) <= sourceQty
 
   const handleTransfer = async () => {
     setError('')
     try {
-      await transfer.mutateAsync({ from_branch_id: Number(fromBranch), to_branch_id: Number(toBranch), product_id: Number(productId), quantity: parseInt(qty), notes: notes || undefined })
+      await transfer.mutateAsync({ from_branch_id: Number(fromBranch), to_branch_id: Number(toBranch), product_id: Number(productId), quantity: parseFloat(qty), notes: notes || undefined })
       setDone(true)
     } catch (err: unknown) {
       setError(
@@ -2881,7 +2881,7 @@ function NewTransferModal({ open, onClose, products, branches }: {
             </div>
             <div>
               <Label className="mb-1.5 block text-xs text-gray-500">Quantity</Label>
-              <Input type="number" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="0" min={1} max={sourceQty} />
+              <Input type="number" value={qty} onChange={(e) => setQty(e.target.value)} step="any" placeholder="0" min={0} max={sourceQty} />
               {selectedProduct && (
                 <p className={`text-xs mt-1 ${fromBranch && sourceQty === 0 ? 'text-red-500' : 'text-gray-400'}`}>
                   {fromBranch

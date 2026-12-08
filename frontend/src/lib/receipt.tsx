@@ -1,6 +1,7 @@
 import React from 'react'
 import { Printer, Text, Row, Line, Cut, Br, render } from 'react-thermal-printer'
 import type { SaleInfo, Settings } from '@/types'
+import { fmtQty, lineAmount } from '@/lib/qty'
 
 const W = 32 // character columns for 58mm paper
 
@@ -72,8 +73,8 @@ export async function renderReceipt(sale: SaleInfo, settings: Settings): Promise
         <React.Fragment key={i}>
           <Text bold>{clip(item.name, W)}</Text>
           <Row
-            left={`  ${item.qty} x ${cur} ${item.price.toLocaleString()}`}
-            right={f(item.price * item.qty)}
+            left={`  ${fmtQty(item.qty)} x ${cur} ${item.price.toLocaleString()}`}
+            right={f(lineAmount(item.price, item.qty))}
           />
         </React.Fragment>
       ))}

@@ -8,6 +8,7 @@ import { printESCPOS } from '@/lib/escpos'
 import { isTauri } from '@/hooks/useTauri'
 import { toast } from '@/lib/toast'
 import type { SaleInfo } from '@/types'
+import { fmtQty, lineAmount } from '@/lib/qty'
 
 interface Props {
   open: boolean
@@ -110,9 +111,9 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
               {sale.items.map((item, i) => (
                 <tr key={i} className="border-b border-gray-100">
                   <td className="py-2 text-gray-700">{item.name}</td>
-                  <td className="py-2 text-right text-gray-700">{item.qty}</td>
+                  <td className="py-2 text-right text-gray-700">{fmtQty(item.qty)}</td>
                   <td className="py-2 text-right text-gray-700">KES {item.price.toLocaleString()}</td>
-                  <td className="py-2 text-right font-semibold">KES {(item.price * item.qty).toLocaleString()}</td>
+                  <td className="py-2 text-right font-semibold">KES {lineAmount(item.price, item.qty).toLocaleString()}</td>
                 </tr>
               ))}
             </tbody>
@@ -190,8 +191,8 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
               <div key={i} style={{ marginBottom: 3 }}>
                 <div style={{ fontWeight: 600 }}>{item.name}</div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-                  <span>{item.qty} x KES {item.price.toLocaleString()}</span>
-                  <span>KES {(item.qty * item.price).toLocaleString()}</span>
+                  <span>{fmtQty(item.qty)} x KES {item.price.toLocaleString()}</span>
+                  <span>KES {lineAmount(item.price, item.qty).toLocaleString()}</span>
                 </div>
               </div>
             ))}

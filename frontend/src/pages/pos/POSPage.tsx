@@ -10,6 +10,7 @@ import { ReceiptModal } from './ReceiptModal'
 import { ManagerApprovalModal } from '@/components/shared/ManagerApprovalModal'
 import { fmtKES } from '@/lib/data'
 import { resolveImageUrl } from '@/lib/api'
+import { fmtQty, isMeasuredUnit, lineAmount, round3, stockCoverage } from '@/lib/qty'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { isTauri } from '@tauri-apps/api/core'
@@ -178,8 +179,8 @@ function baseUnitOf(product: Product): SelectedUnit {
   return { id: null, name: product.unit, abbreviation: null, conversion_factor: 1, price: product.price }
 }
 
-function stockInUnit(baseStock: number, factor: number) {
-  return Math.floor(baseStock / factor)
+function stockInUnit(baseStock: number, factor: number, measured = false) {
+  return stockCoverage(baseStock, factor, measured)
 }
 
 // ── Product tile ──────────────────────────────────────────────────────────────
@@ -195,7 +196,7 @@ function ProductTile({
   const isVariantProduct = product.variantCount > 0
   // cartQty is base units already consumed from cart
   const baseRemaining = product.stock - cartQty
-  const available = Math.floor(baseRemaining / defaultUnit.conversion_factor)
+  const available = stockCoverage(baseRemaining, defaultUnit.conversion_factor, isMeasuredUnit(product.unit))
   // Variant-parent products hold no stock themselves — stock lives on each variant.
   // Never treat them as out-of-stock; the variant picker handles that gating.
   const isOut = isVariantProduct ? false : product.stock === 0
@@ -236,7 +237,7 @@ function ProductTile({
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Select unit — {product.name}</p>
           <div className="flex flex-col gap-2">
             {allUnits.map((u) => {
-              const uStock = stockInUnit(product.stock, u.conversion_factor)
+              const uStock = stockInUnit(product.stock, u.conversion_factor, isMeasuredUnit(product.unit))
               const uBlocked = uStock === 0
               return (
                 <button
@@ -351,13 +352,14 @@ function CartItemRow({ item, maxQty, catColor, onQty, onRemove, onItemDiscount, 
   const discountInputRef = useRef<HTMLInputElement>(null)
 
   const startEdit = () => {
-    setQtyStr(String(item.qty))
+    setQtyStr(fmtQty(item.qty))
     setEditingQty(true)
     setTimeout(() => { qtyInputRef.current?.focus(); qtyInputRef.current?.select() }, 0)
   }
 
   const commitQty = () => {
-    const v = parseInt(qtyStr, 10)
+    const raw = parseFloat(qtyStr)
+    const v = isMeasuredUnit(item.selectedUnit.name) || isMeasuredUnit(item.unit) ? round3(raw) : Math.round(raw)
     if (!isNaN(v) && v > 0) onQty(item.id, Math.min(v, maxQty))
     else if (!isNaN(v) && v <= 0) onRemove(item.id)
     setEditingQty(false)
@@ -381,7 +383,7 @@ function CartItemRow({ item, maxQty, catColor, onQty, onRemove, onItemDiscount, 
     setEditingDiscount(false)
   }
 
-  const lineTotal = item.price * item.qty
+  const lineTotal = lineAmount(item.price, item.qty)
   const lineDiscount = item.itemDiscount > 0 ? Math.round(lineTotal * item.itemDiscount / 100) : 0
   const lineNet = lineTotal - lineDiscount
 
@@ -416,6 +418,8 @@ function CartItemRow({ item, maxQty, catColor, onQty, onRemove, onItemDiscount, 
           <input
             ref={qtyInputRef}
             type="number"
+            step="any"
+            inputMode="decimal"
             value={qtyStr}
             onChange={(e) => setQtyStr(e.target.value)}
             onBlur={commitQty}
@@ -423,15 +427,15 @@ function CartItemRow({ item, maxQty, catColor, onQty, onRemove, onItemDiscount, 
               if (e.key === 'Enter') commitQty()
               if (e.key === 'Escape') setEditingQty(false)
             }}
-            className="w-10 h-6 text-center font-bold text-sm border border-gray-300 rounded focus:outline-none focus:border-gray-800"
+            className="w-14 h-6 text-center font-bold text-sm border border-gray-300 rounded focus:outline-none focus:border-gray-800"
           />
         ) : (
           <button
             onClick={startEdit}
             title="Click to edit quantity"
-            className="w-7 text-center font-bold text-sm hover:bg-gray-100 rounded h-6 leading-6"
+            className="min-w-7 px-1 text-center font-bold text-sm hover:bg-gray-100 rounded h-6 leading-6"
           >
-            {item.qty}
+            {fmtQty(item.qty)}
           </button>
         )}
 
@@ -695,7 +699,7 @@ export function POSPage() {
     const m = new Map<string, number>()
     for (const item of cart) {
       const pid = item.id.split(':')[0]
-      m.set(pid, (m.get(pid) ?? 0) + item.qty * item.selectedUnit.conversion_factor)
+      m.set(pid, round3((m.get(pid) ?? 0) + item.qty * item.selectedUnit.conversion_factor))
     }
     return m
   }, [cart])
@@ -712,7 +716,7 @@ export function POSPage() {
     setCart((prev) => {
       const existing = prev.find((i) => i.id === cartKey)
       const currentBaseQty = (existing?.qty ?? 0) * resolvedUnit.conversion_factor
-      if (currentBaseQty + resolvedUnit.conversion_factor > product.stock) return prev
+      if (round3(currentBaseQty + resolvedUnit.conversion_factor) > product.stock) return prev
       if (existing) return prev.map((i) => i.id === cartKey ? { ...i, qty: i.qty + 1 } : i)
       return [...prev, { ...product, id: cartKey, price: resolvedUnit.price, qty: 1, itemDiscount: 0, selectedUnit: resolvedUnit }]
     })
@@ -723,7 +727,7 @@ export function POSPage() {
     if (!item) return
     if (qty <= 0) setCart((prev) => prev.filter((i) => i.id !== id))
     else {
-      const maxQty = Math.floor(item.stock / item.selectedUnit.conversion_factor)
+      const maxQty = stockCoverage(item.stock, item.selectedUnit.conversion_factor, isMeasuredUnit(item.unit))
       setCart((prev) => prev.map((i) => i.id === id ? { ...i, qty: Math.min(qty, maxQty) } : i))
     }
   }
@@ -884,17 +888,17 @@ export function POSPage() {
   // ── Totals ───────────────────────────────────────────────────────────────
   // lineNet = price after per-item discount; subtotal = sum of lineNets
   const subtotal = cart.reduce((s, i) => {
-    const line = i.price * i.qty
+    const line = lineAmount(i.price, i.qty)
     return s + (i.itemDiscount > 0 ? line - Math.round(line * i.itemDiscount / 100) : line)
   }, 0)
   const itemDiscountTotal = cart.reduce((s, i) => {
-    const line = i.price * i.qty
+    const line = lineAmount(i.price, i.qty)
     return s + (i.itemDiscount > 0 ? Math.round(line * i.itemDiscount / 100) : 0)
   }, 0)
   const cartDiscountAmt = Math.round(subtotal * discount / 100)
   const vatTotal = cart.reduce((s, i) => {
     if (!i.vatRate) return s
-    const line = i.price * i.qty
+    const line = lineAmount(i.price, i.qty)
     const lineNet = i.itemDiscount > 0 ? line - Math.round(line * i.itemDiscount / 100) : line
     return s + lineNet - lineNet / (1 + i.vatRate)
   }, 0)
@@ -928,7 +932,7 @@ export function POSPage() {
         quantity: item.qty,
         unit_price: item.selectedUnit.price,
         discount_amount: item.itemDiscount > 0
-          ? Math.round(item.selectedUnit.price * item.qty * item.itemDiscount / 100)
+          ? Math.round(lineAmount(item.selectedUnit.price, item.qty) * item.itemDiscount / 100)
           : 0,
         unit_id: item.selectedUnit.id ?? undefined,
         unit_name: item.selectedUnit.id ? item.selectedUnit.name : undefined,
@@ -951,7 +955,7 @@ export function POSPage() {
         .filter((item) => Number(item.id.split(':')[0]) > 0)
         .map((item) => ({
           product_id: Number(item.id.split(':')[0]),
-          qty: Math.round(item.qty * item.selectedUnit.conversion_factor),
+          qty: round3(item.qty * item.selectedUnit.conversion_factor),
         }))
       let reservationId: string | null = null
       if (reserveItems.length > 0) {
@@ -979,7 +983,7 @@ export function POSPage() {
       // Queue the sale locally for later sync; stock is decremented in SQLite immediately
       const stockItems: [number, number][] = cart
         .filter((item) => Number(item.id.split(':')[0]) > 0)
-        .map((item) => [Number(item.id.split(':')[0]), Math.round(item.qty * item.selectedUnit.conversion_factor)])
+        .map((item) => [Number(item.id.split(':')[0]), round3(item.qty * item.selectedUnit.conversion_factor)])
       await createOfflineOrder(JSON.stringify(orderPayload), effectiveBranchId ?? null, stockItems)
     } else {
       const pickedMpesaTxId = payInfo.mpesaTransactionId as number | undefined
@@ -1234,8 +1238,8 @@ export function POSPage() {
               // variant's own id which never appears in displayProducts (parent-only),
               // so fall back to the stock captured when the variant was added to cart.
               const product = displayProducts.find((p) => p.id === item.id.split(':')[0])
-              const maxQty = Math.floor(
-                (product?.stock ?? item.stock) / item.selectedUnit.conversion_factor
+              const maxQty = stockCoverage(
+                product?.stock ?? item.stock, item.selectedUnit.conversion_factor, isMeasuredUnit(item.unit)
               )
               return (
                 <CartItemRow
