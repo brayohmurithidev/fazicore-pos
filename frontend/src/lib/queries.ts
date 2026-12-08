@@ -1287,9 +1287,9 @@ export function useVerifyPaystack() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (reference: string) =>
-      api.get(`/billing/verify/${reference}`).then((r) => r.data as { result: 'activated' | 'already_applied' | 'not_paid' }),
+      api.get(`/billing/verify/${reference}`).then((r) => r.data as { result: 'activated' | 'already_applied' | 'not_paid' | 'failed' }),
     onSuccess: (data) => {
-      if (data.result !== 'not_paid') qc.invalidateQueries({ queryKey: ['subscription'] })
+      if (data.result === 'activated' || data.result === 'already_applied') qc.invalidateQueries({ queryKey: ['subscription'] })
     },
   })
 }

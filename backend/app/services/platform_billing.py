@@ -76,9 +76,12 @@ async def _paystack_verify(reference: str) -> dict:
 async def apply_verified_payment(session: AsyncSession, reference: str, data: dict) -> str:
     """Activate the plan for a verified Paystack transaction. Idempotent per reference.
 
-    Returns 'activated', 'already_applied', or 'not_paid'. Raises BillingError on a
+    Returns 'activated', 'already_applied', 'failed' (declined or rejected) or 'not_paid'
+    (still pending or abandoned). Raises BillingError on a
     reference that doesn't match what we sold (wrong org/plan/amount).
     """
+    if data.get("status") == "failed":
+        return "failed"
     if data.get("status") != "success":
         return "not_paid"
     meta = data.get("metadata") or {}

@@ -1302,7 +1302,12 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
     const tick = async () => {
       try {
         const r = await verifyPaystack.mutateAsync(psRef)
-        if (!stop && r.result !== 'not_paid') setStep('success')
+        if (stop) return
+        if (r.result === 'activated' || r.result === 'already_applied') setStep('success')
+        else if (r.result === 'failed') {
+          // Paystack lets the customer retry on the same checkout page, so keep watching.
+          setErrorMsg('That payment was declined. You can try another card on the Paystack page.')
+        }
       } catch { /* keep polling; the server verifies with Paystack each time */ }
     }
     const t = window.setInterval(tick, 4000)
@@ -1345,8 +1350,12 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
     if (psRef) {
       try {
         const r = await verifyPaystack.mutateAsync(psRef)
-        if (r.result !== 'not_paid') setStep('success')
-        else setErrorMsg('Payment not confirmed yet. If you paid, wait a minute and try again.')
+        if (r.result === 'activated' || r.result === 'already_applied') setStep('success')
+        else if (r.result === 'failed') {
+          setErrorMsg('The payment was declined. Please try another card or M-Pesa.')
+          setPsRef(null)
+          setStep('idle')
+        } else setErrorMsg('Payment not confirmed yet. If you paid, wait a minute and try again.')
       } catch {
         setErrorMsg('Could not confirm the payment. Please try again.')
       }
@@ -1407,6 +1416,9 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
                 {psRef ? 'Complete the payment in the Paystack page that opened in your browser. This window updates by itself.' : `Check your phone (${phone}) and enter your M-Pesa PIN.`}
               </div>
             </div>
+            {errorMsg && psRef && (
+              <div className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2 w-full break-words">{errorMsg}</div>
+            )}
             <div className="text-xs text-gray-400">KES {amount.toLocaleString()} · {billing}</div>
             <div className="w-full bg-gray-100 rounded-full h-1 overflow-hidden">
               <div
