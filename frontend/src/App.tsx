@@ -12,6 +12,9 @@ import { ReportsPage } from '@/pages/reports/ReportsPage'
 import { AuditPage } from '@/pages/audit/AuditPage'
 import { ProfilePage } from '@/pages/profile/ProfilePage'
 import { DevApiCheck } from '@/components/dev/DevApiCheck'
+import { FullscreenKeys } from '@/components/desktop/FullscreenKeys'
+import { TitleBar } from '@/components/layout/TitleBar'
+import { isTauri } from '@/hooks/useTauri'
 import { useAuthStore } from '@/stores/auth'
 import type { Role } from '@/types'
 
@@ -43,7 +46,14 @@ function RoleHome() {
 const router = createBrowserRouter([
   {
     path: '/login',
-    element: <LoginPage />,
+    // The signed-in shell draws its own title bar; the login screen needs one
+    // too, or the frameless desktop window cannot be moved, minimised or closed.
+    element: (
+      <>
+        {isTauri && <div className="fixed top-0 inset-x-0 z-50"><TitleBar /></div>}
+        <LoginPage />
+      </>
+    ),
   },
   {
     element: (
@@ -75,6 +85,7 @@ export default function App() {
   return (
     <>
       {import.meta.env.DEV && <DevApiCheck />}
+      <FullscreenKeys />
       <RouterProvider router={router} />
     </>
   )
