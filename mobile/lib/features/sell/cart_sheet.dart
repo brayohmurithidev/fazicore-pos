@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/format.dart';
 import '../../core/qty.dart';
 import '../../core/theme.dart';
+import '../promotions/promotion.dart';
 import 'cart_controller.dart';
 import 'checkout_screen.dart';
 
@@ -106,13 +107,17 @@ class _CartSheet extends ConsumerWidget {
                 shrinkWrap: true,
                 itemCount: cart.items.length,
                 separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (_, i) => _LineRow(line: cart.items[i]),
+                itemBuilder: (_, i) => _LineRow(line: cart.items[i], offer: cart.offerFor(cart.items[i]), net: cart.lineNet(cart.items[i])),
               ),
             ),
             const Divider(),
             _summaryRow('Subtotal', kes(cart.subtotal)),
             if (cart.itemDiscountTotal > 0)
               _summaryRow('Item discounts', '−${kes(cart.itemDiscountTotal)}', muted: true),
+            if (cart.offersTotal > 0)
+              _summaryRow('Offers', '−${kes(cart.offersTotal)}', muted: true),
+            if (cart.offers.cart != null)
+              _summaryRow(cart.offers.cart!.label, '−${kes(cart.cartOfferAmt)}'),
             // Cart discount row (tappable).
             InkWell(
               onTap: () async {
@@ -179,12 +184,14 @@ String _pct(num v) => v % 1 == 0 ? '${v.toInt()}' : '$v';
 
 class _LineRow extends ConsumerWidget {
   final CartLine line;
-  const _LineRow({required this.line});
+  final LineOffer? offer;
+  final num net;
+  const _LineRow({required this.line, this.offer, required this.net});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(cartProvider.notifier);
-    final discounted = line.discountPct > 0;
+    final discounted = line.discountPct > 0 || offer != null;
     final atStockLimit = line.product.trackInventory && line.qty >= line.product.stockQuantity;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -202,6 +209,11 @@ class _LineRow extends ConsumerWidget {
                         style: const TextStyle(fontWeight: FontWeight.w500)),
                     Text('${kes(line.product.price)} each',
                         style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                    if (offer != null)
+                      Text('${offer!.label} −${kes(offer!.amount)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: Colors.amber.shade800, fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),
@@ -221,7 +233,7 @@ class _LineRow extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(kes(line.lineTotal),
+                    Text(kes(net),
                         style: const TextStyle(fontWeight: FontWeight.w600)),
                     if (discounted)
                       Text(kes(line.lineGross),

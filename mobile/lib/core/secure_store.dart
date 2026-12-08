@@ -19,6 +19,10 @@ class SecureStore {
 
   Future<void> saveSlug(String slug) => _s.write(key: _kSlug, value: slug);
 
+  /// Small cached values that must survive going offline (e.g. the offers list).
+  Future<String?> read(String key) => _s.read(key: key);
+  Future<void> write(String key, String value) => _s.write(key: key, value: value);
+
   Future<void> clearTokens() async {
     await _s.delete(key: _kAccess);
     await _s.delete(key: _kRefresh);
