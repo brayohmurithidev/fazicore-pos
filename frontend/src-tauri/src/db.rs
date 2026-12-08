@@ -20,8 +20,8 @@ pub struct LocalProduct {
     pub unit: String,
     pub category_id: Option<i64>,
     pub category_name: Option<String>,
-    pub stock_quantity: i64,
-    pub min_stock: i64,
+    pub stock_quantity: f64,
+    pub min_stock: f64,
     pub image_url: Option<String>,
     pub local_image_path: Option<String>,
     pub vat_rate: f64,
@@ -54,7 +54,7 @@ pub struct LocalOrderItem {
     pub product_id: i64,
     pub name: String,
     pub sku: Option<String>,
-    pub qty: i64,
+    pub qty: f64,
     pub price: f64,
     pub cost: Option<f64>,
     pub vat_rate: f64,
@@ -120,7 +120,7 @@ pub struct LocalSalesReport {
 pub struct TopProduct {
     pub product_id: i64,
     pub name: String,
-    pub qty_sold: i64,
+    pub qty_sold: f64,
     pub revenue: f64,
 }
 
@@ -149,8 +149,8 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
             unit              TEXT NOT NULL DEFAULT 'piece',
             category_id       INTEGER,
             category_name     TEXT,
-            stock_quantity    INTEGER NOT NULL DEFAULT 0,
-            min_stock         INTEGER NOT NULL DEFAULT 0,
+            stock_quantity    REAL NOT NULL DEFAULT 0,
+            min_stock         REAL NOT NULL DEFAULT 0,
             image_url         TEXT,
             vat_rate          REAL NOT NULL DEFAULT 0,
             is_active         INTEGER NOT NULL DEFAULT 1,
@@ -217,7 +217,7 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
             product_id  INTEGER NOT NULL,
             name        TEXT NOT NULL,
             sku         TEXT,
-            qty         INTEGER NOT NULL,
+            qty         REAL NOT NULL,
             price       REAL NOT NULL,
             cost        REAL,
             vat_rate    REAL NOT NULL DEFAULT 0,
@@ -414,9 +414,9 @@ pub fn update_product_local_image(conn: &Connection, id: i64, path: &str) -> Sql
     Ok(())
 }
 
-pub fn decrement_stock(conn: &Connection, product_id: i64, qty: i64) -> SqlResult<()> {
+pub fn decrement_stock(conn: &Connection, product_id: i64, qty: f64) -> SqlResult<()> {
     conn.execute(
-        "UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?1) WHERE id = ?2",
+        "UPDATE products SET stock_quantity = MAX(0, ROUND(stock_quantity - ?1, 3)) WHERE id = ?2",
         params![qty, product_id],
     )?;
     Ok(())
@@ -432,8 +432,8 @@ pub fn local_create_product(
     unit: &str,
     category_id: Option<i64>,
     category_name: Option<&str>,
-    stock_quantity: i64,
-    min_stock: i64,
+    stock_quantity: f64,
+    min_stock: f64,
     vat_rate: f64,
     track_inventory: bool,
 ) -> SqlResult<LocalProduct> {
@@ -470,7 +470,7 @@ pub fn local_update_product(
     unit: &str,
     category_id: Option<i64>,
     category_name: Option<&str>,
-    min_stock: i64,
+    min_stock: f64,
     vat_rate: f64,
     is_active: bool,
     track_inventory: bool,
@@ -495,9 +495,9 @@ pub fn local_delete_product(conn: &Connection, id: i64) -> SqlResult<()> {
     Ok(())
 }
 
-pub fn local_adjust_inventory(conn: &Connection, product_id: i64, qty_change: i64) -> SqlResult<()> {
+pub fn local_adjust_inventory(conn: &Connection, product_id: i64, qty_change: f64) -> SqlResult<()> {
     conn.execute(
-        "UPDATE products SET stock_quantity = MAX(0, stock_quantity + ?1) WHERE id = ?2",
+        "UPDATE products SET stock_quantity = MAX(0, ROUND(stock_quantity + ?1, 3)) WHERE id = ?2",
         params![qty_change, product_id],
     )?;
     Ok(())
@@ -965,5 +965,22 @@ mod offline_order_tests {
         assert!(ra.ends_with("-000001"), "{ra}");
         assert!(rb.ends_with("-000002"), "{rb}");
         assert_eq!(ra.len(), 11);
+    }
+
+    #[test]
+    fn fractional_stock_survives_sales_and_adjustments() {
+        let c = Connection::open_in_memory().unwrap();
+        init_db(&c).unwrap();
+        let p = local_create_product(
+            &c, "Sugar", 200.0, None, None, None, "kg", None, None, 10.0, 2.5, 0.0, true,
+        )
+        .unwrap();
+        decrement_stock(&c, p.id, 0.1).unwrap();
+        decrement_stock(&c, p.id, 0.2).unwrap();
+        local_adjust_inventory(&c, p.id, 0.25).unwrap();
+        let after = get_products(&c).unwrap();
+        let got = after.iter().find(|x| x.id == p.id).unwrap();
+        assert_eq!(got.stock_quantity, 9.95);
+        assert_eq!(got.min_stock, 2.5);
     }
 }

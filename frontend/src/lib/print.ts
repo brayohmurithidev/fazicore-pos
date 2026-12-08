@@ -1,6 +1,7 @@
 import type { SaleInfo, Settings } from '@/types'
 import { isTauri } from '@/hooks/useTauri'
 import { openPrintHtml } from '@/lib/download'
+import { fmtQty, lineAmount } from '@/lib/qty'
 
 export function printReceipt(sale: SaleInfo, settings: Settings) {
   void _printReceipt(sale, settings)
@@ -129,8 +130,8 @@ async function _printReceipt(sale: SaleInfo, settings: Settings) {
       <div style="margin-bottom:3px">
         <div class="item-name">${esc(item.name)}</div>
         <div class="item-detail row">
-          <span>${item.qty} × ${cur} ${item.price.toLocaleString()}</span>
-          <span class="bold">${fmt(item.price * item.qty)}</span>
+          <span>${fmtQty(item.qty)} × ${cur} ${item.price.toLocaleString()}</span>
+          <span class="bold">${fmt(lineAmount(item.price, item.qty))}</span>
         </div>
       </div>
     `).join('')}
@@ -246,10 +247,10 @@ function buildA4Invoice(sale: SaleInfo, settings: Settings, ctx: A4Ctx): string 
 
   const rows = sale.items.map((it) => `
     <tr>
-      <td class="num">${it.qty}</td>
+      <td class="num">${fmtQty(it.qty)}</td>
       <td><span class="item-name">${esc(it.name)}</span></td>
       <td class="num">${cur} ${it.price.toLocaleString()}</td>
-      <td class="num">${fmt(it.price * it.qty)}</td>
+      <td class="num">${fmt(lineAmount(it.price, it.qty))}</td>
     </tr>`).join('')
 
   const payDetail = isCash

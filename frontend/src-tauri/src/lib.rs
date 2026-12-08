@@ -211,7 +211,7 @@ fn db_create_offline_order(
     db: tauri::State<DbState>,
     payload: String,
     branch_id: Option<i64>,
-    items: Vec<(i64, i64)>,
+    items: Vec<(i64, f64)>,
 ) -> Result<String, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     let order_id = db::create_offline_order(&conn, &payload, branch_id)
@@ -292,8 +292,8 @@ fn local_create_product(
     unit: String,
     category_id: Option<i64>,
     category_name: Option<String>,
-    stock_quantity: i64,
-    min_stock: i64,
+    stock_quantity: f64,
+    min_stock: f64,
     vat_rate: f64,
     track_inventory: bool,
 ) -> Result<db::LocalProduct, String> {
@@ -317,7 +317,7 @@ fn local_update_product(
     unit: String,
     category_id: Option<i64>,
     category_name: Option<String>,
-    min_stock: i64,
+    min_stock: f64,
     vat_rate: f64,
     is_active: bool,
     track_inventory: bool,
@@ -340,7 +340,7 @@ fn local_delete_product(db: tauri::State<DbState>, id: i64) -> Result<(), String
 fn local_adjust_inventory(
     db: tauri::State<DbState>,
     product_id: i64,
-    qty_change: i64,
+    qty_change: f64,
 ) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     db::local_adjust_inventory(&conn, product_id, qty_change).map_err(|e| e.to_string())
