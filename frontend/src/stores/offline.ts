@@ -143,6 +143,33 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
     window.addEventListener('online', handleOnline)
     window.addEventListener('offline', handleOffline)
 
+    // navigator.onLine only knows whether a network interface is up, not whether
+    // our API is reachable (captive portal, dead uplink, server down, API blocked).
+    // On desktop, probe /health so "offline" reflects what actually matters.
+    let probeTimer: ReturnType<typeof setInterval> | undefined
+    if (isTauri()) {
+      const probe = async () => {
+        let reachable = false
+        if (navigator.onLine) {
+          const ctrl = new AbortController()
+          const t = setTimeout(() => ctrl.abort(), 4000)
+          try {
+            const r = await fetch(`${import.meta.env.VITE_API_URL ?? ''}/health`, {
+              signal: ctrl.signal, cache: 'no-store',
+            })
+            reachable = r.ok
+          } catch { reachable = false } finally { clearTimeout(t) }
+        }
+        const was = get().isOnline
+        if (reachable !== was) {
+          set({ isOnline: reachable })
+          if (reachable) store.syncNow()
+        }
+      }
+      void probe()
+      probeTimer = setInterval(probe, 10_000)
+    }
+
     // Listen for sync-complete events from the Rust background worker
     let unlisten: (() => void) | undefined
     let unlistenExpired: (() => void) | undefined
@@ -191,6 +218,7 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
     return () => {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
+      if (probeTimer) clearInterval(probeTimer)
       unlisten?.()
       unlistenExpired?.()
     }
