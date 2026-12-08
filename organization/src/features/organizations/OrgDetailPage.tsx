@@ -914,7 +914,7 @@ export default function OrgDetailPage() {
                         <tr key={inv.id} className="hover:bg-zinc-50 transition-colors">
                           <td className="px-4 py-3 font-mono text-xs text-zinc-600">{inv.invoice_number ?? `#${inv.id}`}</td>
                           <td className="px-4 py-3 text-zinc-700">{inv.plan_name}</td>
-                          <td className="px-4 py-3 font-semibold tabular-nums">{inv.currency} {fmtMoney(inv.amount)}</td>
+                          <td className="px-4 py-3 font-semibold tabular-nums">{fmtMoney(inv.amount)}</td>
                           <td className="px-4 py-3 text-xs text-zinc-500 whitespace-nowrap">
                             {fmtDate(inv.period_start)} – {fmtDate(inv.period_end)}
                           </td>
