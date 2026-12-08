@@ -685,6 +685,82 @@ export function useEditOrder() {
   })
 }
 
+// ── Stock take ────────────────────────────────────────────────────────────
+
+export interface ApiStockCountLine {
+  id: number
+  product_id: number
+  product_name: string
+  sku: string | null
+  barcode: string | null
+  unit: string | null
+  expected_qty: number
+  counted_qty: number | null
+  applied_change: number | null
+}
+
+export interface ApiStockCount {
+  id: number
+  branch_id: number | null
+  name: string | null
+  status: 'open' | 'completed' | 'cancelled'
+  created_by_name: string | null
+  created_at: string
+  completed_at: string | null
+  lines_total: number
+  lines_counted: number
+  lines: ApiStockCountLine[] | null
+}
+
+export function useStockCounts() {
+  return useQuery<ApiStockCount[]>({
+    queryKey: ['stock-counts'],
+    queryFn: () => api.get('/stock-counts/').then((r) => r.data),
+  })
+}
+
+export function useStockCount(id: number | null) {
+  return useQuery<ApiStockCount>({
+    queryKey: ['stock-counts', id],
+    queryFn: () => api.get(`/stock-counts/${id}`).then((r) => r.data),
+    enabled: id != null,
+    refetchOnWindowFocus: false,
+  })
+}
+
+export function useStartStockCount() {
+  const qc = useQueryClient()
+  return useMutation<ApiStockCount, Error, { branch_id?: number | null }>({
+    mutationFn: (body) => api.post('/stock-counts/', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['stock-counts'] }),
+  })
+}
+
+export function useSaveStockCounts(id: number) {
+  return useMutation<ApiStockCount, Error, { line_id: number; counted_qty: number | null }[]>({
+    mutationFn: (lines) => api.put(`/stock-counts/${id}/lines`, { lines }).then((r) => r.data),
+  })
+}
+
+export function useCompleteStockCount(id: number) {
+  const qc = useQueryClient()
+  return useMutation<ApiStockCount, Error>({
+    mutationFn: () => api.post(`/stock-counts/${id}/complete`).then((r) => r.data),
+    onSuccess: async () => {
+      await invalidateOrderRelated(qc)
+      await qc.invalidateQueries({ queryKey: ['stock-counts'] })
+    },
+  })
+}
+
+export function useCancelStockCount(id: number) {
+  const qc = useQueryClient()
+  return useMutation<ApiStockCount, Error>({
+    mutationFn: () => api.post(`/stock-counts/${id}/cancel`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['stock-counts'] }),
+  })
+}
+
 // ── Inventory ─────────────────────────────────────────────────────────────
 
 export function useInventory(branchId?: number) {
