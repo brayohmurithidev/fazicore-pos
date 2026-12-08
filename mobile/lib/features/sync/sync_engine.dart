@@ -20,6 +20,7 @@ const _uuid = Uuid();
 class SyncState {
   final bool isSyncing;
   final int pendingCount;
+  final int failedCount;
   final DateTime? productsLastSync;
   final DateTime? customersLastSync;
   final String? lastError;
@@ -27,6 +28,7 @@ class SyncState {
   const SyncState({
     this.isSyncing = false,
     this.pendingCount = 0,
+    this.failedCount = 0,
     this.productsLastSync,
     this.customersLastSync,
     this.lastError,
@@ -35,6 +37,7 @@ class SyncState {
   SyncState copyWith({
     bool? isSyncing,
     int? pendingCount,
+    int? failedCount,
     DateTime? productsLastSync,
     DateTime? customersLastSync,
     String? lastError,
@@ -43,6 +46,7 @@ class SyncState {
       SyncState(
         isSyncing: isSyncing ?? this.isSyncing,
         pendingCount: pendingCount ?? this.pendingCount,
+        failedCount: failedCount ?? this.failedCount,
         productsLastSync: productsLastSync ?? this.productsLastSync,
         customersLastSync: customersLastSync ?? this.customersLastSync,
         lastError: clearError ? null : (lastError ?? this.lastError),
@@ -65,10 +69,12 @@ class SyncController extends StateNotifier<SyncState> {
 
   Future<void> refreshStatus() async {
     final count = await _db.pendingCount();
+    final failed = await _db.failedCount();
     final pAt = await _db.getMeta(_kProductsSync);
     final cAt = await _db.getMeta(_kCustomersSync);
     state = state.copyWith(
       pendingCount: count,
+      failedCount: failed,
       productsLastSync: pAt != null ? DateTime.tryParse(pAt) : null,
       customersLastSync: cAt != null ? DateTime.tryParse(cAt) : null,
     );

@@ -28,6 +28,7 @@ import 'features/shell/home_shell.dart';
 import 'features/shell/manage_store_screen.dart';
 import 'features/stock_transfers/stock_transfer_detail_screen.dart';
 import 'features/stock_transfers/stock_transfers_screen.dart';
+import 'features/sync/failed_sales_screen.dart';
 import 'features/suppliers/suppliers_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -53,6 +54,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/manage', builder: (_, __) => const ManageStoreScreen()),
       GoRoute(path: '/account-settings', builder: (_, __) => const AccountSettingsScreen()),
+      GoRoute(path: '/failed-sales', builder: (_, __) => const FailedSalesScreen()),
       GoRoute(path: '/help', builder: (_, __) => const HelpScreen()),
       GoRoute(path: '/products', builder: (_, __) => const ProductsScreen()),
       GoRoute(path: '/categories', builder: (_, __) => const CategoriesScreen()),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/format.dart';
 import '../../core/theme.dart';
@@ -45,6 +46,29 @@ class SyncStatusCard extends ConsumerWidget {
             const SizedBox(height: 8),
             _line('Pending sales', sync.pendingCount > 0 ? '${sync.pendingCount}' : 'None',
                 highlight: sync.pendingCount > 0),
+            if (sync.failedCount > 0)
+              InkWell(
+                onTap: () => context.push('/failed-sales'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Icon(Icons.error_outline, size: 18, color: Theme.of(context).colorScheme.error),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${sync.failedCount} sale${sync.failedCount == 1 ? '' : 's'} did not sync. Tap to review.',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right, size: 18),
+                    ],
+                  ),
+                ),
+              ),
             _line('Last synced', lastSync != null ? dateTimeShort(lastSync) : 'Never'),
             if (sync.lastError != null) ...[
               const SizedBox(height: 8),
