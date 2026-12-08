@@ -1448,38 +1448,70 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
 
         ) : (
           <>
-            <div className="mb-5">
-              <div className="font-bold text-base text-gray-900">{isDowngrade ? 'Downgrade to' : 'Upgrade to'} {plan.name}</div>
-              <div className="text-xs text-gray-400 mt-0.5">
-                {isDowngrade ? 'New limits apply immediately after payment.' : 'Pay via M-Pesa STK Push'}
+            <div className="mb-4">
+              <div className="font-bold text-lg text-gray-900">{isDowngrade ? 'Downgrade to' : 'Subscribe to'} {plan.name}</div>
+              <div className="text-xs text-gray-500 mt-0.5">
+                {isDowngrade ? 'New limits apply immediately after payment.' : 'Choose how often you want to pay.'}
               </div>
             </div>
 
-            {/* Billing interval toggle */}
-            <div className="flex rounded-lg border border-gray-200 p-0.5 mb-4 text-xs font-semibold">
-              {(['monthly', 'annual'] as const).map((iv) => (
+            {/* Billing interval cards */}
+            <div className="grid grid-cols-2 gap-2 mb-4">
+              {(['monthly', 'annual'] as const).map((iv) => {
+                const price = iv === 'annual' ? plan.price_annual : plan.price_monthly
+                const saving = Math.round(100 - (plan.price_annual / (plan.price_monthly * 12)) * 100)
+                const selected = billing === iv
+                return (
+                  <button
+                    key={iv}
+                    type="button"
+                    onClick={() => setBilling(iv)}
+                    className={cn(
+                      'relative text-left rounded-xl border-2 px-3 py-3 transition-colors',
+                      selected ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:border-gray-300'
+                    )}
+                  >
+                    {iv === 'annual' && saving > 0 && (
+                      <span className="absolute -top-2 right-2 text-[10px] font-bold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">
+                        Save {saving}%
+                      </span>
+                    )}
+                    <div className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide">{iv}</div>
+                    <div className="text-lg font-extrabold text-gray-900 leading-tight mt-0.5">KES {price.toLocaleString()}</div>
+                    <div className="text-[11px] text-gray-400">
+                      {iv === 'annual' ? `about KES ${Math.round(plan.price_annual / 12).toLocaleString()} / month` : 'per month'}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+
+            {errorMsg && (
+              <div className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2 mb-3 break-words">{errorMsg}</div>
+            )}
+
+            {billingCfg?.paystack_enabled && !isDowngrade && (
+              <>
                 <button
-                  key={iv}
-                  onClick={() => setBilling(iv)}
-                  className={cn(
-                    'flex-1 py-1.5 rounded-md transition-colors capitalize',
-                    billing === iv ? 'bg-gray-900 text-white' : 'text-gray-500 hover:text-gray-800'
-                  )}
+                  onClick={handlePaystack}
+                  disabled={step === 'waiting' || psStarting}
+                  className="w-full py-3 bg-gray-900 text-white rounded-xl text-sm font-bold hover:bg-gray-700 disabled:opacity-60 transition-colors flex items-center justify-center gap-2"
                 >
-                  {iv === 'annual' ? `Annual · save ${Math.round(100 - (plan.price_annual / (plan.price_monthly * 12)) * 100)}%` : 'Monthly'}
+                  {psStarting
+                    ? <><Loader2 size={14} className="animate-spin" /> Opening Paystack…</>
+                    : `Pay KES ${amount.toLocaleString()} by card or M-Pesa`}
                 </button>
-              ))}
-            </div>
+                <div className="text-[11px] text-gray-400 text-center mt-1.5 mb-3">Secure checkout by Paystack</div>
 
-            {/* Amount */}
-            <div className="bg-gray-50 rounded-xl p-4 mb-4 text-center">
-              <div className="text-2xl font-extrabold text-gray-900">KES {amount.toLocaleString()}</div>
-              <div className="text-xs text-gray-400 mt-0.5">{billing === 'annual' ? 'per year' : 'per month'}</div>
-            </div>
+                <div className="flex items-center gap-3 my-3 text-[11px] text-gray-400">
+                  <div className="flex-1 h-px bg-gray-200" /> or get an M-Pesa prompt on your phone <div className="flex-1 h-px bg-gray-200" />
+                </div>
+              </>
+            )}
 
-            {/* Phone */}
-            <div className="mb-4">
-              <Label htmlFor="upgrade-phone" className="text-xs font-semibold text-gray-700 mb-1 block">M-Pesa Phone Number</Label>
+            {/* M-Pesa STK prompt */}
+            <div className="mb-2">
+              <Label htmlFor="upgrade-phone" className="text-xs font-semibold text-gray-700 mb-1 block">M-Pesa phone number</Label>
               <Input
                 id="upgrade-phone"
                 type="tel"
@@ -1489,28 +1521,18 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
                 className="text-sm"
               />
             </div>
-
-            {errorMsg && (
-              <div className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2 mb-3">{errorMsg}</div>
-            )}
-
             <button
               onClick={handlePay}
-              disabled={!phone.trim() || step === 'waiting'}
-              className="w-full py-2.5 bg-gray-900 text-white rounded-xl text-sm font-bold hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+              disabled={!phone.trim() || step === 'waiting' || psStarting}
+              className={cn(
+                'w-full py-2.5 rounded-xl text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2',
+                billingCfg?.paystack_enabled && !isDowngrade
+                  ? 'border border-gray-300 text-gray-800 hover:bg-gray-50'
+                  : 'bg-gray-900 text-white hover:bg-gray-700'
+              )}
             >
-              {step === 'waiting' ? <><Loader2 size={14} className="animate-spin" /> Sending prompt…</> : `Pay KES ${amount.toLocaleString()}`}
+              {step === 'waiting' ? <><Loader2 size={14} className="animate-spin" /> Sending prompt…</> : `Send M-Pesa prompt for KES ${amount.toLocaleString()}`}
             </button>
-
-            {billingCfg?.paystack_enabled && !isDowngrade && (
-              <button
-                onClick={handlePaystack}
-                disabled={step === 'waiting' || psStarting}
-                className="w-full mt-2 py-2.5 border border-gray-300 text-gray-800 rounded-xl text-sm font-bold hover:bg-gray-50 disabled:opacity-50 transition-colors"
-              >
-                {psStarting ? 'Opening Paystack…' : 'Pay with card or M-Pesa (Paystack)'}
-              </button>
-            )}
           </>
         )}
       </div>
