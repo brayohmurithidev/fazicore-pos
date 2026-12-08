@@ -6,16 +6,16 @@ separate table) and hard deletes.
 """
 from types import SimpleNamespace
 
-import pytest
 import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401
-from app.api.v1.catalog_sync import catalog_changes
+from app.api.v1.catalog_sync import catalog_changes, customer_changes
 from app.core.database import Base
 from app.models.catalog_change import CatalogChange, mark_full_resync
+from app.models.customer import Customer
 from app.models.inventory import Inventory
 from app.models.organization import Organization
 from app.models.product import Product
@@ -165,3 +165,54 @@ async def test_too_many_changes_forces_a_full_pull(session, org):
     await session.flush()
     res = await catalog_changes(since=cursor, branch_id=None, limit=3, session=session, current_user=_user(org.id))
     assert res.full_resync is True
+
+
+# ── customers ────────────────────────────────────────────────────────────────
+
+
+async def _cust(session, org_id, since):
+    return await customer_changes(since=since, limit=500, session=session, current_user=_user(org_id))
+
+
+async def test_customer_changes_report_new_edited_and_deleted(session, org):
+    first = await _cust(session, org.id, None)
+    assert first.full_resync is True
+
+    c = Customer(org_id=org.id, name="Wanjiru", phone="0700000001")
+    gone = Customer(org_id=org.id, name="Gone")
+    session.add_all([c, gone])
+    await session.flush()
+    res = await _cust(session, org.id, first.cursor)
+    assert res.full_resync is False
+    assert sorted(x.name for x in res.customers) == ["Gone", "Wanjiru"]
+
+    cursor = res.cursor
+    c.loyalty_points = 40
+    gid = gone.id
+    await session.delete(gone)
+    await session.flush()
+    res = await _cust(session, org.id, cursor)
+    assert [(x.name, x.loyalty_points) for x in res.customers] == [("Wanjiru", 40)]
+    assert res.deleted_customer_ids == [gid]
+    assert (await _cust(session, org.id, res.cursor)).customers == []
+
+
+async def test_customer_and_product_logs_do_not_disturb_each_other(session, org):
+    p_cursor = (await _changes(session, org.id, None)).cursor
+    c_cursor = (await _cust(session, org.id, None)).cursor
+    session.add(Product(org_id=org.id, name="Sugar", price=100))
+    session.add(Customer(org_id=org.id, name="Wanjiru"))
+    await session.flush()
+
+    pr = await _changes(session, org.id, p_cursor)
+    cr = await _cust(session, org.id, c_cursor)
+    assert pr.full_resync is False and [x.name for x in pr.products] == ["Sugar"]
+    assert cr.full_resync is False and [x.name for x in cr.customers] == ["Wanjiru"]
+
+
+async def test_customer_changes_in_another_org_never_leak(session, org):
+    cursor = (await _cust(session, org.id, None)).cursor
+    session.add(Customer(org_id=org.other_id, name="Not yours"))
+    await session.flush()
+    res = await _cust(session, org.id, cursor)
+    assert res.customers == [] and res.deleted_customer_ids == []

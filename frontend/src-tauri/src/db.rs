@@ -409,6 +409,28 @@ pub fn get_products_needing_images(conn: &Connection) -> SqlResult<Vec<(i64, Str
     rows.collect()
 }
 
+/// Drop synced products the server says are gone. Products created on this
+/// till (`is_local`) are never touched.
+pub fn delete_synced_products(conn: &Connection, ids: &[i64]) -> SqlResult<()> {
+    let mut stmt = conn.prepare("DELETE FROM products WHERE id=?1 AND is_local=0")?;
+    for id in ids {
+        stmt.execute(params![id])?;
+    }
+    Ok(())
+}
+
+/// After a full catalogue pull: synced products not in the snapshot are gone upstream.
+pub fn retain_synced_products(conn: &Connection, keep: &[i64]) -> SqlResult<()> {
+    let keep: std::collections::HashSet<i64> = keep.iter().copied().collect();
+    let existing: Vec<i64> = {
+        let mut stmt = conn.prepare("SELECT id FROM products WHERE is_local=0")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        rows.collect::<SqlResult<Vec<i64>>>()?
+    };
+    let gone: Vec<i64> = existing.into_iter().filter(|id| !keep.contains(id)).collect();
+    delete_synced_products(conn, &gone)
+}
+
 pub fn update_product_local_image(conn: &Connection, id: i64, path: &str) -> SqlResult<()> {
     conn.execute("UPDATE products SET local_image_path = ?1 WHERE id = ?2", params![path, id])?;
     Ok(())
@@ -542,6 +564,27 @@ pub fn upsert_customers(conn: &Connection, customers: &[LocalCustomer]) -> SqlRe
         stmt.execute(params![c.id, c.name, c.phone, c.email, c.credit_balance, now])?;
     }
     Ok(())
+}
+
+/// Drop customers the server says no longer exist.
+pub fn delete_customers(conn: &Connection, ids: &[i64]) -> SqlResult<()> {
+    let mut stmt = conn.prepare("DELETE FROM customers WHERE id=?1")?;
+    for id in ids {
+        stmt.execute(params![id])?;
+    }
+    Ok(())
+}
+
+/// After a full customer pull: anything not in the snapshot is gone upstream.
+pub fn retain_customers(conn: &Connection, keep: &[i64]) -> SqlResult<()> {
+    let keep: std::collections::HashSet<i64> = keep.iter().copied().collect();
+    let existing: Vec<i64> = {
+        let mut stmt = conn.prepare("SELECT id FROM customers")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        rows.collect::<SqlResult<Vec<i64>>>()?
+    };
+    let gone: Vec<i64> = existing.into_iter().filter(|id| !keep.contains(id)).collect();
+    delete_customers(conn, &gone)
 }
 
 pub fn get_customers(conn: &Connection) -> SqlResult<Vec<LocalCustomer>> {
@@ -876,6 +919,21 @@ pub fn get_meta(conn: &Connection, key: &str) -> SqlResult<Option<String>> {
     Ok(rows.next()?.map(|r| r.get(0)).transpose()?)
 }
 
+/// Change-log cursors are stored as `<branch>:<cursor>` so a till that
+/// switches branch starts over instead of trusting another branch's cursor.
+pub fn get_cursor(conn: &Connection, key: &str, branch: i64) -> Option<i64> {
+    let v = get_meta(conn, key).ok().flatten()?;
+    let (b, c) = v.split_once(':')?;
+    if b.parse::<i64>().ok()? != branch {
+        return None;
+    }
+    c.parse().ok()
+}
+
+pub fn set_cursor(conn: &Connection, key: &str, branch: i64, cursor: i64) -> SqlResult<()> {
+    set_meta(conn, key, &format!("{branch}:{cursor}"))
+}
+
 pub fn set_meta(conn: &Connection, key: &str, value: &str) -> SqlResult<()> {
     conn.execute(
         "INSERT INTO sync_meta (key, value) VALUES (?1,?2)
@@ -894,7 +952,7 @@ pub fn clear_synced_data(conn: &Connection) -> SqlResult<()> {
         "DELETE FROM products;
          DELETE FROM customers;
          DELETE FROM local_categories;
-         DELETE FROM sync_meta WHERE key LIKE '%last_sync%';",
+         DELETE FROM sync_meta WHERE key LIKE '%last_sync%' OR key LIKE '%_cursor';",
     )?;
     Ok(())
 }
@@ -982,5 +1040,44 @@ mod offline_order_tests {
         let got = after.iter().find(|x| x.id == p.id).unwrap();
         assert_eq!(got.stock_quantity, 9.95);
         assert_eq!(got.min_stock, 2.5);
+    }
+
+    #[test]
+    fn deletes_and_snapshots_spare_local_products_and_track_cursors() {
+        let c = Connection::open_in_memory().unwrap();
+        init_db(&c).unwrap();
+        let local = local_create_product(&c, "Mine", 5.0, None, None, None, "pc", None, None, 1.0, 0.0, 0.0, true).unwrap();
+        let mk = |id: i64| LocalProduct {
+            id, name: format!("P{id}"), price: 1.0, cost: None, sku: None, barcode: None,
+            unit: "kg".into(), category_id: None, category_name: None, stock_quantity: 1.5,
+            min_stock: 0.0, image_url: None, local_image_path: None, vat_rate: 0.0,
+            is_active: true, track_inventory: true, is_local: false, variant_count: 0, variants_json: None,
+        };
+        upsert_products(&c, &[mk(1001), mk(1002), mk(1003)]).unwrap();
+        delete_synced_products(&c, &[1001, local.id]).unwrap();
+        retain_synced_products(&c, &[1002]).unwrap();
+        let ids: Vec<i64> = get_products(&c).unwrap().iter().map(|p| p.id).collect();
+        assert!(ids.contains(&local.id), "a till-local product must survive");
+        assert!(ids.contains(&1002));
+        assert!(!ids.contains(&1001) && !ids.contains(&1003));
+
+        assert_eq!(get_cursor(&c, "catalog_cursor", 3), None);
+        set_cursor(&c, "catalog_cursor", 3, 42).unwrap();
+        assert_eq!(get_cursor(&c, "catalog_cursor", 3), Some(42));
+        assert_eq!(get_cursor(&c, "catalog_cursor", 4), None, "another branch must not reuse it");
+        clear_synced_data(&c).unwrap();
+        assert_eq!(get_cursor(&c, "catalog_cursor", 3), None, "switching org resets cursors");
+    }
+
+    #[test]
+    fn customer_delta_helpers() {
+        let c = Connection::open_in_memory().unwrap();
+        init_db(&c).unwrap();
+        let mk = |id: i64| LocalCustomer { id, name: format!("C{id}"), phone: None, email: None, credit_balance: 0.0 };
+        upsert_customers(&c, &[mk(1), mk(2), mk(3)]).unwrap();
+        delete_customers(&c, &[1]).unwrap();
+        retain_customers(&c, &[2]).unwrap();
+        let ids: Vec<i64> = get_customers(&c).unwrap().iter().map(|x| x.id).collect();
+        assert_eq!(ids, vec![2]);
     }
 }
