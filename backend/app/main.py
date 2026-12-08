@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from app.api.v1 import admin, analytics, attendance, audit, auth, billing, signup, branches, catalog_sync, categories, customers, dashboard, download, etims, expenditures, hooks, inventory, loyalty, mpesa, orders, org, paystack, platform, products, purchase_orders, reports, seed, stock_counts, stock_transfers, suppliers, uploads, users
+from app.api.v1 import admin, analytics, attendance, audit, auth, billing, signup, branches, catalog_sync, categories, customers, dashboard, download, etims, expenditures, hooks, inventory, loyalty, mpesa, orders, org, paystack, platform, products, promotions, purchase_orders, reports, seed, stock_counts, stock_transfers, suppliers, uploads, users
 from app.api.v1.analytics import sales_router
 from app.core.config import settings
 from app.middleware.tenant import TenantMiddleware
@@ -76,6 +76,7 @@ app.include_router(users.router, prefix=API_PREFIX)
 app.include_router(orders.router, prefix=API_PREFIX)
 app.include_router(inventory.router, prefix=API_PREFIX)
 app.include_router(stock_counts.router, prefix=API_PREFIX)
+app.include_router(promotions.router, prefix=API_PREFIX)
 app.include_router(purchase_orders.router, prefix=API_PREFIX)
 app.include_router(customers.router, prefix=API_PREFIX)
 app.include_router(dashboard.router, prefix=API_PREFIX)

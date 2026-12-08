@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router'
 import { RefreshCw } from 'lucide-react'
 import {
-  CheckCircle2, XCircle, Pencil, X, Check, Zap, Loader2, Lock, Star,
+  CheckCircle2, XCircle, Pencil, X, Check, Zap, Loader2, Lock, Star, Tag,
   Settings, CreditCard, Users, Shield, ClipboardList, Sparkles,
   Usb, Printer as PrinterIcon, Bluetooth, UserCircle, ChevronRight,
   TrendingDown, CalendarClock, Building2,
@@ -37,6 +37,7 @@ import { AuditPage } from '@/pages/audit/AuditPage'
 import { EtimsTab } from '@/pages/settings/tabs/EtimsTab'
 import { AttendanceTab } from '@/pages/settings/tabs/AttendanceTab'
 import { LoyaltyTab } from '@/pages/settings/tabs/LoyaltyTab'
+import { PromotionsTab } from '@/pages/settings/tabs/PromotionsTab'
 import { BranchesTab } from '@/pages/settings/tabs/BranchesTab'
 import { ExpendituresTab } from '@/pages/settings/tabs/ExpendituresTab'
 import { cn } from '@/lib/utils'
@@ -45,7 +46,7 @@ import type { ApiPlanInfo } from '@/types/api'
 
 // ── Tab definitions ───────────────────────────────────────────────────────────
 
-type TabId = 'general' | 'payments' | 'users' | 'permissions' | 'audit' | 'plan' | 'etims' | 'attendance' | 'loyalty' | 'branches' | 'expenditures'
+type TabId = 'general' | 'payments' | 'users' | 'permissions' | 'audit' | 'plan' | 'etims' | 'attendance' | 'loyalty' | 'promotions' | 'branches' | 'expenditures'
 
 // ── Shared primitives ─────────────────────────────────────────────────────────
 
@@ -1791,6 +1792,7 @@ export function SettingsPage() {
     { id: 'plan',         label: 'Plan & Billing',  icon: Sparkles,       adminOnly: true },
     { id: 'etims',        label: 'eTIMS / KRA',     icon: ClipboardList,  managerOnly: true },
     { id: 'expenditures', label: 'Expenditures',    icon: TrendingDown,   managerOnly: true, hidden: flags.expenditure_tracking === false },
+    { id: 'promotions',  label: 'Offers',          icon: Tag,            managerOnly: true },
     { id: 'loyalty',      label: 'Loyalty',         icon: Star,           managerOnly: true, hidden: flags.loyalty_program === false },
     { id: 'attendance',   label: 'Attendance',      icon: CalendarClock,  managerOnly: true, hidden: flags.attendance === false },
     { id: 'branches',     label: 'Branches',        icon: Building2,      adminOnly: true, hidden: flags.multi_branch === false },
@@ -1865,6 +1867,7 @@ export function SettingsPage() {
           {tab === 'plan'        && <PlanTab />}
           {tab === 'etims'       && <EtimsTab />}
           {tab === 'expenditures' && <ExpendituresTab />}
+          {tab === 'promotions'  && <PromotionsTab />}
           {tab === 'loyalty'     && <LoyaltyTab />}
           {tab === 'attendance'  && <AttendanceTab />}
           {tab === 'branches'    && <BranchesTab />}

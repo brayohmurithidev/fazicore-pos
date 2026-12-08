@@ -15,7 +15,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { isTauri } from '@tauri-apps/api/core'
 import { useQuery } from '@tanstack/react-query'
-import { useCategories, useCreateOrder, useBranches, usePermissions, useCustomers, useLoyaltySettings, useAttachMpesaTransaction } from '@/lib/queries'
+import { useCategories, useCreateOrder, useBranches, usePermissions, useCustomers, useLoyaltySettings, useAttachMpesaTransaction, useCurrentPromotions } from '@/lib/queries'
+import { applyPromotions, type LineOffer } from '@/lib/promotions'
 import type { ApiCustomer } from '@/types/api'
 import { isLocalMode } from '@/lib/local-mode'
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner'
@@ -335,8 +336,8 @@ function ProductTile({
 
 // ── Cart row ──────────────────────────────────────────────────────────────────
 
-function CartItemRow({ item, maxQty, catColor, onQty, onRemove, onItemDiscount, discountLimit, onDiscountExceedsLimit, canDiscount = true }: {
-  item: CartItem; maxQty: number; catColor: string
+function CartItemRow({ item, offer, maxQty, catColor, onQty, onRemove, onItemDiscount, discountLimit, onDiscountExceedsLimit, canDiscount = true }: {
+  item: CartItem; offer?: LineOffer; maxQty: number; catColor: string
   onQty: (id: string, qty: number) => void
   onRemove: (id: string) => void
   onItemDiscount: (id: string, pct: number) => void
@@ -385,7 +386,8 @@ function CartItemRow({ item, maxQty, catColor, onQty, onRemove, onItemDiscount, 
 
   const lineTotal = lineAmount(item.price, item.qty)
   const lineDiscount = item.itemDiscount > 0 ? Math.round(lineTotal * item.itemDiscount / 100) : 0
-  const lineNet = lineTotal - lineDiscount
+  const offerAmt = offer?.amount ?? 0
+  const lineNet = lineTotal - lineDiscount - offerAmt
 
   return (
     <div className="py-2.5 border-b border-gray-100 last:border-0">
@@ -400,6 +402,11 @@ function CartItemRow({ item, maxQty, catColor, onQty, onRemove, onItemDiscount, 
             {item.itemDiscount > 0 && (
               <span className="text-[10px] font-semibold text-green-600 bg-green-50 px-1 rounded">
                 -{item.itemDiscount}%
+              </span>
+            )}
+            {offer && (
+              <span className="max-w-[150px] truncate text-[10px] font-semibold text-amber-700 bg-amber-50 px-1 rounded" title={offer.label}>
+                {offer.label} −{fmtKES(offer.amount)}
               </span>
             )}
           </div>
@@ -449,10 +456,10 @@ function CartItemRow({ item, maxQty, catColor, onQty, onRemove, onItemDiscount, 
       </div>
 
       <div className="text-right flex-shrink-0 w-[72px]">
-        <div className={`text-sm font-bold ${lineDiscount > 0 ? 'text-green-700' : 'text-gray-900'}`}>
+        <div className={`text-sm font-bold ${lineDiscount + offerAmt > 0 ? 'text-green-700' : 'text-gray-900'}`}>
           {fmtKES(lineNet)}
         </div>
-        {lineDiscount > 0 && (
+        {lineDiscount + offerAmt > 0 && (
           <div className="text-[10px] text-gray-400 line-through">{fmtKES(lineTotal)}</div>
         )}
       </div>
@@ -659,6 +666,7 @@ export function POSPage() {
 
   // ── Loyalty ──────────────────────────────────────────────────────────────
   const { data: loyaltySettings } = useLoyaltySettings()
+  const promotions = useCurrentPromotions()
   const loyaltyEnabled = loyaltySettings?.enabled === true
   const { data: allCustomers = [] } = useCustomers(customerSearch || undefined)
   const filteredCustomers = customerSearch
@@ -886,23 +894,47 @@ export function POSPage() {
   }
 
   // ── Totals ───────────────────────────────────────────────────────────────
-  // lineNet = price after per-item discount; subtotal = sum of lineNets
-  const subtotal = cart.reduce((s, i) => {
+  // Offers (automatic promotions) are worked out from the cart; see lib/promotions.ts.
+  const promo = useMemo(
+    () =>
+      applyPromotions(
+        cart.map((i) => {
+          const gross = lineAmount(i.price, i.qty)
+          const manual = i.itemDiscount > 0 ? Math.round(gross * i.itemDiscount / 100) : 0
+          return {
+            id: i.id,
+            productId: Number(i.id.split(':')[0]) || 0,
+            categoryId: i.category ? Number(i.category) || null : null,
+            unitPrice: i.price,
+            qty: i.qty,
+            hasManualDiscount: i.itemDiscount > 0,
+            netBeforeOffers: gross - manual,
+          }
+        }),
+        promotions,
+        new Date(),
+        { manualCartDiscount: discount > 0 },
+      ),
+    [cart, promotions, discount],
+  )
+  const manualOf = (i: CartItem) => {
     const line = lineAmount(i.price, i.qty)
-    return s + (i.itemDiscount > 0 ? line - Math.round(line * i.itemDiscount / 100) : line)
-  }, 0)
-  const itemDiscountTotal = cart.reduce((s, i) => {
-    const line = lineAmount(i.price, i.qty)
-    return s + (i.itemDiscount > 0 ? Math.round(line * i.itemDiscount / 100) : 0)
-  }, 0)
+    return i.itemDiscount > 0 ? Math.round(line * i.itemDiscount / 100) : 0
+  }
+  // lineNet = price after per-item discount and any offer; subtotal = sum of lineNets
+  const lineNetOf = (i: CartItem) => lineAmount(i.price, i.qty) - manualOf(i) - (promo.lines[i.id]?.amount ?? 0)
+  const grossTotal = cart.reduce((s, i) => s + lineAmount(i.price, i.qty), 0)
+  const subtotal = cart.reduce((s, i) => s + lineNetOf(i), 0)
+  const itemDiscountTotal = cart.reduce((s, i) => s + manualOf(i), 0)
+  const offersTotal = promo.linesTotal
+  const cartOfferAmt = promo.cart?.amount ?? 0
   const cartDiscountAmt = Math.round(subtotal * discount / 100)
   const vatTotal = cart.reduce((s, i) => {
     if (!i.vatRate) return s
-    const line = lineAmount(i.price, i.qty)
-    const lineNet = i.itemDiscount > 0 ? line - Math.round(line * i.itemDiscount / 100) : line
+    const lineNet = lineNetOf(i)
     return s + lineNet - lineNet / (1 + i.vatRate)
   }, 0)
-  const total = subtotal - cartDiscountAmt - redeemDiscount
+  const total = subtotal - cartDiscountAmt - cartOfferAmt - redeemDiscount
   const itemCount = cart.reduce((s, i) => s + i.qty, 0)
 
   // ── Payment complete ─────────────────────────────────────────────────────
@@ -911,7 +943,8 @@ export function POSPage() {
     const sale: SaleInfo = {
       id: `POS-${Date.now().toString(36).toUpperCase()}`,
       items: [...cart],
-      subtotal,
+      // gross of every discount, so the receipt's Discount line is everything taken off
+      subtotal: grossTotal,
       total,
       payment: method,
       cashier: user?.name || '',
@@ -933,12 +966,12 @@ export function POSPage() {
         unit_price: item.selectedUnit.price,
         discount_amount: item.itemDiscount > 0
           ? Math.round(lineAmount(item.selectedUnit.price, item.qty) * item.itemDiscount / 100)
-          : 0,
+          : (promo.lines[item.id]?.amount ?? 0),
         unit_id: item.selectedUnit.id ?? undefined,
         unit_name: item.selectedUnit.id ? item.selectedUnit.name : undefined,
         conversion_factor: item.selectedUnit.conversion_factor,
       })),
-      discount_amount: cartDiscountAmt + redeemDiscount,
+      discount_amount: cartDiscountAmt + cartOfferAmt + redeemDiscount,
       amount_paid: (payInfo.cashTendered as number) ?? total,
       mpesa_ref: (payInfo.mpesaRef as string) ?? (payInfo.externalRef as string) ?? undefined,
       mpesa_amount: (payInfo.mpesaAmount as number) ?? 0,
@@ -1245,6 +1278,7 @@ export function POSPage() {
                 <CartItemRow
                   key={item.id}
                   item={item}
+                  offer={promo.lines[item.id]}
                   maxQty={maxQty}
                   catColor={catColor}
                   onQty={updateQty}
@@ -1341,6 +1375,18 @@ export function POSPage() {
               <div className="flex justify-between text-xs text-green-600">
                 <span>Item discounts</span>
                 <span>−{fmtKES(itemDiscountTotal)}</span>
+              </div>
+            )}
+            {offersTotal > 0 && (
+              <div className="flex justify-between text-xs text-amber-700">
+                <span>Offers</span>
+                <span>−{fmtKES(offersTotal)}</span>
+              </div>
+            )}
+            {promo.cart && (
+              <div className="flex justify-between text-sm text-amber-700">
+                <span>{promo.cart.label}</span>
+                <span>−{fmtKES(cartOfferAmt)}</span>
               </div>
             )}
             {discount > 0 && (
