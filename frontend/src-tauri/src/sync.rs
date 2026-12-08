@@ -65,6 +65,39 @@ struct ApiCustomerRaw {
 
 fn default_true() -> bool { true }
 
+/// `GET /sync/catalog-changes`: what changed since a cursor.
+#[derive(Debug, Deserialize)]
+struct CatalogChangesRaw {
+    cursor: i64,
+    #[serde(default)]
+    full_resync: bool,
+    #[serde(default)]
+    products: Vec<ApiProductRaw>,
+    #[serde(default)]
+    deleted_product_ids: Vec<i64>,
+}
+
+/// `GET /sync/customer-changes`.
+#[derive(Debug, Deserialize)]
+struct CustomerChangesRaw {
+    cursor: i64,
+    #[serde(default)]
+    full_resync: bool,
+    #[serde(default)]
+    customers: Vec<ApiCustomerRaw>,
+    #[serde(default)]
+    deleted_customer_ids: Vec<i64>,
+}
+
+/// How one entity (catalogue or customers) should be refreshed this time.
+enum Plan<T> {
+    /// Apply just these changes, then remember `cursor`.
+    Delta(T),
+    /// Pull everything. `cursor` was read before the pull so a change landing
+    /// mid-pull is picked up next time; `None` if the server has no change log.
+    Full { cursor: Option<i64> },
+}
+
 impl From<ApiProductRaw> for LocalProduct {
     fn from(r: ApiProductRaw) -> Self {
         let variants_json = if r.variants.is_empty() {
@@ -142,6 +175,77 @@ impl From<SyncApiError> for String {
             SyncApiError::Unauthorized => "401 Unauthorized".to_string(),
             SyncApiError::Other(s) => s,
         }
+    }
+}
+
+async fn fetch_changes<T: serde::de::DeserializeOwned>(
+    client: &Client,
+    config: &SyncConfig,
+    path: &str,
+    since: Option<i64>,
+    with_branch: bool,
+) -> Result<T, SyncApiError> {
+    let mut req = client
+        .get(format!("{}/api/v1/sync/{}", config.base_url, path))
+        .bearer_auth(&config.token)
+        .header("X-Org-Slug", &config.org_slug);
+    if let Some(s) = since {
+        req = req.query(&[("since", s.to_string())]);
+    }
+    if with_branch {
+        if let Some(b) = config.branch_id {
+            req = req.query(&[("branch_id", b.to_string())]);
+        }
+    }
+    let resp = req.send().await.map_err(|e| SyncApiError::Other(e.to_string()))?;
+    if resp.status().as_u16() == 401 {
+        return Err(SyncApiError::Unauthorized);
+    }
+    if !resp.status().is_success() {
+        return Err(SyncApiError::Other(format!("{path} API {}", resp.status())));
+    }
+    resp.json().await.map_err(|e| SyncApiError::Other(e.to_string()))
+}
+
+/// Decide between an incremental and a full catalogue refresh. Any trouble
+/// with the change log (older server, network blip) falls back to a full pull.
+async fn plan_catalog(
+    client: &Client,
+    config: &SyncConfig,
+    saved: Option<i64>,
+) -> Result<Plan<CatalogChangesRaw>, SyncApiError> {
+    if let Some(c) = saved {
+        match fetch_changes::<CatalogChangesRaw>(client, config, "catalog-changes", Some(c), true).await {
+            Ok(ch) if !ch.full_resync => return Ok(Plan::Delta(ch)),
+            Ok(ch) => return Ok(Plan::Full { cursor: Some(ch.cursor) }),
+            Err(SyncApiError::Unauthorized) => return Err(SyncApiError::Unauthorized),
+            Err(SyncApiError::Other(_)) => {}
+        }
+    }
+    match fetch_changes::<CatalogChangesRaw>(client, config, "catalog-changes", None, true).await {
+        Ok(ch) => Ok(Plan::Full { cursor: Some(ch.cursor) }),
+        Err(SyncApiError::Unauthorized) => Err(SyncApiError::Unauthorized),
+        Err(SyncApiError::Other(_)) => Ok(Plan::Full { cursor: None }),
+    }
+}
+
+async fn plan_customers(
+    client: &Client,
+    config: &SyncConfig,
+    saved: Option<i64>,
+) -> Result<Plan<CustomerChangesRaw>, SyncApiError> {
+    if let Some(c) = saved {
+        match fetch_changes::<CustomerChangesRaw>(client, config, "customer-changes", Some(c), false).await {
+            Ok(ch) if !ch.full_resync => return Ok(Plan::Delta(ch)),
+            Ok(ch) => return Ok(Plan::Full { cursor: Some(ch.cursor) }),
+            Err(SyncApiError::Unauthorized) => return Err(SyncApiError::Unauthorized),
+            Err(SyncApiError::Other(_)) => {}
+        }
+    }
+    match fetch_changes::<CustomerChangesRaw>(client, config, "customer-changes", None, false).await {
+        Ok(ch) => Ok(Plan::Full { cursor: Some(ch.cursor) }),
+        Err(SyncApiError::Unauthorized) => Err(SyncApiError::Unauthorized),
+        Err(SyncApiError::Other(_)) => Ok(Plan::Full { cursor: None }),
     }
 }
 
@@ -391,47 +495,108 @@ pub async fn run_sync(db: &DbState, config: &SyncConfig, image_dir: &Path) -> Sy
         }
     }
 
-    // 2. Pull products
-    match pull_products(&client, config).await {
-        Ok(products) => {
-            result.products_pulled = products.len();
-            let to_download = {
-                let conn = db.0.lock().unwrap();
-                if let Err(e) = db::upsert_products(&conn, &products) {
-                    result.errors.push(format!("upsert products: {e}"));
-                    Vec::new()
-                } else {
-                    let _ = db::set_meta(&conn, "products_last_sync", &Utc::now().to_rfc3339());
-                    db::get_products_needing_images(&conn).unwrap_or_default()
-                }
-            };
-            // Download images outside the DB lock
-            let (n, errs) = download_images(&client, to_download, image_dir, &config.minio_public_url, db).await;
-            result.images_downloaded = n;
-            result.errors.extend(errs);
-        }
+    let branch = config.branch_id.unwrap_or(0);
+
+    // 2. Pull products: just the changes when we can, everything otherwise
+    let saved = { let conn = db.0.lock().unwrap(); db::get_cursor(&conn, "catalog_cursor", branch) };
+    match plan_catalog(&client, config, saved).await {
         Err(SyncApiError::Unauthorized) => {
             result.token_expired = true;
             return result;
         }
         Err(SyncApiError::Other(e)) => result.errors.push(format!("pull products: {e}")),
+        Ok(Plan::Delta(ch)) => {
+            // Child variants are reachable only through the parent's picker
+            let products: Vec<LocalProduct> = ch.products.into_iter()
+                .filter(|p| p.parent_product_id.is_none()).map(Into::into).collect();
+            result.products_pulled = products.len();
+            let to_download = {
+                let conn = db.0.lock().unwrap();
+                let applied = db::upsert_products(&conn, &products)
+                    .and_then(|_| db::delete_synced_products(&conn, &ch.deleted_product_ids));
+                match applied {
+                    Err(e) => { result.errors.push(format!("apply product changes: {e}")); Vec::new() }
+                    Ok(()) => {
+                        let _ = db::set_cursor(&conn, "catalog_cursor", branch, ch.cursor);
+                        let _ = db::set_meta(&conn, "products_last_sync", &Utc::now().to_rfc3339());
+                        db::get_products_needing_images(&conn).unwrap_or_default()
+                    }
+                }
+            };
+            let (n, errs) = download_images(&client, to_download, image_dir, &config.minio_public_url, db).await;
+            result.images_downloaded = n;
+            result.errors.extend(errs);
+        }
+        Ok(Plan::Full { cursor }) => match pull_products(&client, config).await {
+            Ok(products) => {
+                result.products_pulled = products.len();
+                let to_download = {
+                    let conn = db.0.lock().unwrap();
+                    let ids: Vec<i64> = products.iter().map(|p| p.id).collect();
+                    let applied = db::upsert_products(&conn, &products)
+                        .and_then(|_| db::retain_synced_products(&conn, &ids));
+                    match applied {
+                        Err(e) => { result.errors.push(format!("upsert products: {e}")); Vec::new() }
+                        Ok(()) => {
+                            match cursor {
+                                Some(c) => { let _ = db::set_cursor(&conn, "catalog_cursor", branch, c); }
+                                None => { let _ = conn.execute("DELETE FROM sync_meta WHERE key='catalog_cursor'", []); }
+                            }
+                            let _ = db::set_meta(&conn, "products_last_sync", &Utc::now().to_rfc3339());
+                            db::get_products_needing_images(&conn).unwrap_or_default()
+                        }
+                    }
+                };
+                let (n, errs) = download_images(&client, to_download, image_dir, &config.minio_public_url, db).await;
+                result.images_downloaded = n;
+                result.errors.extend(errs);
+            }
+            Err(SyncApiError::Unauthorized) => {
+                result.token_expired = true;
+                return result;
+            }
+            Err(SyncApiError::Other(e)) => result.errors.push(format!("pull products: {e}")),
+        },
     }
 
-    // 3. Pull customers
-    match pull_customers(&client, config).await {
-        Ok(customers) => {
+    // 3. Pull customers, same way
+    let saved = { let conn = db.0.lock().unwrap(); db::get_cursor(&conn, "customers_cursor", 0) };
+    match plan_customers(&client, config, saved).await {
+        Err(SyncApiError::Unauthorized) => result.token_expired = true,
+        Err(SyncApiError::Other(e)) => result.errors.push(format!("pull customers: {e}")),
+        Ok(Plan::Delta(ch)) => {
+            let customers: Vec<LocalCustomer> = ch.customers.into_iter().map(Into::into).collect();
             result.customers_pulled = customers.len();
             let conn = db.0.lock().unwrap();
-            if let Err(e) = db::upsert_customers(&conn, &customers) {
-                result.errors.push(format!("upsert customers: {e}"));
-            } else {
-                let _ = db::set_meta(&conn, "customers_last_sync", &Utc::now().to_rfc3339());
+            match db::upsert_customers(&conn, &customers)
+                .and_then(|_| db::delete_customers(&conn, &ch.deleted_customer_ids))
+            {
+                Err(e) => result.errors.push(format!("apply customer changes: {e}")),
+                Ok(()) => {
+                    let _ = db::set_cursor(&conn, "customers_cursor", 0, ch.cursor);
+                    let _ = db::set_meta(&conn, "customers_last_sync", &Utc::now().to_rfc3339());
+                }
             }
         }
-        Err(SyncApiError::Unauthorized) => {
-            result.token_expired = true;
-        }
-        Err(SyncApiError::Other(e)) => result.errors.push(format!("pull customers: {e}")),
+        Ok(Plan::Full { cursor }) => match pull_customers(&client, config).await {
+            Ok(customers) => {
+                result.customers_pulled = customers.len();
+                let conn = db.0.lock().unwrap();
+                let ids: Vec<i64> = customers.iter().map(|c| c.id).collect();
+                match db::upsert_customers(&conn, &customers).and_then(|_| db::retain_customers(&conn, &ids)) {
+                    Err(e) => result.errors.push(format!("upsert customers: {e}")),
+                    Ok(()) => {
+                        match cursor {
+                            Some(c) => { let _ = db::set_cursor(&conn, "customers_cursor", 0, c); }
+                            None => { let _ = conn.execute("DELETE FROM sync_meta WHERE key='customers_cursor'", []); }
+                        }
+                        let _ = db::set_meta(&conn, "customers_last_sync", &Utc::now().to_rfc3339());
+                    }
+                }
+            }
+            Err(SyncApiError::Unauthorized) => result.token_expired = true,
+            Err(SyncApiError::Other(e)) => result.errors.push(format!("pull customers: {e}")),
+        },
     }
 
     result
