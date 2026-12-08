@@ -2,7 +2,7 @@ import enum
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, Numeric, String, Text, TypeDecorator
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text, TypeDecorator, false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -94,6 +94,15 @@ class Order(Base, TimestampMixin):
     credit_customer_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
+    # Till-side identity, set when the sale was rung up on a device (mobile app).
+    # receipt_ref is the number printed on the customer's receipt; it is generated
+    # on the device (device code + local counter) so it never needs the server.
+    receipt_ref: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    device_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    client_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_offline: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False)
+    # True when stock was short at sync time for a sale that had already happened.
+    stock_mismatch: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False, index=True)
     voided_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     void_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)

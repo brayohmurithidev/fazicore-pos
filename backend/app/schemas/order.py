@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.order import OrderStatus, PaymentMethod, PaymentStatus
 
@@ -56,6 +56,14 @@ class OrderCreate(BaseModel):
     notes: str | None = None
     idempotency_key: str | None = None
     loyalty_points_redeemed: int = 0
+    # Till-side fields, sent by the mobile app. A sale with recorded_at_till set
+    # has already been handed to the customer, so the server records it even
+    # when stock is short and flags it for review instead of rejecting it.
+    recorded_at_till: bool = False
+    offline: bool = False
+    device_id: str | None = Field(default=None, max_length=64)
+    receipt_ref: str | None = Field(default=None, max_length=40)
+    client_created_at: datetime | None = None
 
 
 class OrderItemOut(BaseModel):
@@ -123,6 +131,11 @@ class OrderOut(BaseModel):
     edited_by: int | None = None
     edited_at: datetime | None = None
     items: list[OrderItemOut] = []
+    receipt_ref: str | None = None
+    device_id: str | None = None
+    client_created_at: datetime | None = None
+    is_offline: bool = False
+    stock_mismatch: bool = False
     created_at: datetime
 
     model_config = {"from_attributes": True}

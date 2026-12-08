@@ -501,12 +501,24 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final payload = _buildPayload(cart, method, amountPaid, cashAmount, mpesaAmount, mpesaRef: ref_);
 
     try {
+      final db = ref.read(appDatabaseProvider);
+      final receiptRef = await db.nextReceiptRef();
+      // The goods have already changed hands, so tell the server this is a sale
+      // to record (never reject for stock), and when and where it happened.
+      payload.addAll({
+        'recorded_at_till': true,
+        'offline': !ref.read(isOnlineProvider),
+        'device_id': await db.deviceId(),
+        'receipt_ref': receiptRef,
+        'client_created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+
       final controller = ref.read(syncControllerProvider.notifier);
-      final orderId = await controller.enqueueOrder(payload);
+      await controller.enqueueOrder(payload);
       if (ref.read(isOnlineProvider)) controller.syncNow();
 
       final receipt = _buildReceipt(cart, method, amountPaid, change,
-          ref: orderId.substring(0, 8).toUpperCase(), cashier: cashier);
+          ref: receiptRef, cashier: cashier);
 
       ref.read(cartProvider.notifier).clear();
       navigator.pushReplacement(MaterialPageRoute(

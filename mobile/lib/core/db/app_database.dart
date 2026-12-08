@@ -1,5 +1,8 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+import '../receipt_ref.dart';
 
 part 'app_database.g.dart';
 
@@ -147,5 +150,27 @@ class AppDatabase extends _$AppDatabase {
   Future<String?> getMeta(String key) async {
     final row = await (select(syncMeta)..where((t) => t.key.equals(key))).getSingleOrNull();
     return row?.value;
+  }
+
+  // ── Device identity and receipt numbers ───────────────────────────────────
+  /// A random id created on first use and kept for the life of the install.
+  Future<String> deviceId() async {
+    final existing = await getMeta('device_id');
+    if (existing != null && existing.isNotEmpty) return existing;
+    final id = const Uuid().v4();
+    await setMeta('device_id', id);
+    return id;
+  }
+
+  /// The next receipt number for this device. The counter is read and written
+  /// in one transaction so two quick sales can never get the same number.
+  Future<String> nextReceiptRef() async {
+    final id = await deviceId();
+    return transaction(() async {
+      final last = int.tryParse(await getMeta('receipt_counter') ?? '') ?? 0;
+      final next = last + 1;
+      await setMeta('receipt_counter', next.toString());
+      return formatReceiptRef(id, next);
+    });
   }
 }
