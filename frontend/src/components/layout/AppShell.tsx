@@ -124,6 +124,12 @@ export function AppShell() {
     ? null
     : (liveBranches.find((b) => b.id === userBranchId)?.name ?? user.branch_name ?? null)
 
+  // Always show a branch line in the profile card (admins span every branch).
+  const profileBranch =
+    liveBranches.find((b) => b.id === userBranchId)?.name ??
+    user.branch_name ??
+    (isMultiBranch ? (isAdmin ? 'All branches' : null) : (liveBranches[0]?.name ?? null))
+
   const allowedNav = NAV.filter((n) => {
     if (!n.roles.includes(user.role)) return false
     if (n.id === 'customers' && featureFlags.credit_system === false) return false
@@ -233,8 +239,8 @@ export function AppShell() {
           collapsed ? 'w-64 md:w-[68px]' : 'w-64'
         )}
       >
-        {/* Logo (desktop app already shows the brand in its title bar) */}
-        <div className={cn('px-3 py-3 border-b border-gray-100 flex items-center gap-2.5 overflow-hidden', isTauri && 'md:hidden')}>
+        {/* Logo */}
+        <div className="px-3 py-3 border-b border-gray-100 flex items-center gap-2.5 overflow-hidden">
           <img src="/assets/fazistore-icon.svg" alt="Fazistore POS" className="w-9 h-9 flex-shrink-0" />
           {!collapsed && (
             <div className="flex-1 min-w-0">
@@ -467,12 +473,12 @@ export function AppShell() {
                 </div>
 
                 {/* Info */}
-                {(branchName || isClockedIn) && (
+                {(profileBranch || isClockedIn) && (
                   <div className="px-4 py-3 space-y-2.5 border-b border-gray-100">
-                    {branchName && (
+                    {profileBranch && (
                       <div className="flex items-center gap-2 text-xs text-gray-500">
                         <Building2 size={12} className="text-gray-400 flex-shrink-0" />
-                        <span>{branchName}</span>
+                        <span>{profileBranch}</span>
                       </div>
                     )}
                     {isClockedIn && clockDisplay && (
