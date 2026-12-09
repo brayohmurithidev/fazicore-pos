@@ -47,7 +47,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         },
         child: Column(
           children: [
-            const _MyShiftCard(),
+            const MyShiftCard(),
             // Date navigator
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -373,14 +373,14 @@ Future<double?> _askCash(BuildContext context, {required bool opening}) {
 }
 
 /// My own shift: clock in with the starting cash, clock out with the cash count.
-class _MyShiftCard extends ConsumerStatefulWidget {
-  const _MyShiftCard();
+class MyShiftCard extends ConsumerStatefulWidget {
+  const MyShiftCard();
 
   @override
-  ConsumerState<_MyShiftCard> createState() => _MyShiftCardState();
+  ConsumerState<MyShiftCard> createState() => MyShiftCardState();
 }
 
-class _MyShiftCardState extends ConsumerState<_MyShiftCard> {
+class MyShiftCardState extends ConsumerState<MyShiftCard> {
   bool _busy = false;
 
   Future<void> _run(Future<void> Function() action) async {

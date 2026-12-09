@@ -45,34 +45,44 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Same background and icon position as the Android system splash, so the
+    // hand-over is seamless; the brand name fades in below the icon.
     return Scaffold(
-      backgroundColor: AppColors.ink,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: Image.asset('assets/icon/app_icon.png', width: 96, height: 96),
+      backgroundColor: const Color(0xFF12151C),
+      body: Stack(
+        children: [
+          Center(
+            child: Image.asset('assets/icon/app_icon.png', width: 144, height: 144),
+          ),
+          Align(
+            alignment: const Alignment(0, 0.38),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 500),
+              builder: (_, v, child) => Opacity(opacity: v, child: child),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: 'FAZI', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                      TextSpan(text: 'STORE', style: TextStyle(color: AppColors.brand, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                    ]),
+                  ),
+                  SizedBox(height: 4),
+                  Text('POS', style: TextStyle(color: Color(0xFF94a3b8), fontSize: 12, letterSpacing: 6)),
+                  SizedBox(height: 6),
+                  Text('by Fazilabs Technologies', style: TextStyle(color: Color(0xFF64748b), fontSize: 11)),
+                  SizedBox(height: 28),
+                  SizedBox(
+                    width: 22, height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.brand),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 24),
-            const Text.rich(
-              TextSpan(children: [
-                TextSpan(text: 'FAZI', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1)),
-                TextSpan(text: 'STORE', style: TextStyle(color: AppColors.brand, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1)),
-              ]),
-            ),
-            const SizedBox(height: 4),
-            const Text('POS', style: TextStyle(color: Color(0xFF94a3b8), fontSize: 12, letterSpacing: 6)),
-            const SizedBox(height: 6),
-            const Text('by Fazilabs Technologies', style: TextStyle(color: Color(0xFF64748b), fontSize: 11)),
-            const SizedBox(height: 40),
-            const SizedBox(
-              width: 24, height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.brand),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
