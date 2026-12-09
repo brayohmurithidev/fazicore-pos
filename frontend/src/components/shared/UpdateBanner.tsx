@@ -11,7 +11,7 @@ export function UpdateBanner() {
     <div className="fixed bottom-4 right-4 z-[9998] flex items-center gap-3 bg-green-900 text-white px-4 py-3 rounded-xl shadow-2xl max-w-sm">
       <RefreshCw size={16} className="shrink-0 text-green-300" />
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-semibold">FaziPOS {version} installed</div>
+        <div className="text-sm font-semibold">Fazistore POS {version} installed</div>
         <div className="text-xs text-green-300">Restart to apply the update</div>
       </div>
       <button
@@ -28,7 +28,7 @@ export function UpdateBanner() {
     <div className="fixed bottom-4 right-4 z-[9998] bg-zinc-900 text-white px-4 py-3 rounded-xl shadow-2xl w-72">
       <div className="flex items-center gap-2 mb-2">
         <Download size={14} className="shrink-0 text-zinc-300 animate-bounce" />
-        <span className="text-sm font-semibold">Downloading FaziPOS {version}</span>
+        <span className="text-sm font-semibold">Downloading Fazistore POS {version}</span>
       </div>
       <div className="w-full bg-zinc-700 rounded-full h-1.5">
         <div
@@ -47,7 +47,7 @@ export function UpdateBanner() {
     <div className="fixed bottom-4 right-4 z-[9998] flex items-start gap-3 bg-zinc-900 text-white px-4 py-3 rounded-xl shadow-2xl max-w-sm">
       <Sparkles size={16} className="shrink-0 text-amber-400 mt-0.5" />
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-semibold">FaziPOS {version} available</div>
+        <div className="text-sm font-semibold">Fazistore POS {version} available</div>
         <div className="text-xs text-zinc-400 mt-0.5">A new version is ready to install</div>
         {error && <div className="text-xs text-red-400 mt-1">{error}</div>}
         <div className="flex gap-2 mt-2.5">

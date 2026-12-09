@@ -47,7 +47,7 @@ function PageLogo({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   const tagSize = size === 'sm' ? 'text-[9px]' : 'text-[10px]'
   return (
     <div className="flex flex-col items-center gap-2">
-      <img src="/assets/fazistore-icon.svg" alt="Fazi POS" className={`${iconH} w-auto`} />
+      <img src="/assets/fazistore-icon.svg" alt="Fazistore POS" className={`${iconH} w-auto`} />
       <div className="text-center leading-none">
         <div className={`${nameSize} font-extrabold tracking-tight`}>
           <span className="text-gray-900">fazi</span><span className="text-amber-500">store</span>
