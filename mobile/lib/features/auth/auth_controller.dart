@@ -37,9 +37,17 @@ class AuthController extends StateNotifier<AuthState> {
     });
   }
 
+  /// Keep the branded splash on screen long enough to read the name.
+  Future<void> _holdSplash(DateTime started) async {
+    final left = const Duration(milliseconds: 1500) - DateTime.now().difference(started);
+    if (left > Duration.zero) await Future.delayed(left);
+  }
+
   Future<void> _init() async {
+    final started = DateTime.now();
     final token = await ref.read(secureStoreProvider).accessToken;
     if (token == null) {
+      await _holdSplash(started);
       state = const AuthState(AuthStatus.loggedOut);
       return;
     }
@@ -64,6 +72,7 @@ class AuthController extends StateNotifier<AuthState> {
         await db.setMeta(_kCurrentUser, jsonEncode(user.toJson()));
       } catch (_) {}
     }
+    await _holdSplash(started);
     state = AuthState(AuthStatus.loggedIn, user);
   }
 
