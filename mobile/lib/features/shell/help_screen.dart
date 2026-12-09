@@ -58,7 +58,7 @@ class HelpScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           const Center(
-            child: Text('FaziPOS  v${Env.appVersion}',
+            child: Text('Fazistore POS  v${Env.appVersion}',
                 style: TextStyle(color: Colors.grey, fontSize: 12)),
           ),
           const SizedBox(height: 4),

@@ -56,7 +56,7 @@ class MoreScreen extends ConsumerWidget {
                                 '${user.role[0].toUpperCase()}${user.role.substring(1)}${user.branchName != null ? '  ·  ${user.branchName}' : ''}',
                                 style: const TextStyle(color: Colors.grey, fontSize: 13),
                               ),
-                              if (biz.shopName.isNotEmpty && biz.shopName != 'FaziPOS')
+                              if (biz.shopName.isNotEmpty && biz.shopName != 'FaziPOS' && biz.shopName != 'Fazistore POS')
                                 Text(biz.shopName,
                                     maxLines: 1, overflow: TextOverflow.ellipsis,
                                     style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600, fontSize: 13)),
@@ -102,7 +102,7 @@ class MoreScreen extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('FaziPOS  v${Env.appVersion}${user?.name != null ? '  ·  ${user!.name}' : ''}',
+                  Text('Fazistore POS  v${Env.appVersion}${user?.name != null ? '  ·  ${user!.name}' : ''}',
                       style: const TextStyle(color: Colors.grey, fontSize: 12)),
                   const SizedBox(height: 12),
                   SizedBox(

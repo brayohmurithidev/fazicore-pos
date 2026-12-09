@@ -30,7 +30,7 @@ class PrinterSettings {
   const PrinterSettings({
     this.mac,
     this.name,
-    this.shopName = 'FaziPOS',
+    this.shopName = 'Fazistore POS',
     this.phone = '',
     this.email = '',
     this.address = '',
@@ -92,7 +92,7 @@ class PrinterController extends StateNotifier<PrinterSettings> {
     state = PrinterSettings(
       mac: mac,
       name: name,
-      shopName: (orgName == null || orgName.isEmpty) ? 'FaziPOS' : orgName,
+      shopName: (orgName == null || orgName.isEmpty) ? 'Fazistore POS' : orgName,
       phone: await db.getMeta('org_phone') ?? '',
       email: await db.getMeta('org_email') ?? '',
       address: await db.getMeta(_kAddress) ?? '',
@@ -137,7 +137,7 @@ class PrinterController extends StateNotifier<PrinterSettings> {
     if (ok) return;
     final permanently = statuses.values.any((s) => s.isPermanentlyDenied);
     throw permanently
-        ? 'Bluetooth permission is blocked. Enable it for FaziPOS in system settings.'
+        ? 'Bluetooth permission is blocked. Enable it for Fazistore POS in system settings.'
         : 'Bluetooth permission denied.';
   }
 

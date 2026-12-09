@@ -22,7 +22,7 @@ class FaziPosApp extends ConsumerWidget {
 
     final router = ref.watch(routerProvider);
     return MaterialApp.router(
-      title: 'FaziPOS',
+      title: 'Fazistore POS',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
       routerConfig: router,
@@ -51,27 +51,21 @@ class _SplashScreen extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-              width: 96,
-              height: 96,
-              decoration: BoxDecoration(
-                color: AppColors.brand,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(color: AppColors.brand.withValues(alpha: 0.4), blurRadius: 24, spreadRadius: 2),
-                ],
-              ),
-              child: const Icon(Icons.point_of_sale, color: Colors.white, size: 52),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Image.asset('assets/icon/app_icon.png', width: 96, height: 96),
             ),
             const SizedBox(height: 24),
             const Text.rich(
               TextSpan(children: [
                 TextSpan(text: 'FAZI', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1)),
-                TextSpan(text: 'LABS', style: TextStyle(color: AppColors.brand, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                TextSpan(text: 'STORE', style: TextStyle(color: AppColors.brand, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1)),
               ]),
             ),
             const SizedBox(height: 4),
             const Text('POS', style: TextStyle(color: Color(0xFF94a3b8), fontSize: 12, letterSpacing: 6)),
+            const SizedBox(height: 6),
+            const Text('by Fazilabs Technologies', style: TextStyle(color: Color(0xFF64748b), fontSize: 11)),
             const SizedBox(height: 40),
             const SizedBox(
               width: 24, height: 24,

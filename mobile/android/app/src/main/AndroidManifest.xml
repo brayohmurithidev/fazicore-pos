@@ -17,7 +17,7 @@
     <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
 
     <application
-        android:label="fazipos_mobile"
+        android:label="Fazistore POS"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon">
         <activity
