@@ -13,15 +13,35 @@ class FaziPosApp extends ConsumerWidget {
     final auth = ref.watch(authControllerProvider);
 
     // While we read the stored token, show a splash so the router doesn't flicker.
+    // The two roots cross-fade instead of cutting, so there is no flash.
+    final Widget root;
     if (auth.status == AuthStatus.unknown) {
-      return const MaterialApp(
+      root = const MaterialApp(
+        key: ValueKey('splash'),
         debugShowCheckedModeBanner: false,
         home: _SplashScreen(),
       );
+    } else {
+      root = _routerApp(ref);
     }
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(
+        color: const Color(0xFF12151C),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 450),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          child: root,
+        ),
+      ),
+    );
+  }
 
+  Widget _routerApp(WidgetRef ref) {
     final router = ref.watch(routerProvider);
     return MaterialApp.router(
+      key: const ValueKey('app'),
       title: 'Fazistore POS',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
