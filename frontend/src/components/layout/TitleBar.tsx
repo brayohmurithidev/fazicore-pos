@@ -2,11 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Minus, Maximize2, Square, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth'
+import { useOfflineStore } from '@/stores/offline'
+import { useSettingsStore } from '@/stores/settings'
 
 export function TitleBar() {
   // Defer construction to render time — module-level call would throw in browser
   const win = useMemo(() => getCurrentWindow(), [])
   const [maximized, setMaximized] = useState(false)
+  const user = useAuthStore((s) => s.user)
+  const isOnline = useOfflineStore((s) => s.isOnline)
+  const businessName = useSettingsStore((s) => s.settings.businessName)
 
   useEffect(() => {
     win.isMaximized().then(setMaximized)
@@ -26,16 +32,20 @@ export function TitleBar() {
       data-tauri-drag-region
       className="h-9 flex items-center flex-shrink-0 bg-gradient-to-r from-amber-50 to-white border-b border-amber-100 select-none z-50"
     >
-      {/* Brand */}
-      <div
-        data-tauri-drag-region
-        className="flex items-center gap-2 px-3 pointer-events-none"
-      >
-        <img src="/assets/fazistore-icon.svg" alt="" className="h-6 w-6 rounded-md" />
-        <span className="text-[15px] font-extrabold leading-none tracking-tight text-gray-900">
-          fazi<span className="text-amber-500">store</span>
-          <span className="ml-1.5 text-[10px] font-semibold tracking-[0.2em] text-gray-400 align-middle">POS</span>
-        </span>
+      {/* Shop name + connection status (brand lives in the sidebar) */}
+      <div data-tauri-drag-region className="flex items-center gap-2 px-4 pointer-events-none">
+        {user && (
+          <>
+            <span
+              className={cn('h-2 w-2 rounded-full', isOnline ? 'bg-emerald-500' : 'bg-amber-500')}
+              title={isOnline ? 'Online' : 'Offline'}
+            />
+            <span className="text-[13px] font-semibold text-gray-700 truncate max-w-[40vw]">
+              {businessName || 'Fazistore POS'}
+            </span>
+            <span className="text-[11px] text-gray-400">{isOnline ? 'Online' : 'Offline mode'}</span>
+          </>
+        )}
       </div>
 
       {/* Drag region */}
