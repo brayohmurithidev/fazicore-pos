@@ -96,13 +96,13 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
           children: isCashier
               ? [
                   _NavItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long, label: 'Sales',   index: 1, current: safeIndex, onTap: _select),
-                  const SizedBox(width: 64),
+                  _SellGap(selected: onSell),
                   _NavItem(icon: Icons.more_horiz,            activeIcon: Icons.more_horiz,   label: 'More',    index: 2, current: safeIndex, onTap: _select),
                 ]
               : [
                   _NavItem(icon: Icons.dashboard_outlined,    activeIcon: Icons.dashboard,     label: 'Dashboard', index: 1, current: safeIndex, onTap: _select),
                   _NavItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long,  label: 'Sales',     index: 2, current: safeIndex, onTap: _select),
-                  const SizedBox(width: 64),
+                  _SellGap(selected: onSell),
                   _NavItem(icon: Icons.bar_chart_outlined,    activeIcon: Icons.bar_chart,     label: 'Reports',   index: 3, current: safeIndex, onTap: _select),
                   _NavItem(icon: Icons.more_horiz,            activeIcon: Icons.more_horiz,    label: 'More',      index: 4, current: safeIndex, onTap: _select),
                 ],
@@ -112,6 +112,29 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   }
 
   void _select(int i) => setState(() => _index = i);
+}
+
+/// The gap under the centre Sell button, with its label so the icon is clear.
+class _SellGap extends StatelessWidget {
+  final bool selected;
+  const _SellGap({required this.selected});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 72,
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text('Sell',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? AppColors.brand : Colors.grey.shade600,
+                )),
+          ),
+        ),
+      );
 }
 
 class _NavItem extends StatelessWidget {
