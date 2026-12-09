@@ -254,7 +254,7 @@ class _Wordmark extends StatelessWidget {
         Text.rich(
           TextSpan(children: [
             TextSpan(text: 'FAZI', style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 1)),
-            TextSpan(text: 'LABS', style: TextStyle(color: Color(0xFFf5a020), fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 1)),
+            TextSpan(text: 'STORE', style: TextStyle(color: Color(0xFFf5a020), fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 1)),
           ]),
         ),
         SizedBox(height: 2),
