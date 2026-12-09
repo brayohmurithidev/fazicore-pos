@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:smart_auth/smart_auth.dart';
 
 import '../../core/api_client.dart';
 import 'auth_controller.dart';
@@ -49,6 +51,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    SmartAuth.instance.removeUserConsentApiListener();
     for (final c in [_phone, _code, _biz, _owner, _pin]) {
       c.dispose();
     }
@@ -79,6 +82,26 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     });
   }
 
+  /// Android only: ask the system for the incoming code SMS (Google's SMS User
+  /// Consent API, so no app hash is needed). Android shows its own "allow this
+  /// app to read one message" prompt; on allow we fill the box and verify.
+  /// Anywhere else, or if the user declines, they just type the code.
+  Future<void> _listenForSms() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final res = await SmartAuth.instance.getSmsWithUserConsentApi(matcher: r'\d{6}');
+      final sms = res.data;
+      if (!mounted || _step != _Step.code || sms == null) return;
+      final code = sms.code;
+      if (code == null || !sms.sms.contains('Fazistore')) return;
+      _code.text = code;
+      setState(() {});
+      if (!_busy) _verify();
+    } catch (_) {
+      // Autofill is a convenience; typing still works.
+    }
+  }
+
   Future<void> _sendCode() => _run(() async {
         await ref.read(authRepositoryProvider).signupOtpRequest(_phone.text.trim());
         if (!mounted) return;
@@ -87,6 +110,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           _code.clear();
         });
         _startResendTimer();
+        // Restart the listener so a resend is picked up too.
+        await SmartAuth.instance.removeUserConsentApiListener();
+        unawaited(_listenForSms());
       });
 
   Future<void> _verify() => _run(() async {
@@ -190,6 +216,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           autofocus: true,
           maxLength: 6,
           keyboardType: TextInputType.number,
+          autofillHints: const [AutofillHints.oneTimeCode],
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 24, letterSpacing: 8),
