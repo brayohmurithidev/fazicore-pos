@@ -14,7 +14,6 @@ class ManageStoreScreen extends ConsumerWidget {
     final user = ref.watch(authControllerProvider).user;
     final canManageInventory = user?.canManageInventory ?? false;
     final canManageProducts = user?.canManageProducts ?? false;
-    final canViewReports = user?.canViewReports ?? false;
     final isAdmin = user?.isAdmin ?? false;
 
     final products = ref.watch(cachedProductsProvider).valueOrNull;
@@ -74,12 +73,13 @@ class ManageStoreScreen extends ConsumerWidget {
           ],
           _section('People'),
           _group([
-            _Row(
-              icon: Icons.people_outline,
-              title: 'Customers',
-              trailing: customers == null ? null : '${customers.length}',
-              onTap: () => context.push('/customers'),
-            ),
+            if (!(user?.isStock ?? false))
+              _Row(
+                icon: Icons.people_outline,
+                title: 'Customers',
+                trailing: customers == null ? null : '${customers.length}',
+                onTap: () => context.push('/customers'),
+              ),
             if (canManageProducts) ...[
               _Row(
                 icon: Icons.badge_outlined,
@@ -122,7 +122,7 @@ class ManageStoreScreen extends ConsumerWidget {
                 ),
             ]),
           ],
-          if (canViewReports) ...[
+          if (canManageProducts) ...[
             const SizedBox(height: 20),
             _section('Compliance & Programs'),
             _group([

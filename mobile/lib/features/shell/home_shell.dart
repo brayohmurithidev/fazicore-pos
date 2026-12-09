@@ -60,20 +60,24 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
 
     // Cashiers only need: Sell (FAB) · Sales · More
     // Everyone else: Sell (FAB) · Dashboard · Sales · Reports · More
-    final tabs = isCashier
-        ? const [SellScreen(), SalesScreen(), MoreScreen()]
-        : const [SellScreen(), DashboardScreen(), SalesScreen(), ReportsScreen(), MoreScreen()];
+    // Stock keeper (as on desktop): no selling, no dashboard. Reports · More.
+    final isStock = user?.isStock ?? false;
+    final tabs = isStock
+        ? const [ReportsScreen(), MoreScreen()]
+        : isCashier
+            ? const [SellScreen(), SalesScreen(), MoreScreen()]
+            : const [SellScreen(), DashboardScreen(), SalesScreen(), ReportsScreen(), MoreScreen()];
 
     // Clamp index in case the tab count shrank on role change
     final safeIndex = _index.clamp(0, tabs.length - 1);
     if (safeIndex != _index) WidgetsBinding.instance.addPostFrameCallback((_) => setState(() => _index = safeIndex));
 
-    final onSell = safeIndex == 0;
+    final onSell = !isStock && safeIndex == 0;
 
     return Scaffold(
       body: IndexedStack(index: safeIndex, children: tabs),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: SizedBox(
+      floatingActionButton: isStock ? null : SizedBox(
         width: 64,
         height: 64,
         child: FloatingActionButton(
@@ -93,7 +97,12 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
         notchMargin: 8,
         padding: EdgeInsets.zero,
         child: Row(
-          children: isCashier
+          children: isStock
+              ? [
+                  _NavItem(icon: Icons.bar_chart_outlined, activeIcon: Icons.bar_chart, label: 'Reports', index: 0, current: safeIndex, onTap: _select),
+                  _NavItem(icon: Icons.more_horiz,         activeIcon: Icons.more_horiz, label: 'More',    index: 1, current: safeIndex, onTap: _select),
+                ]
+              : isCashier
               ? [
                   _NavItem(icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long, label: 'Sales',   index: 1, current: safeIndex, onTap: _select),
                   const SizedBox(width: 64),

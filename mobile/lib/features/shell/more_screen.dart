@@ -78,6 +78,7 @@ class MoreScreen extends ConsumerWidget {
                   const SizedBox(height: 16),
                   const SyncStatusCard(),
                   const SizedBox(height: 8),
+                  const MyShiftCard(),
                   Card(
                     child: Column(
                       children: [
@@ -85,10 +86,14 @@ class MoreScreen extends ConsumerWidget {
                         _div(),
                         _tile(context, Icons.storefront_outlined, 'Manage store', '/manage'),
                         _div(),
-                        _tile(context, Icons.business_outlined, 'Business information', '/business'),
-                        _div(),
-                        _tile(context, Icons.workspace_premium_outlined, 'Subscription', '/subscription'),
-                        _div(),
+                        if (user?.canManageProducts ?? false) ...[
+                          _tile(context, Icons.business_outlined, 'Business information', '/business'),
+                          _div(),
+                        ],
+                        if (user?.isAdmin ?? false) ...[
+                          _tile(context, Icons.workspace_premium_outlined, 'Subscription', '/subscription'),
+                          _div(),
+                        ],
                         _tile(context, Icons.help_outline, 'Help & support', '/help'),
                       ],
                     ),
