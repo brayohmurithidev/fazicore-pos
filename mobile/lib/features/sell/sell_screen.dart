@@ -7,7 +7,6 @@ import '../../core/api_client.dart';
 import '../../core/db/app_database.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
-import '../../core/widgets/app_select.dart';
 import 'cart_controller.dart';
 import 'cart_sheet.dart';
 import 'catalog_providers.dart';
@@ -110,46 +109,73 @@ class _FilterRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categories = ref.watch(cachedCategoriesProvider).valueOrNull ?? const [];
     final selected = ref.watch(sellCategoryProvider);
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+      padding: const EdgeInsets.only(top: 12, bottom: 4),
       child: Column(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: AppSelect<String>(
-                  hint: 'All products',
-                  value: selected,
-                  searchable: categories.length > 8,
-                  options: [
-                    const SelectOption('All products', null),
-                    ...categories.map((c) => SelectOption(c, c)),
-                  ],
-                  onChanged: (v) => ref.read(sellCategoryProvider.notifier).state = v,
-                ),
-              ),
-              IconButton(icon: const Icon(Icons.qr_code_scanner), tooltip: 'Scan', onPressed: onScan),
-              IconButton(
-                icon: Icon(grid ? Icons.view_list_outlined : Icons.grid_view_outlined),
-                tooltip: grid ? 'List view' : 'Grid view',
-                onPressed: onToggleView,
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
           Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: TextField(
-              controller: controller,
-              onChanged: onSearch,
-              decoration: InputDecoration(
-                hintText: 'Search products',
-                prefixIcon: const Icon(Icons.search),
-                isDense: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    onChanged: onSearch,
+                    decoration: InputDecoration(
+                      hintText: 'Search products',
+                      prefixIcon: const Icon(Icons.search),
+                      isDense: true,
+                      filled: true,
+                      fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                IconButton.filledTonal(
+                  icon: const Icon(Icons.qr_code_scanner),
+                  tooltip: 'Scan barcode',
+                  onPressed: onScan,
+                ),
+                IconButton(
+                  icon: Icon(grid ? Icons.view_list_outlined : Icons.grid_view_outlined),
+                  tooltip: grid ? 'List view' : 'Grid view',
+                  onPressed: onToggleView,
+                ),
+              ],
             ),
           ),
+          if (categories.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 38,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: categories.length + 1,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (_, i) {
+                  final label = i == 0 ? 'All' : categories[i - 1];
+                  final value = i == 0 ? null : categories[i - 1];
+                  return ChoiceChip(
+                    label: Text(label),
+                    selected: selected == value,
+                    showCheckmark: false,
+                    selectedColor: AppColors.brand,
+                    labelStyle: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: selected == value ? Colors.white : null,
+                    ),
+                    onSelected: (_) => ref.read(sellCategoryProvider.notifier).state = value,
+                  );
+                },
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -217,6 +243,89 @@ String _variantPriceLabel(dynamic variantMeta, LocalProduct p) {
   return 'from ${kes(minP)}';
 }
 
+const _tilePalette = <List<Color>>[
+  [Color(0xFFFFE9C7), Color(0xFFB45309)],
+  [Color(0xFFDCEBFF), Color(0xFF1D4ED8)],
+  [Color(0xFFDDF5E4), Color(0xFF15803D)],
+  [Color(0xFFFCE0EC), Color(0xFFBE185D)],
+  [Color(0xFFEADFFC), Color(0xFF6D28D9)],
+  [Color(0xFFD9F3F5), Color(0xFF0E7490)],
+  [Color(0xFFFFE1DB), Color(0xFFC2410C)],
+  [Color(0xFFEFF3D1), Color(0xFF4D7C0F)],
+];
+
+String _initials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) {
+    final w = parts.first;
+    return (w.length >= 2 ? w.substring(0, 2) : w).toUpperCase();
+  }
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+/// Product picture, or (when there is none) a soft coloured tile with the
+/// product's initials. The colour comes from the name, so it stays the same.
+class _ProductThumb extends StatelessWidget {
+  final String? url;
+  final String name;
+  final double fontSize;
+  const _ProductThumb({required this.url, required this.name, this.fontSize = 28});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _tilePalette[name.codeUnits.fold<int>(0, (a, b) => a + b) % _tilePalette.length];
+    final fallback = Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [c[0], Color.lerp(c[0], c[1], 0.18)!],
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Text(_initials(name),
+          style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w800, color: c[1].withValues(alpha: 0.85), letterSpacing: 1)),
+    );
+    if (url == null || !url!.startsWith('http')) return fallback;
+    return Image.network(
+      url!,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => fallback,
+      loadingBuilder: (ctx, child, progress) => progress == null ? child : fallback,
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  final String text;
+  final Color bg;
+  final Color fg;
+  const _Pill(this.text, {required this.bg, required this.fg});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
+        child: Text(text, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: fg)),
+      );
+}
+
+/// Small status badges for a product: variants, low stock, out of stock.
+List<Widget> _badges(LocalProduct p, bool hasVariants, int variantCount) {
+  final out = p.trackInventory && !hasVariants && p.stockQuantity <= 0;
+  final low = p.trackInventory && !hasVariants && !out && p.minStock > 0 && p.stockQuantity <= p.minStock;
+  return [
+    if (hasVariants)
+      _Pill(variantCount > 0 ? '$variantCount options' : 'Options',
+          bg: const Color(0xFFEEF2FF), fg: const Color(0xFF4F46E5)),
+    if (out) const _Pill('Out of stock', bg: Color(0xFFFEE2E2), fg: Color(0xFFB91C1C)),
+    if (low) _Pill('Low · ${fmtQty(p.stockQuantity)} left', bg: const Color(0xFFFEF3C7), fg: const Color(0xFFB45309)),
+  ];
+}
+
+String _unitSuffix(LocalProduct p) => (p.unit.isEmpty || p.unit == 'pcs') ? '' : ' / ${p.unit}';
+
 class _ProductGrid extends ConsumerWidget {
   final List<LocalProduct> items;
   const _ProductGrid({required this.items});
@@ -226,65 +335,95 @@ class _ProductGrid extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     final variantMeta = ref.watch(variantMetaProvider).valueOrNull;
     return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 0.74,
+        childAspectRatio: 0.8,
       ),
       itemCount: items.length,
       itemBuilder: (_, i) {
         final p = items[i];
         final hasVariants = variantMeta?.hasVariants.contains(p.id) ?? false;
-        final qty = hasVariants
-            ? _totalVariantQty(cart, variantMeta, p.id)
-            : cart.lines[p.id]?.qty ?? 0;
+        final qty = hasVariants ? _totalVariantQty(cart, variantMeta, p.id) : cart.lines[p.id]?.qty ?? 0;
         final variantCount = variantMeta?.variants[p.id]?.length ?? 0;
-        return Card(
+        final badges = _badges(p, hasVariants, variantCount);
+        final inCart = qty > 0;
+        return Material(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: inCart ? AppColors.brand : Colors.grey.shade200, width: inCart ? 2 : 1),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _onProductTap(context, ref, p),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: _ProductImage(url: p.imageUrl)),
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      Row(children: [
-                        Expanded(child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                        if (hasVariants)
-                          Container(
-                            margin: const EdgeInsets.only(left: 4),
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEEF2FF),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              variantCount > 0 ? '${variantCount}v' : 'v',
-                              style: const TextStyle(fontSize: 10, color: Color(0xFF6366F1), fontWeight: FontWeight.bold),
-                            ),
+                      _ProductThumb(url: p.imageUrl, name: p.name),
+                      if (badges.isNotEmpty)
+                        Positioned(
+                          left: 8,
+                          bottom: 8,
+                          right: 44,
+                          child: Wrap(spacing: 4, runSpacing: 4, children: badges),
+                        ),
+                      if (inCart)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Container(
+                            constraints: const BoxConstraints(minWidth: 26),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(color: AppColors.brand, borderRadius: BorderRadius.circular(14)),
+                            child: Text('×${fmtQty(qty)}',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
                           ),
-                      ]),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                                hasVariants ? _variantPriceLabel(variantMeta, p) : kes(p.price),
-                                maxLines: 1,
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 8, 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(p.name,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: AppColors.brand, fontWeight: FontWeight.bold, fontSize: 14)),
-                          ),
-                          _AddButton(qty: qty, onAdd: () => _onProductTap(context, ref, p)),
-                        ],
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, height: 1.15)),
+                            const SizedBox(height: 4),
+                            Text.rich(
+                              TextSpan(children: [
+                                TextSpan(
+                                    text: hasVariants ? _variantPriceLabel(variantMeta, p) : kes(p.price),
+                                    style: const TextStyle(
+                                        color: AppColors.brand, fontWeight: FontWeight.w800, fontSize: 15)),
+                                if (!hasVariants && _unitSuffix(p).isNotEmpty)
+                                  TextSpan(
+                                      text: _unitSuffix(p),
+                                      style: TextStyle(color: Colors.grey.shade500, fontSize: 11)),
+                              ]),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 4),
+                      _AddButton(qty: qty, onAdd: () => _onProductTap(context, ref, p)),
                     ],
                   ),
                 ),
@@ -306,17 +445,22 @@ class _ProductList extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     final variantMeta = ref.watch(variantMetaProvider).valueOrNull;
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       itemCount: items.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, i) {
         final p = items[i];
         final hasVariants = variantMeta?.hasVariants.contains(p.id) ?? false;
-        final qty = hasVariants
-            ? _totalVariantQty(cart, variantMeta, p.id)
-            : cart.lines[p.id]?.qty ?? 0;
+        final qty = hasVariants ? _totalVariantQty(cart, variantMeta, p.id) : cart.lines[p.id]?.qty ?? 0;
         final variantCount = variantMeta?.variants[p.id]?.length ?? 0;
-        return Card(
+        final badges = _badges(p, hasVariants, variantCount);
+        final inCart = qty > 0;
+        return Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: inCart ? AppColors.brand : Colors.grey.shade200, width: inCart ? 2 : 1),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _onProductTap(context, ref, p),
@@ -324,38 +468,37 @@ class _ProductList extends ConsumerWidget {
               padding: const EdgeInsets.all(8),
               child: Row(
                 children: [
-                  SizedBox(width: 64, height: 64, child: _ProductImage(url: p.imageUrl)),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                        width: 60, height: 60, child: _ProductThumb(url: p.imageUrl, name: p.name, fontSize: 20)),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(children: [
-                          Expanded(child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600))),
-                          if (hasVariants)
-                            Container(
-                              margin: const EdgeInsets.only(left: 4),
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFEEF2FF),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                variantCount > 0 ? '${variantCount}v' : 'v',
-                                style: const TextStyle(fontSize: 9, color: Color(0xFF6366F1), fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                        ]),
-                        const SizedBox(height: 4),
-                        Text(
-                          hasVariants ? _variantPriceLabel(variantMeta, p) : kes(p.price),
-                          style: const TextStyle(color: AppColors.brand, fontWeight: FontWeight.bold),
-                        ),
+                        Text(p.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600, height: 1.15)),
+                        const SizedBox(height: 3),
+                        Text.rich(TextSpan(children: [
+                          TextSpan(
+                              text: hasVariants ? _variantPriceLabel(variantMeta, p) : kes(p.price),
+                              style: const TextStyle(color: AppColors.brand, fontWeight: FontWeight.w800)),
+                          if (!hasVariants && _unitSuffix(p).isNotEmpty)
+                            TextSpan(text: _unitSuffix(p), style: TextStyle(color: Colors.grey.shade500, fontSize: 12)),
+                        ])),
+                        if (badges.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Wrap(spacing: 4, runSpacing: 4, children: badges),
+                        ],
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   _AddButton(qty: qty, onAdd: () => _onProductTap(context, ref, p)),
                 ],
               ),
@@ -363,27 +506,6 @@ class _ProductList extends ConsumerWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _ProductImage extends StatelessWidget {
-  final String? url;
-  const _ProductImage({this.url});
-
-  @override
-  Widget build(BuildContext context) {
-    final placeholder = Container(
-      color: Colors.grey.shade100,
-      child: Icon(Icons.inventory_2_outlined, color: Colors.grey.shade400),
-    );
-    if (url == null || !url!.startsWith('http')) return placeholder;
-    return Image.network(
-      url!,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => placeholder,
-      loadingBuilder: (ctx, child, progress) =>
-          progress == null ? child : Container(color: Colors.grey.shade100),
     );
   }
 }
@@ -397,8 +519,8 @@ class _AddButton extends StatelessWidget {
   Widget build(BuildContext context) {
     if (qty > 0) {
       return Container(
-        width: 30,
-        height: 30,
+        width: 34,
+        height: 34,
         decoration: const BoxDecoration(color: AppColors.brand, shape: BoxShape.circle),
         alignment: Alignment.center,
         child: Text(fmtQty(qty), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
@@ -408,10 +530,10 @@ class _AddButton extends StatelessWidget {
       onTap: onAdd,
       customBorder: const CircleBorder(),
       child: Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(color: AppColors.brand.withValues(alpha: 0.12), shape: BoxShape.circle),
-        child: const Icon(Icons.add, color: AppColors.brand, size: 20),
+        width: 34,
+        height: 34,
+        decoration: const BoxDecoration(color: AppColors.brand, shape: BoxShape.circle),
+        child: const Icon(Icons.add, color: Colors.white, size: 22),
       ),
     );
   }
@@ -557,7 +679,7 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
             child: Row(children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: SizedBox(width: 60, height: 60, child: _ProductImage(url: widget.parent.imageUrl)),
+                child: SizedBox(width: 60, height: 60, child: _ProductThumb(url: widget.parent.imageUrl, name: widget.parent.name, fontSize: 20)),
               ),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -111,11 +111,34 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                           style: const TextStyle(color: Colors.grey))),
                     ]);
                   }
-                  return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                    itemCount: orders.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (_, i) => _SaleTile(orders[i]),
+                  // Group by day, newest first, with a total per day.
+                  final rows = <Object>[];
+                  String? lastDay;
+                  for (final o in orders) {
+                    final day = DateFormat('yyyy-MM-dd').format(o.createdAt.toLocal());
+                    if (day != lastDay) {
+                      lastDay = day;
+                      final same = orders.where((x) =>
+                          DateFormat('yyyy-MM-dd').format(x.createdAt.toLocal()) == day);
+                      rows.add(_DayHeader(
+                        date: o.createdAt.toLocal(),
+                        count: same.length,
+                        total: same.where((x) => !x.isVoided).fold<num>(0, (a, x) => a + x.total),
+                      ));
+                    }
+                    rows.add(o);
+                  }
+                  return ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    itemCount: rows.length,
+                    itemBuilder: (_, i) {
+                      final r = rows[i];
+                      if (r is _DayHeader) return r;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _SaleTile(r as Order),
+                      );
+                    },
                   );
                 },
               ),
@@ -342,39 +365,125 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
   }
 }
 
+class _DayHeader extends StatelessWidget {
+  final DateTime date;
+  final int count;
+  final num total;
+  const _DayHeader({required this.date, required this.count, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final d = DateTime(date.year, date.month, date.day);
+    final label = d == today
+        ? 'Today'
+        : d == today.subtract(const Duration(days: 1))
+            ? 'Yesterday'
+            : DateFormat('EEE, d MMM').format(date);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
+      child: Row(
+        children: [
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+          const SizedBox(width: 8),
+          Text('$count sale${count == 1 ? '' : 's'}',
+              style: TextStyle(color: Colors.grey.shade500, fontSize: 12)),
+          const Spacer(),
+          Text(kes(total), style: TextStyle(color: Colors.grey.shade700, fontWeight: FontWeight.w700, fontSize: 13)),
+        ],
+      ),
+    );
+  }
+}
+
 class _SaleTile extends StatelessWidget {
   final Order o;
   const _SaleTile(this.o);
 
+  static IconData _icon(String m) => switch (m) {
+        'cash' => Icons.payments_outlined,
+        'mpesa' || 'mpesa_cash' => Icons.phone_android,
+        'credit' => Icons.credit_score_outlined,
+        _ => Icons.receipt_long_outlined,
+      };
+
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: ListTile(
+    final voided = o.isVoided;
+    final accent = voided ? Colors.grey : AppColors.brand;
+    final time = DateFormat('h:mm a').format(o.createdAt.toLocal());
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.grey.shade200),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
         onTap: () => context.push('/sales/${o.id}'),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text('#${o.orderNumber}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-            ),
-            PaymentChip(o.paymentMethod),
-          ],
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            '${dateTimeShort(o.createdAt)} · ${o.items.length} item${o.items.length == 1 ? '' : 's'}'
-            '${o.cashierName != null ? ' · ${o.cashierName}' : ''}',
-          ),
-        ),
-        trailing: Text(
-          kes(o.total),
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            decoration: o.isVoided ? TextDecoration.lineThrough : null,
-            color: o.isVoided ? Colors.grey : null,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(color: accent.withValues(alpha: 0.12), shape: BoxShape.circle),
+                child: Icon(_icon(o.paymentMethod), color: accent, size: 21),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Flexible(
+                        child: Text('#${o.orderNumber}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      if (voided) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                              color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(6)),
+                          child: Text(o.status.toUpperCase(),
+                              style: const TextStyle(
+                                  fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFFB91C1C))),
+                        ),
+                      ],
+                    ]),
+                    const SizedBox(height: 3),
+                    Text(
+                      '$time · ${o.items.length} item${o.items.length == 1 ? '' : 's'}'
+                      '${o.cashierName != null ? ' · ${o.cashierName}' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    kes(o.total),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      decoration: voided ? TextDecoration.lineThrough : null,
+                      color: voided ? Colors.grey : null,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  PaymentChip(o.paymentMethod),
+                ],
+              ),
+            ],
           ),
         ),
       ),
