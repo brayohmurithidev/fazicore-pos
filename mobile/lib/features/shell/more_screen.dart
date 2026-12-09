@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../attendance/attendance_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -119,7 +120,9 @@ class MoreScreen extends ConsumerWidget {
                       ),
                       icon: const Icon(Icons.logout),
                       label: const Text('Log out'),
-                      onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+                      onPressed: () => signOutWithShiftCheck(context, ref,
+          isAdmin: ref.read(authControllerProvider).user?.isAdmin ?? false,
+          logout: () => ref.read(authControllerProvider.notifier).logout()),
                     ),
                   ),
                 ],

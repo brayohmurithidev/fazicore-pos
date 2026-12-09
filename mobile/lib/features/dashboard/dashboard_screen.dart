@@ -1,4 +1,5 @@
 import 'package:fl_chart/fl_chart.dart';
+import '../attendance/attendance_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,7 +28,9 @@ class DashboardScreen extends ConsumerWidget {
           IconButton(
             icon: const Icon(Icons.logout),
             tooltip: 'Sign out',
-            onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+            onPressed: () => signOutWithShiftCheck(context, ref,
+          isAdmin: ref.read(authControllerProvider).user?.isAdmin ?? false,
+          logout: () => ref.read(authControllerProvider.notifier).logout()),
           ),
         ],
       ),

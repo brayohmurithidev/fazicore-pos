@@ -290,7 +290,7 @@ class _StockTakeDetailScreenState extends ConsumerState<StockTakeDetailScreen> {
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
                           decoration: InputDecoration(
-                            hintText: 'Count',
+                            hintText: '0',
                             suffixText: l.unit,
                             border: const OutlineInputBorder(),
                             isDense: true,

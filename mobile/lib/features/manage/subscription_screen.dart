@@ -249,7 +249,17 @@ class _UpgradeSectionState extends ConsumerState<_UpgradeSection> {
 
   @override
   Widget build(BuildContext context) {
-    final plans = ref.watch(billingPlansProvider).valueOrNull ?? const <BillingPlan>[];
+    var plans = ref.watch(billingPlansProvider).valueOrNull ?? const <BillingPlan>[];
+    // Hide plans cheaper than the current one; mark the current one.
+    final curName = ref.watch(planProvider).valueOrNull?.planName.toLowerCase();
+    BillingPlan? cur;
+    for (final p in plans) {
+      if (p.name.toLowerCase() == curName) cur = p;
+    }
+    if (cur != null) {
+      final floor = cur.priceMonthly;
+      plans = plans.where((p) => p.priceMonthly >= floor).toList();
+    }
     if (plans.isEmpty) return const SizedBox.shrink();
     return Card(
       child: Padding(
@@ -275,7 +285,9 @@ class _UpgradeSectionState extends ConsumerState<_UpgradeSection> {
                 subtitle: Text(_interval == 'monthly'
                     ? '${kes(p.priceMonthly)} per month'
                     : '${kes(p.priceAnnual)} per year'),
-                trailing: FilledButton(
+                trailing: p.name.toLowerCase() == curName
+                    ? const Chip(label: Text('Current plan'))
+                    : FilledButton(
                   onPressed: _busySlug != null ? null : () => _pay(p),
                   child: _busySlug == p.slug
                       ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2))

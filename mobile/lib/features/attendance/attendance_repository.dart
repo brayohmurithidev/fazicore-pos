@@ -88,3 +88,12 @@ Future<void> clockOut(WidgetRef ref, int attendanceId, {double? closingCash}) as
   });
   _refreshShifts(ref);
 }
+
+/// Records the starting cash on a shift that is already open.
+Future<void> setOpeningFloat(WidgetRef ref, double amount) async {
+  await ref
+      .read(apiClientProvider)
+      .dio
+      .post('/attendance/opening-float', data: {'opening_float': amount});
+  _refreshShifts(ref);
+}

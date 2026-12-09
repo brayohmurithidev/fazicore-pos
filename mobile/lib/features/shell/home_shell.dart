@@ -9,6 +9,7 @@ import '../sales/sales_screen.dart';
 import '../sell/sell_screen.dart';
 import '../sync/connectivity.dart';
 import '../sync/sync_engine.dart';
+import '../attendance/attendance_screen.dart';
 import 'more_screen.dart';
 
 /// Bottom-nav container for the companion's main tabs.
@@ -28,6 +29,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(syncControllerProvider.notifier).syncNow();
+      promptShiftOnLogin(context, ref,
+          isAdmin: ref.read(authControllerProvider).user?.isAdmin ?? false);
     });
   }
 
