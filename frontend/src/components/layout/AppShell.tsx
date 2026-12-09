@@ -21,6 +21,8 @@ import { useOfflineSync } from '@/hooks/useOfflineSync'
 import { isTauri } from '@/hooks/useTauri'
 import { useOfflineStore } from '@/stores/offline'
 import { TitleBar } from '@/components/layout/TitleBar'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { TillCashDialog } from '@/components/shared/TillCashDialog'
 import type { Role } from '@/types'
 import { cn } from '@/lib/utils'
@@ -94,6 +96,8 @@ export function AppShell() {
   const clockOutMutation = useClockOut()
   const setOpeningFloat = useSetOpeningFloat()
   const [closingTill, setClosingTill] = useState(false)
+  const [signOutAsk, setSignOutAsk] = useState(false)
+  const signingOutAfter = useRef(false)
   // Ask for the starting cash once per shift (cashiers and managers; owners often just look in)
   const [floatAsked, setFloatAsked] = useState(false)
 
@@ -131,10 +135,15 @@ export function AppShell() {
   const clockDisplay = fmtTime(clockInTime)
   const isClockedIn = attendanceId != null && clockInTime != null
 
-  const handleLogout = () => {
+  const doLogout = () => {
     logout()
     queryClient.clear()
     navigate('/login')
+  }
+  // Signing out while clocked in asks what to do with the shift first
+  const handleLogout = () => {
+    if (isClockedIn) setSignOutAsk(true)
+    else doLogout()
   }
 
   const submitSearch = (e: React.FormEvent) => {
@@ -157,6 +166,7 @@ export function AppShell() {
   const handleClockOut = () => {
     if (!attendanceId) return
     if (user?.role === 'admin') return finishClockOut()
+    setSignOutAsk(false)
     setClosingTill(true)
   }
 
@@ -164,7 +174,13 @@ export function AppShell() {
     if (!attendanceId) return
     clockOutMutation.mutate(
       { attendance_id: attendanceId, closing_cash: closingCash },
-      { onSettled: () => { setClosingTill(false); setClockOut() } }
+      {
+        onSettled: () => {
+          setClosingTill(false)
+          setClockOut()
+          if (signingOutAfter.current) doLogout()
+        },
+      }
     )
   }
 
@@ -518,12 +534,36 @@ export function AppShell() {
           }
         />
       )}
+      {signOutAsk && (
+        <Dialog open onOpenChange={(v) => !v && setSignOutAsk(false)}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Clock out before signing out?</DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-gray-500">
+              Your shift is still open. Clock out to count the drawer and end your shift, or just sign out and keep it running.
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                disabled={clockOutMutation.isPending}
+                onClick={() => { signingOutAfter.current = true; handleClockOut() }}
+              >
+                Clock out and sign out
+              </Button>
+              <Button variant="outline" onClick={() => { setSignOutAsk(false); doLogout() }}>
+                Sign out only
+              </Button>
+              <Button variant="ghost" onClick={() => setSignOutAsk(false)}>Cancel</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       {closingTill && (
         <TillCashDialog
           mode="close"
           isPending={clockOutMutation.isPending}
           onSkip={() => finishClockOut()}
-          onCancel={() => setClosingTill(false)}
+          onCancel={() => { setClosingTill(false); signingOutAfter.current = false }}
           onConfirm={(amount) => finishClockOut(amount)}
         />
       )}

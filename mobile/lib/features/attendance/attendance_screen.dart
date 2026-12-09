@@ -447,3 +447,79 @@ class _MyShiftCardState extends ConsumerState<_MyShiftCard> {
     );
   }
 }
+
+bool _askedThisSession = false;
+
+/// Shown once after login. No open shift: offer to clock in. Open shift with
+/// no starting cash recorded: ask for it. Always skippable.
+Future<void> promptShiftOnLogin(BuildContext context, WidgetRef ref, {required bool isAdmin}) async {
+  if (_askedThisSession) return;
+  _askedThisSession = true;
+  try {
+    final shift = await ref.read(myShiftProvider.future);
+    if (!context.mounted) return;
+    if (shift == null) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Start your shift?'),
+          content: const Text('Clock in so your sales and cash are tracked for today.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Clock in')),
+          ],
+        ),
+      );
+      if (go != true || !context.mounted) return;
+      final v = isAdmin ? null : await _askCash(context, opening: true);
+      if (v == _cancelled) return;
+      await clockIn(ref, openingFloat: v);
+    } else if (shift.openingFloat == null && !isAdmin) {
+      final v = await _askCash(context, opening: true);
+      if (v == null || v == _cancelled) return;
+      await setOpeningFloat(ref, v);
+    }
+  } catch (_) {
+    // Never block the app on this prompt.
+  }
+}
+
+/// Call instead of logging out directly. Asks about the open shift first.
+Future<void> signOutWithShiftCheck(BuildContext context, WidgetRef ref,
+    {required bool isAdmin, required Future<void> Function() logout}) async {
+  AttendanceRecord? shift;
+  try {
+    shift = await ref.read(myShiftProvider.future);
+  } catch (_) {}
+  if (shift == null || !context.mounted) return logout();
+  final choice = await showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Clock out before signing out?'),
+      content: const Text(
+          'Your shift is still open. Clock out to count the drawer and end your shift, or just sign out and keep it running.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, 'cancel'), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(c, 'out'), child: const Text('Sign out only')),
+        FilledButton(onPressed: () => Navigator.pop(c, 'both'), child: const Text('Clock out')),
+      ],
+    ),
+  );
+  if (choice == null || choice == 'cancel') return;
+  if (choice == 'both') {
+    double? v;
+    if (!isAdmin && context.mounted) {
+      v = await _askCash(context, opening: false);
+      if (v == _cancelled) return;
+    }
+    try {
+      await clockOut(ref, shift.id, closingCash: v);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiError(e))));
+      }
+      return;
+    }
+  }
+  await logout();
+}
