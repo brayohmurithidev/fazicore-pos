@@ -92,6 +92,7 @@ export function AppShell() {
   const { data: dashData } = useDashboard()
   const { data: orgInfo } = useOrgInfo()
   const seedFromOrg = useSettingsStore((s) => s.seedFromOrg)
+  const shopName = useSettingsStore((s) => s.settings.businessName)
   const featureFlags = useFeatureFlags()
   const clockOutMutation = useClockOut()
   const setOpeningFloat = useSetOpeningFloat()
@@ -247,8 +248,11 @@ export function AppShell() {
               <div className="text-[15px] font-extrabold tracking-tight leading-none">
                 <span className="text-gray-900">fazi</span><span className="text-amber-500">store</span>
               </div>
-              <div className="text-[9.5px] font-semibold tracking-[0.15em] text-gray-400 uppercase mt-0.5">
-                Point of Sale &amp; Inventory
+              <div
+                className="text-[11px] font-semibold text-gray-500 mt-1 truncate"
+                title={shopName || undefined}
+              >
+                {shopName || 'Point of Sale & Inventory'}
               </div>
             </div>
           )}
