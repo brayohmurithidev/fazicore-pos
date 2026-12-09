@@ -417,8 +417,8 @@ export function EtimsTab() {
       <div className="bg-white border border-gray-200 rounded-xl p-5">
         <h2 className="text-sm font-bold text-gray-900 mb-3">Setup Checklist</h2>
         <ol className="text-sm text-gray-600 space-y-2 list-decimal list-inside">
-          <li>Apply to KRA as a certified Third Party Vendor (submit eTIMS Bio Data Form once for Fazi POS).</li>
-          <li>Your tenant selects <strong>VSCU/OSCU</strong> on the KRA eTIMS portal and associates their PIN with Fazi POS.</li>
+          <li>Apply to KRA as a certified Third Party Vendor (submit eTIMS Bio Data Form once for Fazistore POS).</li>
+          <li>Your tenant selects <strong>VSCU/OSCU</strong> on the KRA eTIMS portal and associates their PIN with Fazistore POS.</li>
           <li>Enter their KRA PIN + branch code above and save.</li>
           <li>Toggle <strong>Sandbox mode</strong> on and run a few test sales — check the submissions list above.</li>
           <li>When KRA approves production access, turn off Sandbox mode and enable <strong>Active</strong>.</li>

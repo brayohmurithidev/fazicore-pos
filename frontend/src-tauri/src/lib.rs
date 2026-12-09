@@ -122,7 +122,7 @@ fn print_raw_windows(printer: &str, data: &[u8]) -> Result<(), String> {
     use windows::Win32::Foundation::HANDLE;
 
     let mut printer_w: Vec<u16> = printer.encode_utf16().chain(std::iter::once(0)).collect();
-    let mut doc_w: Vec<u16> = "FaziPOS Receipt".encode_utf16().chain(std::iter::once(0)).collect();
+    let mut doc_w: Vec<u16> = "Fazistore POS Receipt".encode_utf16().chain(std::iter::once(0)).collect();
     let mut raw_w: Vec<u16> = "RAW".encode_utf16().chain(std::iter::once(0)).collect();
 
     unsafe {
@@ -682,12 +682,12 @@ pub fn run() {
             start_sync_worker(app.handle().clone());
 
             // ── Tray icon ──
-            let quit = MenuItem::with_id(app, "quit", "Quit Fazi POS", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit Fazistore POS", true, None::<&str>)?;
             let show = MenuItem::with_id(app, "show", "Show Window", true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&show, &quit])?;
 
             let tray_builder = TrayIconBuilder::new()
-                .tooltip("Fazi POS")
+                .tooltip("Fazistore POS")
                 .menu(&tray_menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "quit" => app.exit(0),

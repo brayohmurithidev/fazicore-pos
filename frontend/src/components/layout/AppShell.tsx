@@ -235,7 +235,7 @@ export function AppShell() {
       >
         {/* Logo */}
         <div className="px-3 py-3 border-b border-gray-100 flex items-center gap-2.5 overflow-hidden">
-          <img src="/assets/fazistore-icon.svg" alt="Fazi POS" className="w-9 h-9 flex-shrink-0" />
+          <img src="/assets/fazistore-icon.svg" alt="Fazistore POS" className="w-9 h-9 flex-shrink-0" />
           {!collapsed && (
             <div className="flex-1 min-w-0">
               <div className="text-[15px] font-extrabold tracking-tight leading-none">

@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Fazi POS",
+        "title": "Fazistore POS",
         "width": 1280,
         "height": 800,
         "minWidth": 1024,
@@ -58,7 +58,7 @@
     "copyright": "© 2025 Fazilabs",
     "category": "Business",
     "shortDescription": "Point of Sale system by Fazilabs",
-    "longDescription": "FaziPOS is a modern, fast point-of-sale system for retail businesses.",
+    "longDescription": "Fazistore POS is a modern, fast point-of-sale system for retail businesses.",
     "windows": {
       "webviewInstallMode": {
         "type": "fixedRuntime",
