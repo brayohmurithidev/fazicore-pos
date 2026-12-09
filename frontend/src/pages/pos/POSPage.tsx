@@ -83,7 +83,7 @@ function VariantPickerModal({ product, onSelect, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40">
       <div className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">{product.name}</p>
         <p className="text-sm font-bold text-gray-900 mb-4">Select variant</p>
