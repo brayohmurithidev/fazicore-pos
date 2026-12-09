@@ -124,6 +124,12 @@ export function AppShell() {
     ? null
     : (liveBranches.find((b) => b.id === userBranchId)?.name ?? user.branch_name ?? null)
 
+  // Always show a branch line in the profile card (admins span every branch).
+  const profileBranch =
+    liveBranches.find((b) => b.id === userBranchId)?.name ??
+    user.branch_name ??
+    (isMultiBranch ? (isAdmin ? 'All branches' : null) : (liveBranches[0]?.name ?? null))
+
   const allowedNav = NAV.filter((n) => {
     if (!n.roles.includes(user.role)) return false
     if (n.id === 'customers' && featureFlags.credit_system === false) return false
@@ -467,12 +473,12 @@ export function AppShell() {
                 </div>
 
                 {/* Info */}
-                {(branchName || isClockedIn) && (
+                {(profileBranch || isClockedIn) && (
                   <div className="px-4 py-3 space-y-2.5 border-b border-gray-100">
-                    {branchName && (
+                    {profileBranch && (
                       <div className="flex items-center gap-2 text-xs text-gray-500">
                         <Building2 size={12} className="text-gray-400 flex-shrink-0" />
-                        <span>{branchName}</span>
+                        <span>{profileBranch}</span>
                       </div>
                     )}
                     {isClockedIn && clockDisplay && (
