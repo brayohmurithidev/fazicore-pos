@@ -82,7 +82,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1e293b),
+      backgroundColor: const Color(0xFF12151C), // same as the splash: no colour jump
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
