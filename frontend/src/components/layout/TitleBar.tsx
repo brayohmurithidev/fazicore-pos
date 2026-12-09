@@ -31,7 +31,11 @@ export function TitleBar() {
         data-tauri-drag-region
         className="flex items-center gap-2 px-3 pointer-events-none"
       >
-        <img src="/assets/fazistore-logo-full.svg" alt="Fazistore POS" className="h-5 w-auto" />
+        <img src="/assets/fazistore-icon.svg" alt="" className="h-6 w-6 rounded-md" />
+        <span className="text-[15px] font-extrabold leading-none tracking-tight text-gray-900">
+          fazi<span className="text-amber-500">store</span>
+          <span className="ml-1.5 text-[10px] font-semibold tracking-[0.2em] text-gray-400 align-middle">POS</span>
+        </span>
       </div>
 
       {/* Drag region */}
