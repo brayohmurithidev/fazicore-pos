@@ -42,6 +42,7 @@ from app.schemas.admin import (
 from app.models.platform_audit_log import PlatformAuditLog
 from app.services.email import send_user_welcome_email, send_welcome_email
 from app.services.mpesa import DarajaClient
+from app.services.org_delete import purge_organization
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -252,8 +253,9 @@ async def delete_organization(
     org = await session.get(Organization, org_id)
     if not org:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
-    await _log(session, admin, org_id, "org.delete", org.name)
-    await session.delete(org)
+    # Logged without an org link, since the org is about to stop existing.
+    await _log(session, admin, None, "org.delete", f"{org.name} (id {org_id}, slug {org.slug})")
+    await purge_organization(session, org_id)
     await session.flush()
 
 
