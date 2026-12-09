@@ -22,7 +22,7 @@ class FaziPosApp extends ConsumerWidget {
 
     final router = ref.watch(routerProvider);
     return MaterialApp.router(
-      title: 'FaziPOS',
+      title: 'Fazistore POS',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
       routerConfig: router,
