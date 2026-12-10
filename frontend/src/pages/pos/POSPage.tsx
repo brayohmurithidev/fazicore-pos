@@ -14,7 +14,7 @@ import { fmtQty, isMeasuredUnit, lineAmount, round3, stockCoverage } from '@/lib
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { isTauri } from '@tauri-apps/api/core'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCategories, useCreateOrder, useBranches, usePermissions, useCustomers, useLoyaltySettings, useAttachMpesaTransaction, useCurrentPromotions } from '@/lib/queries'
 import { applyPromotions, type LineOffer } from '@/lib/promotions'
 import type { ApiCustomer } from '@/types/api'
@@ -561,6 +561,7 @@ export function POSPage() {
   const [redeemOpen, setRedeemOpen] = useState(false)
   const [variantProduct, setVariantProduct] = useState<Product | null>(null)
 
+  const qc = useQueryClient()
   const createOrder = useCreateOrder()
   const attachMpesaTx = useAttachMpesaTransaction()
   const { isOnline, createOfflineOrder, setPosBranchOverride } = useOfflineStore()
@@ -1041,6 +1042,9 @@ export function POSPage() {
         .filter((item) => Number(item.id.split(':')[0]) > 0)
         .map((item) => [Number(item.id.split(':')[0]), round3(item.qty * item.selectedUnit.conversion_factor)])
       await createOfflineOrder(JSON.stringify(orderPayload), effectiveBranchId ?? null, stockItems)
+      // The local stock just dropped in SQLite; re-read it so the tiles and the
+      // out-of-stock checks see it (this query otherwise never refreshes by itself).
+      await qc.invalidateQueries({ queryKey: ['offline-products-local'] })
     } else {
       const pickedMpesaTxId = payInfo.mpesaTransactionId as number | undefined
       createOrder.mutate(orderPayload, {
