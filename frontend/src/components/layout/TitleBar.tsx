@@ -32,12 +32,12 @@ export function TitleBar() {
   return (
     <div
       data-tauri-drag-region
-      className="h-9 flex items-center flex-shrink-0 bg-gradient-to-r from-amber-50 to-white border-b border-amber-100 select-none z-50"
+      className="h-9 flex items-center flex-shrink-0 bg-[#0C0E13] border-b border-white/5 select-none z-50"
     >
       {/* Pending sync (left, only when something is waiting) */}
       <div data-tauri-drag-region className="flex items-center px-4 min-w-[160px] pointer-events-none">
         {pending > 0 && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-blue-300">
             <RefreshCw size={10} />
             {pending} {pending === 1 ? 'sale' : 'sales'} waiting to sync
           </span>
@@ -46,9 +46,9 @@ export function TitleBar() {
 
       {/* Date and time (centre) */}
       <div data-tauri-drag-region className="flex-1 h-full flex items-center justify-center pointer-events-none">
-        <span className="text-[12px] font-medium text-gray-500 tabular-nums">
+        <span className="text-[12px] font-medium text-gray-400 tabular-nums">
           {now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
-          <span className="mx-2 text-gray-300">·</span>
+          <span className="mx-2 text-gray-600">·</span>
           {now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
         </span>
       </div>
@@ -63,7 +63,7 @@ export function TitleBar() {
           title="Minimize"
           className={cn(
             'w-10 h-full flex items-center justify-center',
-            'text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors'
+            'text-gray-500 hover:text-white hover:bg-white/10 transition-colors'
           )}
         >
           <Minus size={12} />
@@ -73,7 +73,7 @@ export function TitleBar() {
           title={maximized ? 'Restore' : 'Maximize'}
           className={cn(
             'w-10 h-full flex items-center justify-center',
-            'text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors'
+            'text-gray-500 hover:text-white hover:bg-white/10 transition-colors'
           )}
         >
           {maximized ? <Square size={11} /> : <Maximize2 size={11} />}

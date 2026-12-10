@@ -50,9 +50,9 @@ export function NotificationBell() {
       <button
         ref={triggerRef}
         onClick={handleOpen}
-        className="relative flex items-center justify-center w-8 h-8 rounded-full hover:bg-gray-100 transition-colors"
+        className="relative flex items-center justify-center w-8 h-8 rounded-full hover:bg-white/10 transition-colors"
       >
-        <Bell size={16} className="text-gray-600" />
+        <Bell size={18} className="text-gray-300" />
         {hasUnread && (
           <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
             {total > 9 ? '9+' : total}

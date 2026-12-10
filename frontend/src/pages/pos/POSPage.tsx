@@ -325,14 +325,14 @@ function ProductTile({
         <div className="text-[13px] font-semibold text-gray-900 leading-snug line-clamp-2 min-h-[36px]">
           {product.name}
         </div>
-        <div className="mt-2 flex items-end justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-[15px] font-extrabold text-gray-900 leading-none">{fmtKES(defaultUnit.price)}</div>
+        <div className="mt-2">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[15px] font-extrabold text-gray-900 leading-none whitespace-nowrap">{fmtKES(defaultUnit.price)}</span>
             {defaultUnit.conversion_factor !== 1 && (
-              <div className="text-[10px] text-gray-400 font-medium mt-0.5">per {defaultUnit.name}</div>
+              <span className="text-[10px] text-gray-400 font-medium whitespace-nowrap">per {defaultUnit.name}</span>
             )}
           </div>
-          <span className={`flex-shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+          <span className={`inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
             isExpired || isOut ? 'bg-red-50 text-red-600'
               : isCapped ? 'bg-amber-50 text-amber-600'
               : isLow ? 'bg-orange-50 text-orange-600'
@@ -341,10 +341,10 @@ function ProductTile({
           }`}>
             {isExpired ? 'Expired'
               : isVariantProduct ? `${product.variantCount} options ▾`
-              : isOut ? 'Out'
-              : isCapped ? 'Max'
-              : isLow ? `Low · ${available}`
-              : hasMultiUnit ? `${available} ▾`
+              : isOut ? 'Out of stock'
+              : isCapped ? 'Max in cart'
+              : isLow ? `Low · ${available} left`
+              : hasMultiUnit ? `${available} left ▾`
               : `${available} left`}
           </span>
         </div>
