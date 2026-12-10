@@ -186,10 +186,25 @@ function stockInUnit(baseStock: number, factor: number, measured = false) {
 
 // ── Product tile ──────────────────────────────────────────────────────────────
 
+// Same soft colours as the phone app's picture-less tiles
+const TILE_PALETTE: { bg: string; fg: string }[] = [
+  { bg: '#FFE9C7', fg: '#B45309' }, { bg: '#DCEBFF', fg: '#1D4ED8' },
+  { bg: '#DDF5E4', fg: '#15803D' }, { bg: '#FCE0EC', fg: '#BE185D' },
+  { bg: '#EADFFC', fg: '#6D28D9' }, { bg: '#D9F3F5', fg: '#0E7490' },
+  { bg: '#FFE1DB', fg: '#C2410C' }, { bg: '#EFF3D1', fg: '#4D7C0F' },
+]
+
+function initialsOf(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return (parts[0][0] + parts[1][0]).toUpperCase()
+}
+
 function ProductTile({
-  product, catColor, cartQty, onAdd, expiryTracking,
+  product, cartQty, onAdd, expiryTracking,
 }: {
-  product: Product; catColor: string; cartQty: number; onAdd: (unit?: SelectedUnit) => void; expiryTracking: boolean
+  product: Product; cartQty: number; onAdd: (unit?: SelectedUnit) => void; expiryTracking: boolean
 }) {
   const [imgError, setImgError] = useState(false)
   const [unitPickerOpen, setUnitPickerOpen] = useState(false)
@@ -212,6 +227,8 @@ function ProductTile({
   const isExpiringSoon = !isExpired && daysToExpiry !== null && daysToExpiry <= 30
 
   const blocked = isOut || isCapped || isExpired
+  const tile = TILE_PALETTE[[...product.name].reduce((a, c) => a + c.charCodeAt(0), 0) % TILE_PALETTE.length]
+  const unitSuffix = !product.unit || product.unit === 'pcs' ? '' : ` / ${product.unit}`
   // How many of this product's default unit are already in the cart
   const inCart = cartQty > 0 ? Math.max(1, Math.round(cartQty / defaultUnit.conversion_factor)) : 0
 
@@ -268,19 +285,16 @@ function ProductTile({
       onClick={handleClick}
       disabled={blocked}
       title={isExpired ? `Expired ${product.expiryDate}` : isExpiringSoon ? `Expires in ${daysToExpiry} days` : undefined}
-      className={`group relative bg-white border rounded-2xl overflow-hidden text-left transition-all w-full flex flex-col ${
+      className={`group relative bg-white rounded-[18px] overflow-hidden text-left transition-all w-full flex flex-col ${
         blocked
-          ? 'opacity-50 cursor-not-allowed border-gray-100'
+          ? 'opacity-50 cursor-not-allowed border border-gray-200'
           : inCart > 0
-            ? 'border-amber-400 ring-1 ring-amber-300 shadow-sm cursor-pointer active:scale-[0.98]'
-            : 'border-gray-200 hover:border-amber-300 hover:shadow-md active:scale-[0.98] cursor-pointer'
+            ? 'border-2 border-[#f5a020] shadow-sm cursor-pointer active:scale-[0.98]'
+            : 'border border-gray-200 hover:border-[#f5a020]/60 hover:shadow-md active:scale-[0.98] cursor-pointer'
       }`}
     >
-      {/* Thumbnail */}
-      <div
-        className="w-full aspect-[4/3] overflow-hidden relative flex items-center justify-center"
-        style={{ background: catColor + '18' }}
-      >
+      {/* Picture, or a soft coloured tile with the initials (same as the phone app) */}
+      <div className="w-full aspect-square overflow-hidden relative">
         {product.imageUrl && !imgError ? (
           <img
             src={product.imageUrl}
@@ -289,65 +303,54 @@ function ProductTile({
             onError={() => setImgError(true)}
           />
         ) : (
-          <span className="text-4xl font-black select-none" style={{ color: catColor + 'aa' }}>
-            {product.name[0].toUpperCase()}
-          </span>
+          <div
+            className="w-full h-full flex items-center justify-center"
+            style={{ background: `linear-gradient(135deg, ${tile.bg}, color-mix(in srgb, ${tile.bg} 82%, ${tile.fg}))` }}
+          >
+            <span className="text-4xl font-extrabold tracking-wider select-none" style={{ color: tile.fg, opacity: 0.85 }}>
+              {initialsOf(product.name)}
+            </span>
+          </div>
         )}
+
+        {/* Status pills, bottom-left of the picture */}
+        <div className="absolute left-2 bottom-2 right-11 flex flex-wrap gap-1">
+          {isVariantProduct && (
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-600">
+              {product.variantCount > 0 ? `${product.variantCount} options` : 'Options'}
+            </span>
+          )}
+          {isOut && <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-red-100 text-red-700">Out of stock</span>}
+          {isCapped && <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-100 text-amber-700">Max in cart</span>}
+          {isLow && <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-100 text-amber-700">Low · {available} left</span>}
+          {isExpired && <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-red-100 text-red-700">Expired</span>}
+          {isExpiringSoon && !isExpired && (
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-100 text-amber-700">{daysToExpiry}d left</span>
+          )}
+        </div>
+
         {inCart > 0 && (
-          <span className="absolute top-2 left-2 min-w-[24px] h-6 px-1.5 rounded-full bg-amber-500 text-white text-[12px] font-bold flex items-center justify-center shadow">
-            {inCart}
+          <span className="absolute top-2 right-2 min-w-[26px] px-2 py-1 rounded-full bg-[#f5a020] text-white text-[12px] font-extrabold text-center leading-none shadow">
+            ×{inCart}
           </span>
-        )}
-        {isCapped && (
-          <div className="absolute inset-0 bg-white/75 flex items-center justify-center">
-            <span className="text-[11px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-              Max in cart
-            </span>
-          </div>
-        )}
-        {isExpired && (
-          <div className="absolute inset-0 bg-red-50/90 flex items-center justify-center">
-            <span className="text-[11px] font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded-full border border-red-200">
-              Expired
-            </span>
-          </div>
-        )}
-        {isExpiringSoon && !isExpired && (
-          <div className="absolute top-2 right-2">
-            <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded border border-amber-200">
-              {daysToExpiry}d
-            </span>
-          </div>
         )}
       </div>
 
-      <div className="p-3 flex flex-col flex-1">
-        <div className="text-[13px] font-semibold text-gray-900 leading-snug line-clamp-2 min-h-[36px]">
-          {product.name}
-        </div>
-        <div className="mt-2">
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-[15px] font-extrabold text-gray-900 leading-none whitespace-nowrap">{fmtKES(defaultUnit.price)}</span>
-            {defaultUnit.conversion_factor !== 1 && (
-              <span className="text-[10px] text-gray-400 font-medium whitespace-nowrap">per {defaultUnit.name}</span>
-            )}
+      <div className="px-3 pt-2.5 pb-3 flex items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] font-semibold text-gray-900 leading-[1.15] line-clamp-2 min-h-[30px]">
+            {product.name}
           </div>
-          <span className={`inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-            isExpired || isOut ? 'bg-red-50 text-red-600'
-              : isCapped ? 'bg-amber-50 text-amber-600'
-              : isLow ? 'bg-orange-50 text-orange-600'
-              : isVariantProduct ? 'bg-indigo-50 text-indigo-600'
-              : 'bg-gray-100 text-gray-500'
-          }`}>
-            {isExpired ? 'Expired'
-              : isVariantProduct ? `${product.variantCount} options ▾`
-              : isOut ? 'Out of stock'
-              : isCapped ? 'Max in cart'
-              : isLow ? `Low · ${available} left`
-              : hasMultiUnit ? `${available} left ▾`
-              : `${available} left`}
-          </span>
+          <div className="mt-1 whitespace-nowrap overflow-hidden text-ellipsis">
+            <span className="text-[15px] font-extrabold text-[#f5a020]">{fmtKES(defaultUnit.price)}</span>
+            {defaultUnit.conversion_factor !== 1
+              ? <span className="text-[11px] text-gray-400"> / {defaultUnit.name}</span>
+              : unitSuffix && <span className="text-[11px] text-gray-400">{unitSuffix}</span>}
+          </div>
         </div>
+        <span className="w-[34px] h-[34px] rounded-full bg-[#f5a020] text-white flex items-center justify-center flex-shrink-0 font-bold text-[13px]">
+          {inCart > 0 ? inCart : <Plus size={20} />}
+        </span>
       </div>
     </button>
     </>
@@ -1175,7 +1178,6 @@ export function POSPage() {
                 <ProductTile
                   key={p.id}
                   product={p}
-                  catColor={catMap.get(p.category)?.color ?? '#9CA3AF'}
                   cartQty={cartQtyMap.get(p.id) ?? 0}
                   onAdd={(unit) => {
                     if (p.variantCount > 0) { setVariantProduct(p); return }
