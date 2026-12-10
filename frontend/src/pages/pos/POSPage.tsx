@@ -212,6 +212,8 @@ function ProductTile({
   const isExpiringSoon = !isExpired && daysToExpiry !== null && daysToExpiry <= 30
 
   const blocked = isOut || isCapped || isExpired
+  // How many of this product's default unit are already in the cart
+  const inCart = cartQty > 0 ? Math.max(1, Math.round(cartQty / defaultUnit.conversion_factor)) : 0
 
   const handleClick = () => {
     if (blocked) return
@@ -266,68 +268,86 @@ function ProductTile({
       onClick={handleClick}
       disabled={blocked}
       title={isExpired ? `Expired ${product.expiryDate}` : isExpiringSoon ? `Expires in ${daysToExpiry} days` : undefined}
-      className={`bg-white border rounded-xl p-2.5 text-left transition-all w-full ${
+      className={`group relative bg-white border rounded-2xl overflow-hidden text-left transition-all w-full flex flex-col ${
         blocked
           ? 'opacity-50 cursor-not-allowed border-gray-100'
-          : 'border-gray-200 hover:border-gray-800 hover:shadow-md active:scale-[0.97] cursor-pointer'
+          : inCart > 0
+            ? 'border-amber-400 ring-1 ring-amber-300 shadow-sm cursor-pointer active:scale-[0.98]'
+            : 'border-gray-200 hover:border-amber-300 hover:shadow-md active:scale-[0.98] cursor-pointer'
       }`}
     >
       {/* Thumbnail */}
       <div
-        className="w-full aspect-square rounded-lg overflow-hidden mb-2 relative flex items-center justify-center"
+        className="w-full aspect-[4/3] overflow-hidden relative flex items-center justify-center"
         style={{ background: catColor + '18' }}
       >
         {product.imageUrl && !imgError ? (
           <img
             src={product.imageUrl}
             alt={product.name}
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
             onError={() => setImgError(true)}
           />
         ) : (
-          <span className="text-2xl font-black select-none" style={{ color: catColor + 'bb' }}>
+          <span className="text-4xl font-black select-none" style={{ color: catColor + 'aa' }}>
             {product.name[0].toUpperCase()}
+          </span>
+        )}
+        {inCart > 0 && (
+          <span className="absolute top-2 left-2 min-w-[24px] h-6 px-1.5 rounded-full bg-amber-500 text-white text-[12px] font-bold flex items-center justify-center shadow">
+            {inCart}
           </span>
         )}
         {isCapped && (
           <div className="absolute inset-0 bg-white/75 flex items-center justify-center">
-            <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-full border border-amber-200">
+            <span className="text-[11px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
               Max in cart
             </span>
           </div>
         )}
         {isExpired && (
           <div className="absolute inset-0 bg-red-50/90 flex items-center justify-center">
-            <span className="text-[10px] font-bold text-red-600 bg-red-100 px-1.5 py-0.5 rounded-full border border-red-200">
+            <span className="text-[11px] font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded-full border border-red-200">
               Expired
             </span>
           </div>
         )}
         {isExpiringSoon && !isExpired && (
-          <div className="absolute top-1 right-1">
-            <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1 py-0.5 rounded border border-amber-200">
+          <div className="absolute top-2 right-2">
+            <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded border border-amber-200">
               {daysToExpiry}d
             </span>
           </div>
         )}
       </div>
 
-      <div className="text-xs font-semibold text-gray-900 leading-snug mb-1 line-clamp-2 min-h-[28px]">
-        {product.name}
-      </div>
-      <div className="flex items-baseline gap-1">
-        <span className="text-[13px] font-bold text-gray-900">{fmtKES(defaultUnit.price)}</span>
-        {defaultUnit.conversion_factor !== 1 && (
-          <span className="text-[9px] text-gray-400 font-medium">{defaultUnit.name}</span>
-        )}
-        {product.variantCount > 0
-          ? <span className="text-[9px] text-indigo-500 font-semibold ml-auto">{product.variantCount}v ▾</span>
-          : hasMultiUnit && <span className="text-[9px] text-gray-400 ml-auto">▾</span>}
-      </div>
-      <div className={`text-[10px] mt-0.5 font-medium ${
-        isExpired ? 'text-red-500' : isOut ? 'text-red-500' : isCapped ? 'text-amber-500' : isLow ? 'text-orange-500' : 'text-gray-400'
-      }`}>
-        {isExpired ? 'Expired' : isVariantProduct ? `${product.variantCount} variant${product.variantCount !== 1 ? 's' : ''}` : isOut ? 'Out of stock' : isCapped ? 'Max in cart' : isLow ? `Low: ${available}` : `${available} left`}
+      <div className="p-3 flex flex-col flex-1">
+        <div className="text-[13px] font-semibold text-gray-900 leading-snug line-clamp-2 min-h-[36px]">
+          {product.name}
+        </div>
+        <div className="mt-2 flex items-end justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[15px] font-extrabold text-gray-900 leading-none">{fmtKES(defaultUnit.price)}</div>
+            {defaultUnit.conversion_factor !== 1 && (
+              <div className="text-[10px] text-gray-400 font-medium mt-0.5">per {defaultUnit.name}</div>
+            )}
+          </div>
+          <span className={`flex-shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+            isExpired || isOut ? 'bg-red-50 text-red-600'
+              : isCapped ? 'bg-amber-50 text-amber-600'
+              : isLow ? 'bg-orange-50 text-orange-600'
+              : isVariantProduct ? 'bg-indigo-50 text-indigo-600'
+              : 'bg-gray-100 text-gray-500'
+          }`}>
+            {isExpired ? 'Expired'
+              : isVariantProduct ? `${product.variantCount} options ▾`
+              : isOut ? 'Out'
+              : isCapped ? 'Max'
+              : isLow ? `Low · ${available}`
+              : hasMultiUnit ? `${available} ▾`
+              : `${available} left`}
+          </span>
+        </div>
       </div>
     </button>
     </>
@@ -1082,12 +1102,12 @@ export function POSPage() {
         )}
 
         {/* Search bar */}
-        <div className="px-4 py-3 bg-white border-b border-gray-200">
+        <div className="px-4 sm:px-5 pt-4 pb-3 bg-white">
           <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
             <Input
               ref={searchRef}
-              className="pl-9 pr-4 bg-gray-50 border-gray-200 focus:bg-white"
+              className="h-11 pl-10 pr-4 text-[14px] rounded-xl bg-gray-50 border-gray-200 focus:bg-white"
               placeholder="Search or scan barcode…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -1110,7 +1130,7 @@ export function POSPage() {
         </div>
 
         {/* Category pills */}
-        <div className="flex gap-1.5 px-4 py-2.5 overflow-x-auto bg-white border-b border-gray-100 flex-shrink-0">
+        <div className="flex gap-2 px-4 sm:px-5 pb-3 overflow-x-auto bg-white border-b border-gray-200 flex-shrink-0">
           {[{ id: 'all', name: 'All', color: '#111827' }, ...apiCategories.map((c) => ({
             id: String(c.id),
             name: c.name,
@@ -1119,7 +1139,7 @@ export function POSPage() {
             <button
               key={cat.id}
               onClick={() => setActiveCat(cat.id)}
-              className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all border ${
+              className={`px-4 py-1.5 rounded-full text-[13px] font-semibold whitespace-nowrap transition-all border ${
                 activeCat === cat.id
                   ? 'text-white border-transparent shadow-sm'
                   : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
@@ -1132,7 +1152,7 @@ export function POSPage() {
         </div>
 
         {/* Product grid */}
-        <div className="flex-1 overflow-y-auto p-3.5">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           {isAdmin && isMultiBranch && !adminBranchId ? (
             <div className="flex flex-col items-center justify-center h-full text-center px-6 py-16">
               <div className="w-14 h-14 rounded-full bg-red-100 flex items-center justify-center mb-4">
@@ -1150,7 +1170,7 @@ export function POSPage() {
               {search && <div className="text-xs mt-1 text-gray-300">Try a different search or scan a barcode</div>}
             </div>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(116px,1fr))] gap-2 sm:gap-2.5">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3 sm:gap-4">
               {filtered.map((p) => (
                 <ProductTile
                   key={p.id}
@@ -1193,7 +1213,7 @@ export function POSPage() {
       )}
 
       {/* ── Right: Cart ───────────────────────────────────────────────────── */}
-      <div className={`flex flex-col bg-white border-l border-gray-200 flex-shrink-0 transition-transform duration-200 md:w-[340px] md:flex md:relative md:translate-x-0 ${mobileCartOpen ? 'fixed inset-y-0 right-0 w-full max-w-sm z-50 translate-x-0' : 'fixed inset-y-0 right-0 w-full max-w-sm z-50 translate-x-full md:translate-x-0'}`}>
+      <div className={`flex flex-col bg-white border-l border-gray-200 flex-shrink-0 transition-transform duration-200 md:w-[370px] md:flex md:relative md:translate-x-0 ${mobileCartOpen ? 'fixed inset-y-0 right-0 w-full max-w-sm z-50 translate-x-0' : 'fixed inset-y-0 right-0 w-full max-w-sm z-50 translate-x-full md:translate-x-0'}`}>
 
         {/* Cart header */}
         <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
@@ -1204,7 +1224,7 @@ export function POSPage() {
             >
               <XIcon size={16} />
             </button>
-            <div className="font-bold text-[15px] text-gray-900">Cart</div>
+            <div className="font-bold text-base text-gray-900">Current sale</div>
             <button
               onClick={() => setShortcutsOpen(true)}
               className="text-gray-300 hover:text-gray-500 p-0.5 rounded transition-colors"
@@ -1258,10 +1278,12 @@ export function POSPage() {
         {/* Cart items */}
         <div className="flex-1 overflow-y-auto px-4 min-h-0">
           {cart.length === 0 ? (
-            <div className="text-center py-14">
-              <Receipt size={36} className="mx-auto mb-2.5 text-gray-200" />
-              <div className="text-sm text-gray-400 font-medium">Cart is empty</div>
-              <div className="text-xs text-gray-300 mt-1">Add products from the catalog</div>
+            <div className="h-full flex flex-col items-center justify-center text-center px-6 py-10">
+              <div className="w-16 h-16 rounded-2xl bg-amber-50 flex items-center justify-center mb-4">
+                <Receipt size={28} className="text-amber-400" />
+              </div>
+              <div className="text-[15px] text-gray-700 font-semibold">No items yet</div>
+              <div className="text-[13px] text-gray-400 mt-1">Tap a product, or scan a barcode, to start the sale.</div>
             </div>
           ) : (
             cart.map((item) => {
@@ -1401,7 +1423,7 @@ export function POSPage() {
                 <span>−{fmtKES(redeemDiscount)}</span>
               </div>
             )}
-            <div className="flex justify-between font-extrabold text-xl pt-1 border-t border-gray-100">
+            <div className="flex justify-between font-extrabold text-2xl pt-2 border-t border-gray-100">
               <span>Total</span>
               <span>{fmtKES(total)}</span>
             </div>
@@ -1439,7 +1461,7 @@ export function POSPage() {
           </div>
 
           <Button
-            className="w-full h-11 text-base font-bold"
+            className="w-full h-12 text-base font-bold rounded-xl bg-amber-500 hover:bg-amber-600 text-white"
             disabled={cart.length === 0 || createOrder.isPending || (isAdmin && isMultiBranch && !adminBranchId)}
             onClick={() => setPayOpen(true)}
           >

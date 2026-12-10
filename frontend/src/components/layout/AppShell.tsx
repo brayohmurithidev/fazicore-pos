@@ -234,22 +234,22 @@ export function AppShell() {
       {/* Sidebar */}
       <aside
         className={cn(
-          'bg-white border-r border-gray-200 flex flex-col flex-shrink-0 transition-all duration-200 overflow-hidden',
+          'bg-[#12151C] text-gray-300 flex flex-col flex-shrink-0 transition-all duration-200 overflow-hidden',
           'fixed inset-y-0 left-0 z-50 md:relative md:z-auto md:translate-x-0',
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
-          collapsed ? 'w-64 md:w-[68px]' : 'w-64'
+          collapsed ? 'w-64 md:w-[72px]' : 'w-64'
         )}
       >
-        {/* Logo */}
-        <div className="px-3 py-3 border-b border-gray-100 flex items-center gap-2.5 overflow-hidden">
-          <img src="/assets/fazistore-icon.svg" alt="Fazistore POS" className="w-9 h-9 flex-shrink-0" />
+        {/* Brand + shop */}
+        <div className={cn('px-4 pt-5 pb-4 flex items-center gap-3 overflow-hidden', collapsed && 'md:justify-center md:px-0')}>
+          <img src="/assets/fazistore-icon.svg" alt="Fazistore POS" className="w-10 h-10 flex-shrink-0 rounded-xl ring-1 ring-white/10" />
           {!collapsed && (
             <div className="flex-1 min-w-0">
-              <div className="text-[15px] font-extrabold tracking-tight leading-none">
-                <span className="text-gray-900">fazi</span><span className="text-amber-500">store</span>
+              <div className="text-[17px] font-extrabold tracking-tight leading-none">
+                <span className="text-white">fazi</span><span className="text-amber-400">store</span>
               </div>
               <div
-                className="text-[11px] font-semibold text-gray-500 mt-1 truncate"
+                className="text-[12px] font-medium text-gray-400 mt-1.5 truncate"
                 title={shopName || undefined}
               >
                 {shopName || 'Point of Sale & Inventory'}
@@ -258,14 +258,14 @@ export function AppShell() {
           )}
           <button
             onClick={() => setMobileOpen(false)}
-            className="md:hidden ml-auto text-gray-400 hover:text-gray-600 p-1 flex-shrink-0"
+            className="md:hidden ml-auto text-gray-400 hover:text-white p-1 flex-shrink-0"
           >
             <X size={16} />
           </button>
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 px-2 py-3 overflow-y-auto">
+        <nav className="flex-1 px-3 py-2 overflow-y-auto space-y-0.5">
           {allowedNav.map((item) => {
             const Icon = item.icon
             const showBadge = item.id === 'inventory' && lowStockCount > 0
@@ -274,36 +274,31 @@ export function AppShell() {
                 key={item.id}
                 to={item.path}
                 onClick={() => setMobileOpen(false)}
+                title={collapsed ? item.label : undefined}
                 className={({ isActive }) =>
                   cn(
-                    'relative w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl mb-1 text-[14px] font-semibold transition-colors',
-                    collapsed ? 'justify-center' : '',
+                    'relative w-full flex items-center gap-3 px-3 h-11 rounded-xl text-[14px] font-semibold transition-colors',
+                    collapsed ? 'md:justify-center md:px-0' : '',
                     isActive
-                      ? 'bg-amber-50 text-amber-900'
-                      : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
+                      ? 'bg-amber-500/15 text-amber-300'
+                      : 'text-gray-400 hover:bg-white/5 hover:text-white'
                   )
                 }
               >
                 {({ isActive }: { isActive: boolean }) => (
                   <>
-                    {/* Left accent bar — confident active marker */}
-                    {isActive && !collapsed && (
-                      <span className="absolute left-0 top-1/2 -translate-y-1/2 h-6 w-1 rounded-r-full bg-amber-500" />
+                    {isActive && (
+                      <span className="absolute -left-3 top-1/2 -translate-y-1/2 h-6 w-1 rounded-r-full bg-amber-400" />
                     )}
-                    <div className={cn(
-                      'w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors',
-                      isActive ? 'bg-amber-500 shadow-sm shadow-amber-500/30' : 'bg-gray-100'
-                    )}>
-                      <Icon size={20} className={isActive ? 'text-white' : 'text-gray-500'} />
-                    </div>
+                    <Icon size={19} className={cn('flex-shrink-0', isActive ? 'text-amber-400' : 'text-gray-500')} />
                     {!collapsed && <span className="flex-1 whitespace-nowrap">{item.label}</span>}
                     {showBadge && !collapsed && (
-                      <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-px rounded-full">
+                      <span className="bg-amber-500 text-[#12151C] text-[10px] font-bold px-1.5 py-px rounded-full">
                         {lowStockCount}
                       </span>
                     )}
                     {showBadge && collapsed && (
-                      <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-amber-500 rounded-full" />
+                      <span className="absolute top-2 right-3 w-2 h-2 bg-amber-400 rounded-full" />
                     )}
                   </>
                 )}
@@ -312,76 +307,55 @@ export function AppShell() {
           })}
         </nav>
 
-        {/* User + actions */}
-        <div className="border-t border-gray-100 px-2 pt-2 pb-3">
-          {/* User row */}
-          {collapsed ? (
-            <div className="flex flex-col items-center gap-1 py-1">
-              <Avatar className="w-8 h-8">
-                {user.photo_url && <AvatarImage src={user.photo_url} alt={user.name} />}
-                <AvatarFallback className="bg-amber-100 text-amber-700 text-sm font-bold">
-                  {user.avatar}
-                </AvatarFallback>
-              </Avatar>
-              <button
-                onClick={() => setCollapsed(false)}
-                title="Expand sidebar"
-                className="hidden md:flex w-7 h-7 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors"
-              >
-                <ChevronRight size={14} />
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2.5 px-2 py-2 rounded-xl">
-              <Avatar className="w-8 h-8 flex-shrink-0">
-                {user.photo_url && <AvatarImage src={user.photo_url} alt={user.name} />}
-                <AvatarFallback className="bg-amber-100 text-amber-700 text-sm font-bold">
-                  {user.avatar}
-                </AvatarFallback>
-              </Avatar>
-              <div className="overflow-hidden flex-1 min-w-0">
-                <div className="text-[13px] font-semibold text-gray-900 truncate">{user.name}</div>
-                <div className="text-[11px] text-gray-400 truncate capitalize">{branchName ?? user.role}</div>
-              </div>
-              <button
-                onClick={() => setCollapsed(true)}
-                title="Collapse sidebar"
-                className="hidden md:flex w-7 h-7 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 flex-shrink-0 transition-colors"
-              >
-                <ChevronLeft size={15} />
-              </button>
-            </div>
-          )}
-
-          {/* Clock status */}
+        {/* Shift + account */}
+        <div className="px-3 pt-3 pb-4 border-t border-white/5 space-y-2">
+          {/* Shift status */}
           {!collapsed && isClockedIn && clockDisplay && (
-            <div className="flex items-center justify-between mx-2 mt-1 mb-1">
-              <div className="flex items-center gap-1.5 text-[11px] text-gray-400">
-                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-                <span>In since {clockDisplay}</span>
+            <div className="flex items-center justify-between rounded-xl bg-white/5 px-3 py-2">
+              <div className="flex items-center gap-2 text-[12px] text-gray-300 whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0" />
+                On shift · {clockDisplay}
               </div>
               <button
                 onClick={handleClockOut}
                 disabled={clockOutMutation.isPending}
-                className="text-[11px] text-gray-400 hover:text-amber-600 transition-colors disabled:opacity-50 flex items-center gap-1"
+                className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 disabled:opacity-50 flex items-center gap-1 whitespace-nowrap"
               >
                 <Clock size={10} />
-                <span>Clock Out</span>
+                Clock out
               </button>
             </div>
           )}
 
-          {/* Sign out */}
-          <button
-            onClick={handleLogout}
-            className={cn(
-              'mt-1 flex items-center gap-2 px-2 py-2 rounded-xl text-[12px] text-gray-400 hover:bg-gray-50 hover:text-gray-600 transition-colors',
-              collapsed ? 'w-full justify-center' : 'w-full'
+          {/* User row */}
+          <div className={cn('flex items-center gap-2.5', collapsed && 'md:flex-col')}>
+            <Avatar className="w-9 h-9 flex-shrink-0">
+              {user.photo_url && <AvatarImage src={user.photo_url} alt={user.name} />}
+              <AvatarFallback className="bg-amber-500/20 text-amber-300 text-sm font-bold">
+                {user.avatar}
+              </AvatarFallback>
+            </Avatar>
+            {!collapsed && (
+              <div className="overflow-hidden flex-1 min-w-0">
+                <div className="text-[13px] font-semibold text-white truncate">{user.name}</div>
+                <div className="text-[11px] text-gray-500 truncate capitalize">{branchName ?? user.role}</div>
+              </div>
             )}
-          >
-            <LogOut size={14} />
-            {!collapsed && <span>Sign out</span>}
-          </button>
+            <button
+              onClick={handleLogout}
+              title="Sign out"
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-white/5 hover:text-white transition-colors flex-shrink-0"
+            >
+              <LogOut size={15} />
+            </button>
+            <button
+              onClick={() => setCollapsed((v) => !v)}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="hidden md:flex w-8 h-8 items-center justify-center rounded-lg text-gray-500 hover:bg-white/5 hover:text-white transition-colors flex-shrink-0"
+            >
+              {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -397,7 +371,7 @@ export function AppShell() {
           </button>
 
           {/* Global product search */}
-          <form onSubmit={submitSearch} className="hidden md:flex items-center relative flex-1 max-w-sm">
+          <form onSubmit={submitSearch} className={cn('hidden md:flex items-center relative flex-1 max-w-sm', location.pathname.startsWith('/pos') && '!hidden')}>
             <Search size={15} className="absolute left-3 text-gray-400 pointer-events-none" />
             <input
               value={topSearch}
