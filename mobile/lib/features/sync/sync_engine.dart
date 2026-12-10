@@ -89,6 +89,7 @@ class SyncController extends StateNotifier<SyncState> {
   Future<String> enqueueOrder(Map<String, dynamic> payload) async {
     final id = _uuid.v4();
     await _db.enqueueOrder(id, jsonEncode(payload));
+    ref.invalidate(cachedProductsProvider); // show the reduced stock straight away
     await refreshStatus();
     return id;
   }

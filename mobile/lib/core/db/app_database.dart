@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -137,9 +139,29 @@ class AppDatabase extends _$AppDatabase {
   }
 
   // ── Pending orders queue ─────────────────────────────────────────────────────
-  Future<void> enqueueOrder(String id, String payload) => into(pendingOrders).insert(
-        PendingOrdersCompanion.insert(id: id, payload: payload, createdAt: DateTime.now()),
-      );
+  /// Queues a sale and takes its quantities off the local stock in one step, so
+  /// the till can't sell the same units again while offline. The server stays
+  /// the source of truth: the next catalog pull after the sale uploads replaces
+  /// these numbers.
+  Future<void> enqueueOrder(String id, String payload) => transaction(() async {
+        await into(pendingOrders).insert(
+          PendingOrdersCompanion.insert(id: id, payload: payload, createdAt: DateTime.now()),
+        );
+        final items = (jsonDecode(payload) as Map<String, dynamic>)['items'];
+        if (items is! List) return;
+        for (final raw in items) {
+          if (raw is! Map) continue;
+          final pid = (raw['product_id'] as num?)?.toInt();
+          final qty = (raw['quantity'] as num?)?.toDouble();
+          if (pid == null || qty == null || qty <= 0) continue;
+          await customUpdate(
+            'UPDATE local_products SET stock_quantity = MAX(0, ROUND(stock_quantity - ?, 3)) '
+            'WHERE id = ? AND track_inventory = 1',
+            variables: [Variable.withReal(qty), Variable.withInt(pid)],
+            updates: {localProducts},
+          );
+        }
+      });
 
   Future<List<PendingOrder>> pendingOrdersList() =>
       (select(pendingOrders)..orderBy([(t) => OrderingTerm(expression: t.createdAt)])).get();
