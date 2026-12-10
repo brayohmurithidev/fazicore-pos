@@ -556,7 +556,7 @@ function AppearanceSection() {
   const chrome = useThemeStore((s) => s.chrome)
   const setChrome = useThemeStore((s) => s.setChrome)
   const options: { id: 'dark' | 'light'; label: string; sub: string }[] = [
-    { id: 'dark', label: 'Dark', sub: 'Dark sidebar and top bar' },
+    { id: 'dark', label: 'Dark', sub: 'Dark sidebar and title bar' },
     { id: 'light', label: 'Light', sub: 'Bright and clean' },
   ]
   return (
@@ -576,7 +576,7 @@ function AppearanceSection() {
               <div className={`flex h-14 rounded-lg overflow-hidden border ${d ? 'border-gray-800' : 'border-gray-200'}`}>
                 <div className={`w-1/4 ${d ? 'bg-[#12151C]' : 'bg-white border-r border-gray-200'}`} />
                 <div className="flex-1 bg-gray-50">
-                  <div className={`h-3 ${d ? 'bg-[#12151C]' : 'bg-white border-b border-gray-200'}`} />
+                  <div className="h-3 bg-white border-b border-gray-200" />
                 </div>
               </div>
               <div className="mt-2 text-sm font-semibold text-gray-900">{o.label}</div>

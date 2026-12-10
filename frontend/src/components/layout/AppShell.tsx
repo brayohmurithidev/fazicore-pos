@@ -365,10 +365,10 @@ export function AppShell() {
       {/* Main */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0 bg-gray-50">
         {/* Topbar */}
-        <header className={cn('h-14 border-b flex items-center px-4 sm:px-5 gap-3 flex-shrink-0', dark ? 'bg-[#12151C] border-white/10' : 'bg-white border-gray-200')}>
+        <header className={'h-14 border-b flex items-center px-4 sm:px-5 gap-3 flex-shrink-0 bg-white border-gray-200'}>
           <button
             onClick={() => setMobileOpen(true)}
-            className={cn('md:hidden p-1.5 rounded-md', dark ? 'text-gray-300 hover:bg-white/10' : 'text-gray-600 hover:bg-gray-100')}
+            className="md:hidden p-1.5 rounded-md text-gray-600 hover:bg-gray-100"
           >
             <Menu size={17} />
           </button>
@@ -380,7 +380,7 @@ export function AppShell() {
               value={topSearch}
               onChange={(e) => setTopSearch(e.target.value)}
               placeholder="Search products…"
-              className={cn('w-full h-9 pl-9 pr-3 rounded-lg text-[13px] placeholder:text-gray-500 outline-none focus:ring-2 focus:ring-amber-500/40 transition-all', dark ? 'bg-white/5 text-gray-100 focus:bg-white/10' : 'bg-gray-100 text-gray-900 focus:bg-white')}
+              className="w-full h-9 pl-9 pr-3 rounded-lg text-[13px] placeholder:text-gray-500 outline-none focus:ring-2 focus:ring-amber-500/40 transition-all bg-gray-100 text-gray-900 focus:bg-white"
             />
           </form>
 
@@ -410,7 +410,7 @@ export function AppShell() {
             </div>
           )}
           <NotificationBell />
-          <div className={cn('w-px h-5', dark ? 'bg-white/10' : 'bg-gray-200')} />
+          <div className="w-px h-5 bg-gray-200" />
           <div
             ref={profileRef}
             className="relative"
@@ -423,11 +423,11 @@ export function AppShell() {
             >
               <Avatar className="w-8 h-8">
                 {user.photo_url && <AvatarImage src={user.photo_url} alt={user.name} />}
-                <AvatarFallback className="bg-amber-500/20 text-amber-300 text-xs font-bold">
+                <AvatarFallback className="bg-amber-100 text-amber-700 text-xs font-bold">
                   {user.avatar}
                 </AvatarFallback>
               </Avatar>
-              <span className={cn('hidden sm:inline text-[14px] font-semibold', dark ? 'text-white' : 'text-gray-900')}>{user.name.split(' ')[0]}</span>
+              <span className="hidden sm:inline text-[14px] font-semibold text-gray-900">{user.name.split(' ')[0]}</span>
               <RoleBadge role={user.role} />
             </div>
 
