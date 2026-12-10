@@ -39,7 +39,7 @@ function Kpi({ label, value, sub, icon: Icon, tint, onClick, trend }: {
             trend.up ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'
           }`}>
             {trend.up ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-            {Math.abs(trend.pct).toFixed(0)}%
+            {Math.abs(trend.pct) > 500 ? '500%+' : `${Math.abs(trend.pct).toFixed(0)}%`}
           </span>
         )}
       </div>
