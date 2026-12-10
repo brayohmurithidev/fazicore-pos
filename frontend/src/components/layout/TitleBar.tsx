@@ -3,12 +3,14 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Minus, Maximize2, Square, X, RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useOfflineStore } from '@/stores/offline'
+import { useThemeStore } from '@/stores/theme'
 
 export function TitleBar() {
   // Defer construction to render time — module-level call would throw in browser
   const win = useMemo(() => getCurrentWindow(), [])
   const [maximized, setMaximized] = useState(false)
   const pending = useOfflineStore((s) => s.syncStatus?.pending_count ?? 0)
+  const dark = useThemeStore((s) => s.chrome === 'dark')
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export function TitleBar() {
   return (
     <div
       data-tauri-drag-region
-      className="h-9 flex items-center flex-shrink-0 bg-[#0C0E13] border-b border-white/5 select-none z-50"
+      className={cn('h-9 flex items-center flex-shrink-0 border-b select-none z-50', dark ? 'bg-[#0C0E13] border-white/5' : 'bg-gray-100 border-gray-200')}
     >
       {/* Pending sync (left, only when something is waiting) */}
       <div data-tauri-drag-region className="flex items-center px-4 min-w-[160px] pointer-events-none">
@@ -46,9 +48,9 @@ export function TitleBar() {
 
       {/* Date and time (centre) */}
       <div data-tauri-drag-region className="flex-1 h-full flex items-center justify-center pointer-events-none">
-        <span className="text-[12px] font-medium text-gray-400 tabular-nums">
+        <span className={cn('text-[12px] font-medium tabular-nums', dark ? 'text-gray-400' : 'text-gray-500')}>
           {now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
-          <span className="mx-2 text-gray-600">·</span>
+          <span className={cn('mx-2', dark ? 'text-gray-600' : 'text-gray-400')}>·</span>
           {now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
         </span>
       </div>
@@ -63,7 +65,8 @@ export function TitleBar() {
           title="Minimize"
           className={cn(
             'w-10 h-full flex items-center justify-center',
-            'text-gray-500 hover:text-white hover:bg-white/10 transition-colors'
+            'text-gray-500 transition-colors',
+            dark ? 'hover:text-white hover:bg-white/10' : 'hover:text-gray-900 hover:bg-black/5'
           )}
         >
           <Minus size={12} />
@@ -73,7 +76,8 @@ export function TitleBar() {
           title={maximized ? 'Restore' : 'Maximize'}
           className={cn(
             'w-10 h-full flex items-center justify-center',
-            'text-gray-500 hover:text-white hover:bg-white/10 transition-colors'
+            'text-gray-500 transition-colors',
+            dark ? 'hover:text-white hover:bg-white/10' : 'hover:text-gray-900 hover:bg-black/5'
           )}
         >
           {maximized ? <Square size={11} /> : <Maximize2 size={11} />}
@@ -83,7 +87,7 @@ export function TitleBar() {
           title="Close"
           className={cn(
             'w-10 h-full flex items-center justify-center',
-            'text-gray-400 hover:text-white hover:bg-red-500 transition-colors'
+            'text-gray-500 hover:text-white hover:bg-red-500 transition-colors'
           )}
         >
           <X size={12} />

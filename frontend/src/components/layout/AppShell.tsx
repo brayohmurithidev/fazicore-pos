@@ -12,6 +12,7 @@ import { RoleBadge } from '@/components/shared/RoleBadge'
 import { NotificationBell } from '@/components/shared/NotificationBell'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
+import { useThemeStore } from '@/stores/theme'
 import { usePlanStore } from '@/stores/plan'
 import { useBranches, useDashboard, useOrgInfo, useClockOut, useSetOpeningFloat } from '@/lib/queries'
 import { useQueryClient } from '@tanstack/react-query'
@@ -93,6 +94,7 @@ export function AppShell() {
   const { data: orgInfo } = useOrgInfo()
   const seedFromOrg = useSettingsStore((s) => s.seedFromOrg)
   const shopName = useSettingsStore((s) => s.settings.businessName)
+  const dark = useThemeStore((s) => s.chrome === 'dark')
   const featureFlags = useFeatureFlags()
   const clockOutMutation = useClockOut()
   const setOpeningFloat = useSetOpeningFloat()
@@ -234,7 +236,8 @@ export function AppShell() {
       {/* Sidebar */}
       <aside
         className={cn(
-          'bg-[#12151C] text-gray-300 flex flex-col flex-shrink-0 transition-all duration-200 overflow-hidden',
+          dark ? 'bg-[#12151C] text-gray-300' : 'bg-white text-gray-600 border-r border-gray-200',
+          'flex flex-col flex-shrink-0 transition-all duration-200 overflow-hidden',
           'fixed inset-y-0 left-0 z-50 md:relative md:z-auto md:translate-x-0',
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
           collapsed ? 'w-72 md:w-[76px]' : 'w-72'
@@ -246,10 +249,10 @@ export function AppShell() {
           {!collapsed && (
             <div className="flex-1 min-w-0">
               <div className="text-[20px] font-extrabold tracking-tight leading-none">
-                <span className="text-white">fazi</span><span className="text-amber-400">store</span>
+                <span className={dark ? 'text-white' : 'text-gray-900'}>fazi</span><span className="text-amber-400">store</span>
               </div>
               <div
-                className="text-[13px] font-medium text-gray-400 mt-1.5 truncate"
+                className={cn('text-[13px] font-medium mt-1.5 truncate', dark ? 'text-gray-400' : 'text-gray-500')}
                 title={shopName || undefined}
               >
                 {shopName || 'Point of Sale & Inventory'}
@@ -280,8 +283,8 @@ export function AppShell() {
                     'relative w-full flex items-center gap-3.5 px-4 h-12 rounded-xl text-[15px] font-semibold transition-colors',
                     collapsed ? 'md:justify-center md:px-0' : '',
                     isActive
-                      ? 'bg-amber-500/15 text-amber-300'
-                      : 'text-gray-400 hover:bg-white/5 hover:text-white'
+                      ? (dark ? 'bg-amber-500/15 text-amber-300' : 'bg-amber-50 text-amber-700')
+                      : (dark ? 'text-gray-400 hover:bg-white/5 hover:text-white' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900')
                   )
                 }
               >
@@ -290,7 +293,7 @@ export function AppShell() {
                     {isActive && (
                       <span className="absolute -left-3 top-1/2 -translate-y-1/2 h-6 w-1 rounded-r-full bg-amber-400" />
                     )}
-                    <Icon size={22} className={cn('flex-shrink-0', isActive ? 'text-amber-400' : 'text-gray-500')} />
+                    <Icon size={22} className={cn('flex-shrink-0', isActive ? (dark ? 'text-amber-400' : 'text-amber-600') : 'text-gray-500')} />
                     {!collapsed && <span className="flex-1 whitespace-nowrap">{item.label}</span>}
                     {showBadge && !collapsed && (
                       <span className="bg-amber-500 text-[#12151C] text-[10px] font-bold px-1.5 py-px rounded-full">
@@ -308,18 +311,18 @@ export function AppShell() {
         </nav>
 
         {/* Shift + account */}
-        <div className="px-3 pt-3 pb-4 border-t border-white/5 space-y-2">
+        <div className={cn('px-3 pt-3 pb-4 border-t space-y-2', dark ? 'border-white/5' : 'border-gray-200')}>
           {/* Shift status */}
           {!collapsed && isClockedIn && clockDisplay && (
-            <div className="flex items-center justify-between rounded-xl bg-white/5 px-3 py-2">
-              <div className="flex items-center gap-2 text-[12px] text-gray-300 whitespace-nowrap">
+            <div className={cn('flex items-center justify-between rounded-xl px-3 py-2', dark ? 'bg-white/5' : 'bg-gray-100')}>
+              <div className={cn('flex items-center gap-2 text-[12px] whitespace-nowrap', dark ? 'text-gray-300' : 'text-gray-700')}>
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0" />
                 On shift · {clockDisplay}
               </div>
               <button
                 onClick={handleClockOut}
                 disabled={clockOutMutation.isPending}
-                className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 disabled:opacity-50 flex items-center gap-1 whitespace-nowrap"
+                className={cn('text-[11px] font-semibold disabled:opacity-50 flex items-center gap-1 whitespace-nowrap', dark ? 'text-amber-300 hover:text-amber-200' : 'text-amber-700 hover:text-amber-600')}
               >
                 <Clock size={10} />
                 Clock out
@@ -337,21 +340,21 @@ export function AppShell() {
             </Avatar>
             {!collapsed && (
               <div className="overflow-hidden flex-1 min-w-0">
-                <div className="text-[14px] font-semibold text-white truncate">{user.name}</div>
+                <div className={cn('text-[14px] font-semibold truncate', dark ? 'text-white' : 'text-gray-900')}>{user.name}</div>
                 <div className="text-[12px] text-gray-500 truncate capitalize">{branchName ?? user.role}</div>
               </div>
             )}
             <button
               onClick={handleLogout}
               title="Sign out"
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-white/5 hover:text-white transition-colors flex-shrink-0"
+              className={cn('w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 transition-colors flex-shrink-0', dark ? 'hover:bg-white/5 hover:text-white' : 'hover:bg-gray-100 hover:text-gray-900')}
             >
               <LogOut size={15} />
             </button>
             <button
               onClick={() => setCollapsed((v) => !v)}
               title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="hidden md:flex w-8 h-8 items-center justify-center rounded-lg text-gray-500 hover:bg-white/5 hover:text-white transition-colors flex-shrink-0"
+              className={cn('hidden md:flex w-8 h-8 items-center justify-center rounded-lg text-gray-500 transition-colors flex-shrink-0', dark ? 'hover:bg-white/5 hover:text-white' : 'hover:bg-gray-100 hover:text-gray-900')}
             >
               {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
             </button>
@@ -362,10 +365,10 @@ export function AppShell() {
       {/* Main */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0 bg-gray-50">
         {/* Topbar */}
-        <header className="h-14 bg-[#12151C] border-b border-white/10 flex items-center px-4 sm:px-5 gap-3 flex-shrink-0">
+        <header className={cn('h-14 border-b flex items-center px-4 sm:px-5 gap-3 flex-shrink-0', dark ? 'bg-[#12151C] border-white/10' : 'bg-white border-gray-200')}>
           <button
             onClick={() => setMobileOpen(true)}
-            className="md:hidden p-1.5 rounded-md text-gray-300 hover:bg-white/10"
+            className={cn('md:hidden p-1.5 rounded-md', dark ? 'text-gray-300 hover:bg-white/10' : 'text-gray-600 hover:bg-gray-100')}
           >
             <Menu size={17} />
           </button>
@@ -377,7 +380,7 @@ export function AppShell() {
               value={topSearch}
               onChange={(e) => setTopSearch(e.target.value)}
               placeholder="Search products…"
-              className="w-full h-9 pl-9 pr-3 rounded-lg bg-white/5 text-[13px] text-gray-100 placeholder:text-gray-500 outline-none focus:bg-white/10 focus:ring-2 focus:ring-amber-500/40 transition-all"
+              className={cn('w-full h-9 pl-9 pr-3 rounded-lg text-[13px] placeholder:text-gray-500 outline-none focus:ring-2 focus:ring-amber-500/40 transition-all', dark ? 'bg-white/5 text-gray-100 focus:bg-white/10' : 'bg-gray-100 text-gray-900 focus:bg-white')}
             />
           </form>
 
@@ -395,19 +398,19 @@ export function AppShell() {
           )}
 
           {isClockedIn && clockDisplay && (
-            <div className="hidden sm:flex items-center gap-1.5 text-[12px] text-gray-400">
+            <div className="hidden sm:flex items-center gap-1.5 text-[12px] text-gray-500">
               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span>In since {clockDisplay}</span>
             </div>
           )}
           {branchName && (
-            <div className="hidden sm:flex items-center gap-1.5 text-[12px] text-gray-400">
+            <div className="hidden sm:flex items-center gap-1.5 text-[12px] text-gray-500">
               <Building2 size={13} />
               <span>{branchName}</span>
             </div>
           )}
           <NotificationBell />
-          <div className="w-px h-5 bg-white/10" />
+          <div className={cn('w-px h-5', dark ? 'bg-white/10' : 'bg-gray-200')} />
           <div
             ref={profileRef}
             className="relative"
@@ -424,7 +427,7 @@ export function AppShell() {
                   {user.avatar}
                 </AvatarFallback>
               </Avatar>
-              <span className="hidden sm:inline text-[14px] font-semibold text-white">{user.name.split(' ')[0]}</span>
+              <span className={cn('hidden sm:inline text-[14px] font-semibold', dark ? 'text-white' : 'text-gray-900')}>{user.name.split(' ')[0]}</span>
               <RoleBadge role={user.role} />
             </div>
 

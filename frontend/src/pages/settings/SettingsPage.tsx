@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSettingsStore } from '@/stores/settings'
+import { useThemeStore } from '@/stores/theme'
 import {
   connectPrinter, forgetPort, getPort, getTauriPort, getAvailablePorts, getSystemPrinters, testPrint,
   connectBluetooth, forgetBluetooth, getBluetoothDevice,
@@ -551,6 +552,43 @@ function PrinterSetupSection() {
 
 // ── General tab ───────────────────────────────────────────────────────────────
 
+function AppearanceSection() {
+  const chrome = useThemeStore((s) => s.chrome)
+  const setChrome = useThemeStore((s) => s.setChrome)
+  const options: { id: 'dark' | 'light'; label: string; sub: string }[] = [
+    { id: 'dark', label: 'Dark', sub: 'Dark sidebar and top bar' },
+    { id: 'light', label: 'Light', sub: 'Bright and clean' },
+  ]
+  return (
+    <Section title="Appearance">
+      <div className="text-xs text-gray-400 mb-3">Applies to this device only.</div>
+      <div className="grid grid-cols-2 gap-3">
+        {options.map((o) => {
+          const on = chrome === o.id
+          const d = o.id === 'dark'
+          return (
+            <button
+              key={o.id}
+              type="button"
+              onClick={() => setChrome(o.id)}
+              className={`rounded-xl border-2 p-3 text-left transition-colors ${on ? 'border-amber-500 bg-amber-50/40' : 'border-gray-200 hover:border-gray-300'}`}
+            >
+              <div className={`flex h-14 rounded-lg overflow-hidden border ${d ? 'border-gray-800' : 'border-gray-200'}`}>
+                <div className={`w-1/4 ${d ? 'bg-[#12151C]' : 'bg-white border-r border-gray-200'}`} />
+                <div className="flex-1 bg-gray-50">
+                  <div className={`h-3 ${d ? 'bg-[#12151C]' : 'bg-white border-b border-gray-200'}`} />
+                </div>
+              </div>
+              <div className="mt-2 text-sm font-semibold text-gray-900">{o.label}</div>
+              <div className="text-xs text-gray-400">{o.sub}</div>
+            </button>
+          )
+        })}
+      </div>
+    </Section>
+  )
+}
+
 function GeneralTab() {
   const { settings, update } = useSettingsStore()
   const { user } = useAuthStore()
@@ -560,6 +598,7 @@ function GeneralTab() {
 
   return (
     <div className="p-4 sm:p-6 max-w-2xl">
+      <AppearanceSection />
       {isAdmin && <BusinessInfoSection />}
       <Section title="POS Behaviour">
         <Toggle label="Require Cashier PIN" sub="Cashier must enter PIN to start a shift" value={settings.requirePin} onChange={(v) => patch('requirePin', v)} locked={!isAdmin} lockedReason="Admin only" />

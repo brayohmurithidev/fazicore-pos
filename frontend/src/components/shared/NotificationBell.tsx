@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { useThemeStore } from '@/stores/theme'
 import { Bell, Package, AlertTriangle, X, ArrowRight } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useNotifications } from '@/lib/queries'
@@ -17,6 +18,7 @@ export function NotificationBell() {
 
   const lowCount = data?.low_stock_count ?? 0
   const outCount = data?.out_of_stock_count ?? 0
+  const dark = useThemeStore((s) => s.chrome === 'dark')
   const total = lowCount + outCount
   const hasUnread = total > 0 && (seenTotal === null || total > seenTotal)
 
@@ -50,9 +52,9 @@ export function NotificationBell() {
       <button
         ref={triggerRef}
         onClick={handleOpen}
-        className="relative flex items-center justify-center w-8 h-8 rounded-full hover:bg-white/10 transition-colors"
+        className={`relative flex items-center justify-center w-8 h-8 rounded-full transition-colors ${dark ? 'hover:bg-white/10' : 'hover:bg-gray-100'}`}
       >
-        <Bell size={18} className="text-gray-300" />
+        <Bell size={18} className={dark ? 'text-gray-300' : 'text-gray-500'} />
         {hasUnread && (
           <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
             {total > 9 ? '9+' : total}
