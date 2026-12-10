@@ -237,19 +237,19 @@ export function AppShell() {
           'bg-[#12151C] text-gray-300 flex flex-col flex-shrink-0 transition-all duration-200 overflow-hidden',
           'fixed inset-y-0 left-0 z-50 md:relative md:z-auto md:translate-x-0',
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
-          collapsed ? 'w-64 md:w-[72px]' : 'w-64'
+          collapsed ? 'w-72 md:w-[76px]' : 'w-72'
         )}
       >
         {/* Brand + shop */}
         <div className={cn('px-4 pt-5 pb-4 flex items-center gap-3 overflow-hidden', collapsed && 'md:justify-center md:px-0')}>
-          <img src="/assets/fazistore-icon.svg" alt="Fazistore POS" className="w-10 h-10 flex-shrink-0 rounded-xl ring-1 ring-white/10" />
+          <img src="/assets/fazistore-icon.svg" alt="Fazistore POS" className="w-11 h-11 flex-shrink-0 rounded-xl ring-1 ring-white/10" />
           {!collapsed && (
             <div className="flex-1 min-w-0">
-              <div className="text-[17px] font-extrabold tracking-tight leading-none">
+              <div className="text-[20px] font-extrabold tracking-tight leading-none">
                 <span className="text-white">fazi</span><span className="text-amber-400">store</span>
               </div>
               <div
-                className="text-[12px] font-medium text-gray-400 mt-1.5 truncate"
+                className="text-[13px] font-medium text-gray-400 mt-1.5 truncate"
                 title={shopName || undefined}
               >
                 {shopName || 'Point of Sale & Inventory'}
@@ -265,7 +265,7 @@ export function AppShell() {
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 px-3 py-2 overflow-y-auto space-y-0.5">
+        <nav className="flex-1 px-3 py-3 overflow-y-auto space-y-1">
           {allowedNav.map((item) => {
             const Icon = item.icon
             const showBadge = item.id === 'inventory' && lowStockCount > 0
@@ -277,7 +277,7 @@ export function AppShell() {
                 title={collapsed ? item.label : undefined}
                 className={({ isActive }) =>
                   cn(
-                    'relative w-full flex items-center gap-3 px-3 h-11 rounded-xl text-[14px] font-semibold transition-colors',
+                    'relative w-full flex items-center gap-3.5 px-4 h-12 rounded-xl text-[15px] font-semibold transition-colors',
                     collapsed ? 'md:justify-center md:px-0' : '',
                     isActive
                       ? 'bg-amber-500/15 text-amber-300'
@@ -290,7 +290,7 @@ export function AppShell() {
                     {isActive && (
                       <span className="absolute -left-3 top-1/2 -translate-y-1/2 h-6 w-1 rounded-r-full bg-amber-400" />
                     )}
-                    <Icon size={19} className={cn('flex-shrink-0', isActive ? 'text-amber-400' : 'text-gray-500')} />
+                    <Icon size={22} className={cn('flex-shrink-0', isActive ? 'text-amber-400' : 'text-gray-500')} />
                     {!collapsed && <span className="flex-1 whitespace-nowrap">{item.label}</span>}
                     {showBadge && !collapsed && (
                       <span className="bg-amber-500 text-[#12151C] text-[10px] font-bold px-1.5 py-px rounded-full">
@@ -337,8 +337,8 @@ export function AppShell() {
             </Avatar>
             {!collapsed && (
               <div className="overflow-hidden flex-1 min-w-0">
-                <div className="text-[13px] font-semibold text-white truncate">{user.name}</div>
-                <div className="text-[11px] text-gray-500 truncate capitalize">{branchName ?? user.role}</div>
+                <div className="text-[14px] font-semibold text-white truncate">{user.name}</div>
+                <div className="text-[12px] text-gray-500 truncate capitalize">{branchName ?? user.role}</div>
               </div>
             )}
             <button
@@ -362,10 +362,10 @@ export function AppShell() {
       {/* Main */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0 bg-gray-50">
         {/* Topbar */}
-        <header className="h-12 bg-white border-b border-gray-200 flex items-center px-4 sm:px-5 gap-3 flex-shrink-0">
+        <header className="h-14 bg-[#12151C] border-b border-white/10 flex items-center px-4 sm:px-5 gap-3 flex-shrink-0">
           <button
             onClick={() => setMobileOpen(true)}
-            className="md:hidden p-1.5 rounded-md text-gray-400 hover:bg-gray-100"
+            className="md:hidden p-1.5 rounded-md text-gray-300 hover:bg-white/10"
           >
             <Menu size={17} />
           </button>
@@ -377,7 +377,7 @@ export function AppShell() {
               value={topSearch}
               onChange={(e) => setTopSearch(e.target.value)}
               placeholder="Search products…"
-              className="w-full h-8 pl-9 pr-3 rounded-lg bg-gray-100 text-[13px] text-gray-700 placeholder:text-gray-400 outline-none focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all"
+              className="w-full h-9 pl-9 pr-3 rounded-lg bg-white/5 text-[13px] text-gray-100 placeholder:text-gray-500 outline-none focus:bg-white/10 focus:ring-2 focus:ring-amber-500/40 transition-all"
             />
           </form>
 
@@ -407,7 +407,7 @@ export function AppShell() {
             </div>
           )}
           <NotificationBell />
-          <div className="w-px h-4 bg-gray-200" />
+          <div className="w-px h-5 bg-white/10" />
           <div
             ref={profileRef}
             className="relative"
@@ -418,13 +418,13 @@ export function AppShell() {
               className="flex items-center gap-2 cursor-pointer select-none"
               onClick={toggleProfile}
             >
-              <Avatar className="w-7 h-7">
+              <Avatar className="w-8 h-8">
                 {user.photo_url && <AvatarImage src={user.photo_url} alt={user.name} />}
-                <AvatarFallback className="bg-gray-100 text-gray-700 text-xs font-bold">
+                <AvatarFallback className="bg-amber-500/20 text-amber-300 text-xs font-bold">
                   {user.avatar}
                 </AvatarFallback>
               </Avatar>
-              <span className="hidden sm:inline text-[13px] font-semibold text-gray-900">{user.name.split(' ')[0]}</span>
+              <span className="hidden sm:inline text-[14px] font-semibold text-white">{user.name.split(' ')[0]}</span>
               <RoleBadge role={user.role} />
             </div>
 
