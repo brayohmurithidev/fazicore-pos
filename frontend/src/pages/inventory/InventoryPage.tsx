@@ -1406,7 +1406,9 @@ function ProductDetailPane({ product, categories, onClose, onEdit, onAdjust, onD
               {product.barcode && <span>· {product.barcode}</span>}
             </div>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <StatusPill qty={product.stock_quantity} min={product.min_stock} />
+              {product.variant_count > 0
+                ? <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-600">{product.variant_count} variants</span>
+                : <StatusPill qty={product.stock_quantity} min={product.min_stock} />}
               {product.category_name && (
                 <Badge variant="outline" className="text-[11px] h-5 px-1.5">{product.category_name}</Badge>
               )}
@@ -2045,10 +2047,24 @@ function ProductsTab({ branchId }: { branchId?: number }) {
                       {!detailOpen && <TableCell className="text-right font-semibold text-sm">{fmtKES(p.price)}</TableCell>}
                       {!detailOpen && <TableCell className="text-right text-sm text-gray-500">{p.cost != null ? fmtKES(p.cost) : '—'}</TableCell>}
                       <TableCell className="text-right">
-                        <span className={`font-bold text-sm ${s.textCls}`}>{p.stock_quantity}</span>
-                        <span className="text-[11px] text-gray-400 ml-1">{p.unit}</span>
+                        {p.variant_count > 0 ? (
+                          <span className="text-xs text-gray-400">see variants</span>
+                        ) : (
+                          <>
+                            <span className={`font-bold text-sm ${s.textCls}`}>{p.stock_quantity}</span>
+                            <span className="text-[11px] text-gray-400 ml-1">{p.unit}</span>
+                          </>
+                        )}
                       </TableCell>
-                      <TableCell><StatusPill qty={p.stock_quantity} min={p.min_stock} /></TableCell>
+                      <TableCell>
+                        {p.variant_count > 0 ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-600">
+                            {p.variant_count} variants
+                          </span>
+                        ) : (
+                          <StatusPill qty={p.stock_quantity} min={p.min_stock} />
+                        )}
+                      </TableCell>
                       {!detailOpen && (
                         <TableCell>
                           {expDays === null ? <span className="text-gray-300 text-xs">—</span>
