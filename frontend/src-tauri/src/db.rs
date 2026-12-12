@@ -234,6 +234,29 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
             name        TEXT NOT NULL,
             created_at  TEXT NOT NULL
         );
+
+        -- Standalone mode: expenses and till shifts
+        CREATE TABLE IF NOT EXISTS local_expenses (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            category    TEXT NOT NULL,
+            amount      REAL NOT NULL,
+            description TEXT,
+            date        TEXT NOT NULL,
+            recorded_by INTEGER,
+            created_at  TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_expenses_date ON local_expenses(date);
+
+        CREATE TABLE IF NOT EXISTS local_shifts (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id       INTEGER NOT NULL,
+            user_name     TEXT,
+            clock_in      TEXT NOT NULL,
+            clock_out     TEXT,
+            date          TEXT NOT NULL,
+            opening_float REAL,
+            closing_cash  REAL
+        );
         ",
     )?;
 
@@ -994,6 +1017,192 @@ pub fn get_sync_status(conn: &Connection) -> SqlResult<SyncStatus> {
         products_last_sync: get_meta(conn, "products_last_sync")?,
         customers_last_sync: get_meta(conn, "customers_last_sync")?,
     })
+}
+
+// ── Standalone mode: expenses and shifts ─────────────────────────────────────
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct LocalExpense {
+    pub id: i64,
+    pub category: String,
+    pub amount: f64,
+    pub description: Option<String>,
+    pub date: String,
+    pub recorded_by: Option<i64>,
+    pub created_at: String,
+}
+
+fn expense_row(r: &rusqlite::Row) -> SqlResult<LocalExpense> {
+    Ok(LocalExpense {
+        id: r.get(0)?, category: r.get(1)?, amount: r.get(2)?, description: r.get(3)?,
+        date: r.get(4)?, recorded_by: r.get(5)?, created_at: r.get(6)?,
+    })
+}
+
+pub fn local_create_expense(
+    conn: &Connection, category: &str, amount: f64, description: Option<&str>, date: &str, by: Option<i64>,
+) -> SqlResult<LocalExpense> {
+    conn.execute(
+        "INSERT INTO local_expenses (category, amount, description, date, recorded_by, created_at)
+         VALUES (?1,?2,?3,?4,?5,?6)",
+        params![category, amount, description, date, by, Utc::now().to_rfc3339()],
+    )?;
+    let id = conn.last_insert_rowid();
+    conn.query_row(
+        "SELECT id, category, amount, description, date, recorded_by, created_at FROM local_expenses WHERE id=?1",
+        params![id], expense_row,
+    )
+}
+
+pub fn local_get_expenses(
+    conn: &Connection, from: Option<&str>, to: Option<&str>, category: Option<&str>,
+) -> SqlResult<Vec<LocalExpense>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, category, amount, description, date, recorded_by, created_at FROM local_expenses
+         WHERE (?1 IS NULL OR date >= ?1) AND (?2 IS NULL OR date <= ?2) AND (?3 IS NULL OR category = ?3)
+         ORDER BY date DESC, id DESC",
+    )?;
+    let rows = stmt.query_map(params![from, to, category], expense_row)?.collect::<SqlResult<Vec<_>>>()?;
+    Ok(rows)
+}
+
+pub fn local_update_expense(
+    conn: &Connection, id: i64, category: Option<&str>, amount: Option<f64>, description: Option<&str>, date: Option<&str>,
+) -> SqlResult<()> {
+    conn.execute(
+        "UPDATE local_expenses SET category = COALESCE(?2, category), amount = COALESCE(?3, amount),
+         description = COALESCE(?4, description), date = COALESCE(?5, date) WHERE id=?1",
+        params![id, category, amount, description, date],
+    )?;
+    Ok(())
+}
+
+pub fn local_delete_expense(conn: &Connection, id: i64) -> SqlResult<()> {
+    conn.execute("DELETE FROM local_expenses WHERE id=?1", params![id])?;
+    Ok(())
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct LocalShift {
+    pub id: i64,
+    pub user_id: i64,
+    pub user_name: Option<String>,
+    pub clock_in: String,
+    pub clock_out: Option<String>,
+    pub date: String,
+    pub opening_float: Option<f64>,
+    pub closing_cash: Option<f64>,
+    /// opening float + cash sales taken during the shift
+    pub expected_cash: f64,
+}
+
+const SHIFT_SELECT: &str = "SELECT s.id, s.user_id, s.user_name, s.clock_in, s.clock_out, s.date, s.opening_float, s.closing_cash,
+    COALESCE(s.opening_float, 0) + COALESCE((SELECT SUM(o.total)
+        FROM local_orders o WHERE o.payment_method = 'cash' AND o.cashier_id = s.user_id
+        AND o.created_at >= s.clock_in AND (s.clock_out IS NULL OR o.created_at <= s.clock_out)), 0)
+    FROM local_shifts s";
+
+fn shift_row(r: &rusqlite::Row) -> SqlResult<LocalShift> {
+    Ok(LocalShift {
+        id: r.get(0)?, user_id: r.get(1)?, user_name: r.get(2)?, clock_in: r.get(3)?, clock_out: r.get(4)?,
+        date: r.get(5)?, opening_float: r.get(6)?, closing_cash: r.get(7)?, expected_cash: r.get(8)?,
+    })
+}
+
+pub fn local_get_shift(conn: &Connection, id: i64) -> SqlResult<LocalShift> {
+    conn.query_row(&format!("{SHIFT_SELECT} WHERE s.id=?1"), params![id], shift_row)
+}
+
+/// Clock in. A shift already open for this person is reused, so a restart never double-books.
+pub fn local_clock_in(conn: &Connection, user_id: i64, user_name: &str, clock_in: &str, date: &str) -> SqlResult<LocalShift> {
+    let open: Option<i64> = conn
+        .query_row("SELECT id FROM local_shifts WHERE user_id=?1 AND clock_out IS NULL ORDER BY id DESC LIMIT 1",
+            params![user_id], |r| r.get(0)).ok();
+    let id = match open {
+        Some(id) => id,
+        None => {
+            conn.execute(
+                "INSERT INTO local_shifts (user_id, user_name, clock_in, date) VALUES (?1,?2,?3,?4)",
+                params![user_id, user_name, clock_in, date],
+            )?;
+            conn.last_insert_rowid()
+        }
+    };
+    local_get_shift(conn, id)
+}
+
+pub fn local_set_opening_float(conn: &Connection, id: i64, amount: f64) -> SqlResult<LocalShift> {
+    conn.execute("UPDATE local_shifts SET opening_float=?2 WHERE id=?1", params![id, amount])?;
+    local_get_shift(conn, id)
+}
+
+pub fn local_clock_out(conn: &Connection, id: i64, clock_out: &str, closing_cash: Option<f64>) -> SqlResult<LocalShift> {
+    conn.execute(
+        "UPDATE local_shifts SET clock_out=?2, closing_cash=?3 WHERE id=?1",
+        params![id, clock_out, closing_cash],
+    )?;
+    local_get_shift(conn, id)
+}
+
+pub fn local_get_shifts(conn: &Connection, for_date: Option<&str>) -> SqlResult<Vec<LocalShift>> {
+    let mut stmt = conn.prepare(&format!("{SHIFT_SELECT} WHERE (?1 IS NULL OR s.date = ?1) ORDER BY s.id DESC LIMIT 500"))?;
+    let rows = stmt.query_map(params![for_date], shift_row)?.collect::<SqlResult<Vec<_>>>()?;
+    Ok(rows)
+}
+
+#[cfg(test)]
+mod local_expense_shift_tests {
+    use super::*;
+
+    fn conn() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE local_orders (id TEXT PRIMARY KEY, total REAL NOT NULL, payment_method TEXT NOT NULL,
+               change_due REAL, cashier_id INTEGER, created_at TEXT NOT NULL);
+             CREATE TABLE local_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, amount REAL NOT NULL,
+               description TEXT, date TEXT NOT NULL, recorded_by INTEGER, created_at TEXT NOT NULL);
+             CREATE TABLE local_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, user_name TEXT,
+               clock_in TEXT NOT NULL, clock_out TEXT, date TEXT NOT NULL, opening_float REAL, closing_cash REAL);",
+        ).unwrap();
+        c
+    }
+
+    #[test]
+    fn expenses_filter_update_delete() {
+        let c = conn();
+        let a = local_create_expense(&c, "Rent", 500.0, None, "2026-12-01", Some(1)).unwrap();
+        local_create_expense(&c, "Fuel", 100.0, Some("van"), "2026-12-05", None).unwrap();
+        assert_eq!(local_get_expenses(&c, None, None, None).unwrap().len(), 2);
+        assert_eq!(local_get_expenses(&c, Some("2026-12-03"), None, None).unwrap().len(), 1);
+        assert_eq!(local_get_expenses(&c, None, None, Some("Rent")).unwrap().len(), 1);
+        local_update_expense(&c, a.id, None, Some(600.0), None, None).unwrap();
+        assert_eq!(local_get_expenses(&c, None, None, Some("Rent")).unwrap()[0].amount, 600.0);
+        local_delete_expense(&c, a.id).unwrap();
+        assert_eq!(local_get_expenses(&c, None, None, None).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn shift_reuses_open_shift_and_counts_cash_sales() {
+        let c = conn();
+        let s = local_clock_in(&c, 7, "Amina", "2026-12-10T08:00:00Z", "2026-12-10").unwrap();
+        assert_eq!(local_clock_in(&c, 7, "Amina", "2026-12-10T09:00:00Z", "2026-12-10").unwrap().id, s.id);
+        local_set_opening_float(&c, s.id, 1000.0).unwrap();
+        for (id, total, m, who, at) in [
+            ("a", 300.0, "cash", 7, "2026-12-10T09:00:00Z"),
+            ("b", 200.0, "mpesa", 7, "2026-12-10T09:30:00Z"),
+            ("c", 50.0, "cash", 8, "2026-12-10T09:40:00Z"),
+            ("d", 70.0, "cash", 7, "2026-12-11T09:40:00Z"),
+        ] {
+            c.execute("INSERT INTO local_orders (id,total,payment_method,cashier_id,created_at) VALUES (?1,?2,?3,?4,?5)",
+                params![id, total, m, who, at]).unwrap();
+        }
+        let out = local_clock_out(&c, s.id, "2026-12-10T17:00:00Z", Some(1290.0)).unwrap();
+        assert_eq!(out.expected_cash, 1300.0);
+        assert_eq!(out.closing_cash, Some(1290.0));
+        // after clock-out a new clock-in makes a fresh shift
+        assert_ne!(local_clock_in(&c, 7, "Amina", "2026-12-11T08:00:00Z", "2026-12-11").unwrap().id, s.id);
+        assert_eq!(local_get_shifts(&c, Some("2026-12-10")).unwrap().len(), 1);
+    }
 }
 
 #[cfg(test)]
