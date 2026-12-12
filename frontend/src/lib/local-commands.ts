@@ -205,3 +205,6 @@ export const localGetShifts = (forDate?: string) =>
 export const localReturnItems = (
   orderId: string, lines: { item_index: number; qty: number }[], reason: string | null, restock: boolean, returnedBy: number | null,
 ) => invoke<{ refund_amount: number; refund_method: string }>('local_return_items', { orderId, lines, reason, restock, returnedBy })
+
+export const localGetSetting = (key: string) => invoke<string | null>('local_get_setting', { key })
+export const localSetSetting = (key: string, value: string) => invoke<void>('local_set_setting', { key, value })

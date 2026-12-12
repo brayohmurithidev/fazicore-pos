@@ -27,7 +27,7 @@ import {
   localGetCustomers, localCreateCustomer, localUpdateCustomer,
   localGetOrders, localCommitOrder, localAdjustInventory,
   localCreateExpense, localGetExpenses, localUpdateExpense, localDeleteExpense,
-  localReturnItems, localVerifyPin,
+  localReturnItems, localVerifyPin, localGetSetting, localSetSetting,
   localClockIn, localSetOpeningFloat, localClockOut, localGetShifts,
   type LocalShift,
   localGetUsers, localCreateUser, localGetSalesReport,
@@ -829,11 +829,18 @@ export type PromotionInput = Omit<Promotion, 'id'>
 const promoCacheKey = (org: string) => `fazistore-promos:${org}`
 
 /** What the till applies. Cached on the device so offers still work offline. */
+// Standalone edition keeps its offers in the local database (inside backups)
+const LOCAL_PROMOS = 'promotions_v1'
+async function readLocalPromos(): Promise<Promotion[]> {
+  try { return JSON.parse((await localGetSetting(LOCAL_PROMOS)) ?? '[]') as Promotion[] } catch { return [] }
+}
+
 export function useCurrentPromotions(): Promotion[] {
   const orgSlug = useAuthStore((s) => s.orgSlug)
   const { data } = useQuery<Promotion[]>({
     queryKey: ['promotions', 'current', orgSlug],
     queryFn: async () => {
+      if (isLocalMode) return (await readLocalPromos()).filter((p) => p.is_active)
       const list: Promotion[] = await api.get('/promotions/current').then((r) => r.data)
       try { localStorage.setItem(promoCacheKey(orgSlug), JSON.stringify(list)) } catch { /* storage full or blocked */ }
       return list
@@ -851,15 +858,22 @@ export function useCurrentPromotions(): Promotion[] {
 export function usePromotions() {
   return useQuery<Promotion[]>({
     queryKey: ['promotions', 'all'],
-    queryFn: () => api.get('/promotions/').then((r) => r.data),
+    queryFn: () => isLocalMode ? readLocalPromos() : api.get('/promotions/').then((r) => r.data),
   })
 }
 
 export function useSavePromotion() {
   const qc = useQueryClient()
   return useMutation<Promotion, Error, { id?: number; body: PromotionInput }>({
-    mutationFn: ({ id, body }) =>
-      (id ? api.put(`/promotions/${id}`, body) : api.post('/promotions/', body)).then((r) => r.data),
+    mutationFn: async ({ id, body }) => {
+      if (isLocalMode) {
+        const all = await readLocalPromos()
+        const saved: Promotion = { ...body, id: id ?? (all.reduce((m, p) => Math.max(m, p.id), 0) + 1) }
+        await localSetSetting(LOCAL_PROMOS, JSON.stringify(id ? all.map((p) => (p.id === id ? saved : p)) : [...all, saved]))
+        return saved
+      }
+      return (id ? api.put(`/promotions/${id}`, body) : api.post('/promotions/', body)).then((r) => r.data)
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['promotions'] }),
   })
 }
@@ -867,7 +881,13 @@ export function useSavePromotion() {
 export function useDeletePromotion() {
   const qc = useQueryClient()
   return useMutation<void, Error, number>({
-    mutationFn: (id) => api.delete(`/promotions/${id}`).then(() => undefined),
+    mutationFn: async (id) => {
+      if (isLocalMode) {
+        await localSetSetting(LOCAL_PROMOS, JSON.stringify((await readLocalPromos()).filter((p) => p.id !== id)))
+        return
+      }
+      await api.delete(`/promotions/${id}`)
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['promotions'] }),
   })
 }
