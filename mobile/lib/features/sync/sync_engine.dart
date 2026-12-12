@@ -11,6 +11,7 @@ import '../../core/providers.dart';
 import '../printing/printer_service.dart';
 import '../sell/catalog_providers.dart';
 import 'catalog_delta.dart';
+import 'outbox.dart';
 import '../../core/qty.dart';
 
 const _kProductsSync = 'products_last_sync';
@@ -27,6 +28,8 @@ class SyncState {
   final bool isSyncing;
   final int pendingCount;
   final int failedCount;
+  final int outboxCount;
+  final int outboxRejected;
   final DateTime? productsLastSync;
   final DateTime? customersLastSync;
   final String? lastError;
@@ -35,6 +38,8 @@ class SyncState {
     this.isSyncing = false,
     this.pendingCount = 0,
     this.failedCount = 0,
+    this.outboxCount = 0,
+    this.outboxRejected = 0,
     this.productsLastSync,
     this.customersLastSync,
     this.lastError,
@@ -44,6 +49,8 @@ class SyncState {
     bool? isSyncing,
     int? pendingCount,
     int? failedCount,
+    int? outboxCount,
+    int? outboxRejected,
     DateTime? productsLastSync,
     DateTime? customersLastSync,
     String? lastError,
@@ -53,6 +60,8 @@ class SyncState {
         isSyncing: isSyncing ?? this.isSyncing,
         pendingCount: pendingCount ?? this.pendingCount,
         failedCount: failedCount ?? this.failedCount,
+        outboxCount: outboxCount ?? this.outboxCount,
+        outboxRejected: outboxRejected ?? this.outboxRejected,
         productsLastSync: productsLastSync ?? this.productsLastSync,
         customersLastSync: customersLastSync ?? this.customersLastSync,
         lastError: clearError ? null : (lastError ?? this.lastError),
@@ -76,11 +85,16 @@ class SyncController extends StateNotifier<SyncState> {
   Future<void> refreshStatus() async {
     final count = await _db.pendingCount();
     final failed = await _db.failedCount();
+    final box = Outbox(_db);
+    final waiting = (await box.pending()).length;
+    final refused = (await box.rejected()).length;
     final pAt = await _db.getMeta(_kProductsSync);
     final cAt = await _db.getMeta(_kCustomersSync);
     state = state.copyWith(
       pendingCount: count,
       failedCount: failed,
+      outboxCount: waiting,
+      outboxRejected: refused,
       productsLastSync: pAt != null ? DateTime.tryParse(pAt) : null,
       customersLastSync: cAt != null ? DateTime.tryParse(cAt) : null,
     );
@@ -103,6 +117,8 @@ class SyncController extends StateNotifier<SyncState> {
     String? error;
     try {
       await _pushPending();
+      final slug = await ref.read(secureStoreProvider).orgSlug;
+      if (slug != null) await Outbox(_db).flush(_api, slug);
       await _pullProducts();
       // Drift rows changed under these providers — force a fresh read on
       // next access instead of leaving screens stuck on whatever (possibly

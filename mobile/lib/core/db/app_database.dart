@@ -72,6 +72,7 @@ class SyncMeta extends Table {
 @DriftDatabase(tables: [LocalProducts, LocalCustomers, PendingOrders, SyncMeta])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'fazipos'));
+  AppDatabase.forTesting(super.e);
 
   @override
   int get schemaVersion => 2;

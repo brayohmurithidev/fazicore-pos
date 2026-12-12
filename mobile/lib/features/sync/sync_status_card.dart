@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../../core/providers.dart';
 import 'connectivity.dart';
+import 'outbox.dart';
 import 'sync_engine.dart';
 
 class SyncStatusCard extends ConsumerWidget {
@@ -46,6 +48,29 @@ class SyncStatusCard extends ConsumerWidget {
             const SizedBox(height: 8),
             _line('Pending sales', sync.pendingCount > 0 ? '${sync.pendingCount}' : 'None',
                 highlight: sync.pendingCount > 0),
+            if (sync.outboxCount > 0)
+              _line('Stock changes waiting', '${sync.outboxCount}', highlight: true),
+            if (sync.outboxRejected > 0)
+              InkWell(
+                onTap: () => _showRejected(context, ref),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Icon(Icons.error_outline, size: 18, color: Theme.of(context).colorScheme.error),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${sync.outboxRejected} change${sync.outboxRejected == 1 ? '' : 's'} could not be saved. Tap to review.',
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right, size: 18),
+                    ],
+                  ),
+                ),
+              ),
             if (sync.failedCount > 0)
               InkWell(
                 onTap: () => context.push('/failed-sales'),
@@ -77,6 +102,44 @@ class SyncStatusCard extends ConsumerWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  Future<void> _showRejected(BuildContext context, WidgetRef ref) async {
+    final box = Outbox(ref.read(appDatabaseProvider));
+    final items = await box.rejected();
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Changes that could not be saved'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final o in items)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text('${o['type']}: ${o['detail'] ?? 'Rejected'}'),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              for (final o in items) {
+                await box.dismissRejected(o['op_id'] as String);
+              }
+              await ref.read(syncControllerProvider.notifier).refreshStatus();
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('Clear'),
+          ),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Close')),
+        ],
       ),
     );
   }
