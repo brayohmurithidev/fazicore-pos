@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { isLocalMode } from '@/lib/local-mode'
 import { isTauri } from '@/hooks/useTauri'
+import { orQueue } from '@/stores/outbox'
 
 // Read from local SQLite when standalone (isLocalMode) or when a Tauri build is
 // offline — and fall back to local if a network call fails outright — so the
@@ -841,7 +842,7 @@ export function useAdjustInventory() {
   return useMutation({
     mutationFn: (data: Record<string, unknown>) => isLocalMode
       ? localAdjustInventory(data.product_id as number, data.qty_change as number)
-      : api.post('/inventory/adjust', data).then((r) => r.data),
+      : orQueue('stock.adjust', data, () => api.post('/inventory/adjust', data).then((r) => r.data)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['inventory'] })
       qc.invalidateQueries({ queryKey: ['products'] })
@@ -1299,7 +1300,7 @@ export function useCreateExpenditure() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (data: { category: string; amount: number; description?: string; date: string; branch_id?: number }) =>
-      api.post('/expenditures/', data).then((r) => r.data),
+      orQueue('expense.create', data, () => api.post('/expenditures/', data).then((r) => r.data)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['expenditures'] }),
   })
 }
