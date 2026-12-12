@@ -216,3 +216,7 @@ export const localSetSetting = (key: string, value: string) => invoke<void>('loc
 
 export const localUpdateCategory = (id: number, name: string) => invoke<void>('local_update_category', { id, name })
 export const localDeleteCategory = (id: number) => invoke<void>('local_delete_category', { id })
+
+export const localVoidOrder = (orderId: string, reason: string | null, voidedBy: number | null) =>
+  invoke<void>('local_void_order', { orderId, reason, voidedBy })
+export const localGetVoids = () => invoke<[string, string | null][]>('local_get_voids')

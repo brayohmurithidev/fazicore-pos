@@ -28,7 +28,7 @@ import {
   localGetCustomers, localCreateCustomer, localUpdateCustomer,
   localGetOrders, localCommitOrder, localAdjustInventory,
   localCreateExpense, localGetExpenses, localUpdateExpense, localDeleteExpense,
-  localUpdateCategory, localDeleteCategory,
+  localUpdateCategory, localDeleteCategory, localVoidOrder, localGetVoids,
   localReturnItems, localVerifyPin, localGetSetting, localSetSetting,
   localClockIn, localSetOpeningFloat, localClockOut, localGetShifts,
   type LocalShift,
@@ -124,19 +124,20 @@ function localCustomerToApi(c: LocalCustomer): ApiCustomer {
   }
 }
 
-function localOrderToApi(o: LocalOrder): ApiOrder {
+function localOrderToApi(o: LocalOrder, voids?: Map<string, string | null>): ApiOrder {
+  const voided = voids?.has(o.id) ?? false
   return {
     id: hashUUID(o.id), org_id: 0, branch_id: o.branch_id,
     order_number: o.id.slice(0, 8).toUpperCase(),
     customer_id: o.customer_id, cashier_id: o.cashier_id ?? 0, cashier_name: o.cashier_name,
-    status: 'completed', payment_method: o.payment_method as ApiOrder['payment_method'],
+    status: voided ? 'voided' : 'completed', payment_method: o.payment_method as ApiOrder['payment_method'],
     payment_status: 'paid', subtotal: o.subtotal, tax_amount: o.tax,
     discount_amount: o.discount, total: o.total,
     amount_paid: o.amount_tendered ?? o.total, change_given: o.change_due ?? 0,
     mpesa_ref: null, mpesa_amount: 0,
     cash_amount: o.payment_method === 'cash' ? (o.amount_tendered ?? o.total) : 0,
     credit_customer_name: null, credit_customer_phone: null,
-    notes: o.notes, voided_by: null, voided_at: null, void_reason: null,
+    notes: o.notes, voided_by: null, voided_at: voided ? o.created_at : null, void_reason: voids?.get(o.id) ?? null,
     edited_by: null, edited_at: null,
     items: o.items.map((it, idx) => ({
       id: idx + 1, product_id: it.product_id, product_name: it.name, product_sku: it.sku,
@@ -331,7 +332,9 @@ export function useDashboard(branchId?: number) {
     queryFn: async () => {
       if (isLocalMode) {
         const today = localDate()
-        const [orders, products] = await Promise.all([localGetOrders(5000, 0, today, today), localGetProducts()])
+        const [all, products, voidList] = await Promise.all([localGetOrders(5000, 0, today, today), localGetProducts(), localGetVoids()])
+        const gone = new Set(voidList.map(([id]) => id))
+        const orders = all.filter((o) => !gone.has(o.id))
         const pay: DashboardData['payment_breakdown'] = {}
         const sold = new Map<number, { product_id: number; product_name: string; qty_sold: number; revenue: number }>()
         for (const o of orders) {
@@ -712,7 +715,8 @@ export function useOrders(filters: OrderFilters | number = {}) {
       }),
       async () => {
         const saved = cachedSales()
-        const local = (await localGetOrders(params.limit, 0, params.date_from, params.date_to)).map(localOrderToApi)
+        const voids = new Map(await localGetVoids())
+        const local = (await localGetOrders(params.limit, 0, params.date_from, params.date_to)).map((o) => localOrderToApi(o, voids))
         const q = params.search?.trim().toLowerCase()
         const day = (o: ApiOrder) => o.created_at.slice(0, 10)
         const fromCache = saved.filter((o) =>
@@ -806,8 +810,22 @@ function invalidateOrderRelated(qc: ReturnType<typeof useQueryClient>) {
 export function useVoidOrder() {
   const qc = useQueryClient()
   return useMutation<ApiOrder, Error, { id: number; reason?: string; pin?: string }>({
-    mutationFn: ({ id, reason, pin }) =>
-      api.post(`/orders/${id}/void`, { reason, pin }).then((r) => r.data),
+    mutationFn: async ({ id, reason, pin }) => {
+      if (isLocalMode) {
+        const me = useAuthStore.getState().user
+        if (me?.role === 'cashier' || me?.role === 'stock') {
+          const bosses = (await localGetUsers()).filter((u) => u.is_active && (u.role === 'admin' || u.role === 'manager'))
+          let ok = false
+          for (const b of bosses) if (pin && await localVerifyPin(b.id, pin)) { ok = true; break }
+          if (!ok) throw new Error('Manager PIN is wrong')
+        }
+        const order = (await localGetOrders(5000, 0)).find((o) => hashUUID(o.id) === id)
+        if (!order) throw new Error('Sale not found')
+        await localVoidOrder(order.id, reason ?? null, Number(me?.id ?? 0) || null)
+        return localOrderToApi(order, new Map([[order.id, reason ?? null]]))
+      }
+      return api.post(`/orders/${id}/void`, { reason, pin }).then((r) => r.data)
+    },
     onSuccess: () => invalidateOrderRelated(qc),
   })
 }
