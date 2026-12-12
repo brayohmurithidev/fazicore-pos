@@ -580,6 +580,19 @@ fn local_returned_qty(db: tauri::State<DbState>, order_id: String) -> Result<Vec
     db::local_returned_qty(&conn, &order_id).map_err(|e| e.to_string())
 }
 
+/// Small settings kept in the same database file, so a backup carries them (standalone mode: offers)
+#[tauri::command]
+fn local_get_setting(db: tauri::State<DbState>, key: String) -> Result<Option<String>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::get_meta(&conn, &format!("setting:{key}")).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_set_setting(db: tauri::State<DbState>, key: String, value: String) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::set_meta(&conn, &format!("setting:{key}"), &value).map_err(|e| e.to_string())
+}
+
 // ── Branch server commands ────────────────────────────────────────────────────
 
 fn local_ip() -> Option<String> {
@@ -830,6 +843,8 @@ pub fn run() {
             local_get_shifts,
             local_return_items,
             local_returned_qty,
+            local_get_setting,
+            local_set_setting,
         ])
         .setup(|app| {
             // ── Init SQLite ──
