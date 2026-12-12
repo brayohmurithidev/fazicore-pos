@@ -1,3 +1,4 @@
+import { useBranchStore } from '@/stores/branch'
 import { useState, useMemo } from 'react'
 import { downloadTextFile } from '@/lib/download'
 import { Receipt, Undo2, Minus, Download, Search, X, TrendingUp, ShoppingCart, CreditCard, Printer, Pencil, Ban, Loader2, Trash2, Plus } from 'lucide-react'
@@ -617,7 +618,8 @@ export function SalesPage() {
   const [dateTo, setDateTo] = useState(todayISO())
   const [paymentMethod, setPaymentMethod] = useState('')
   const [search, setSearch] = useState('')
-  const [branchFilter, setBranchFilter] = useState<number | null>(null)
+  const branchFilter = useBranchStore((s) => s.branchId)
+  const setBranchFilter = useBranchStore((s) => s.setBranchId)
 
   const [selected, setSelected] = useState<ApiOrder | null>(null)
   const [voidTarget, setVoidTarget] = useState<ApiOrder | null>(null)

@@ -1,3 +1,4 @@
+import { useActiveBranchId } from '@/stores/branch'
 import { useNavigate } from 'react-router'
 import {
   Package, AlertTriangle, Building2, Receipt,
@@ -92,9 +93,7 @@ function isoDay(d: Date) {
 export function DashboardPage() {
   const { user } = useAuthStore()
   const navigate = useNavigate()
-  const isAdmin = user?.role === 'admin'
-  const userBranchId = user?.branch ? (Number(user.branch) || undefined) : undefined
-  const branchFilter = isAdmin ? undefined : userBranchId
+  const branchFilter = useActiveBranchId()
 
   const { data: dashData } = useDashboard(branchFilter)
   const { data: orders } = useOrders(6)

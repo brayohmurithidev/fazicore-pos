@@ -1,3 +1,4 @@
+import { useBranchStore } from '@/stores/branch'
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 import { StockTakeTab } from './StockTakeTab'
@@ -2815,7 +2816,9 @@ function NewTransferModal({ open, onClose, products, branches }: {
   open: boolean; onClose: () => void
   products: ApiProduct[]; branches: { id: number; name: string }[]
 }) {
-  const [fromBranch, setFromBranch] = useState('')
+  const user = useAuthStore((st) => st.user)
+  const ownBranch = user?.role !== 'admin' && user?.branch ? String(user.branch) : ''
+  const [fromBranch, setFromBranch] = useState(ownBranch)
   const [toBranch, setToBranch] = useState('')
   const [productId, setProductId] = useState('')
   const [qty, setQty] = useState('')
@@ -2824,6 +2827,9 @@ function NewTransferModal({ open, onClose, products, branches }: {
   const [error, setError] = useState('')
   const transfer = useInitiateTransfer()
 
+  // Only offer products the source branch actually holds
+  const { data: heldAtSource } = useProducts(undefined, undefined, fromBranch ? Number(fromBranch) : undefined)
+  const pickable = (fromBranch && heldAtSource ? heldAtSource.filter((p) => (p.stock_quantity ?? 0) > 0) : products)
   const selectedProduct = products.find((p) => p.id === Number(productId))
   // Stock actually held at the chosen source branch (not the all-branch total)
   const { data: sourceLocations = [] } = useProductInventory(Number(productId) || 0)
@@ -2845,11 +2851,11 @@ function NewTransferModal({ open, onClose, products, branches }: {
       )
     }
   }
-  const reset = () => { setFromBranch(''); setToBranch(''); setProductId(''); setQty(''); setNotes(''); setDone(false); setError(''); onClose() }
+  const reset = () => { setFromBranch(ownBranch); setToBranch(''); setProductId(''); setQty(''); setNotes(''); setDone(false); setError(''); onClose() }
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && reset()}>
-      <DialogContent className="sm:max-w-[460px]">
+      <DialogContent className="sm:max-w-[480px]">
         <DialogHeader><DialogTitle>Transfer Stock</DialogTitle></DialogHeader>
         {done ? (
           <div className="text-center py-6">
@@ -2860,40 +2866,39 @@ function NewTransferModal({ open, onClose, products, branches }: {
           </div>
         ) : (
           <div className="space-y-3.5 mt-1">
-            <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-end">
+            <div className="space-y-3">
               <div>
                 <Label className="mb-1.5 block text-xs text-gray-500">From Branch</Label>
-                <Select value={fromBranch} onValueChange={(v) => setFromBranch(v ?? '')}>
-                  <SelectTrigger>
+                <Select value={fromBranch} disabled={!!ownBranch} onValueChange={(v) => { setFromBranch(v ?? ''); setProductId('') }}>
+                  <SelectTrigger className="w-full">
                     <span className={fromBranch ? undefined : 'text-muted-foreground'}>
                       {fromBranch ? (branches.find((b) => String(b.id) === fromBranch)?.name ?? fromBranch) : 'Select'}
                     </span>
                   </SelectTrigger>
-                  <SelectContent>{branches.map((b) => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}</SelectContent>
+                  <SelectContent className="min-w-[var(--anchor-width)] w-max max-w-[90vw]">{branches.map((b) => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
-              <ArrowLeftRight size={18} className="text-gray-400 mb-2.5 flex-shrink-0" />
               <div>
                 <Label className="mb-1.5 block text-xs text-gray-500">To Branch</Label>
                 <Select value={toBranch} onValueChange={(v) => setToBranch(v ?? '')}>
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full">
                     <span className={toBranch ? undefined : 'text-muted-foreground'}>
                       {toBranch ? (branches.find((b) => String(b.id) === toBranch)?.name ?? toBranch) : 'Select'}
                     </span>
                   </SelectTrigger>
-                  <SelectContent>{branches.filter((b) => String(b.id) !== fromBranch).map((b) => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}</SelectContent>
+                  <SelectContent className="min-w-[var(--anchor-width)] w-max max-w-[90vw]">{branches.filter((b) => String(b.id) !== fromBranch).map((b) => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
             </div>
             <div>
               <Label className="mb-1.5 block text-xs text-gray-500">Product</Label>
               <Select value={productId} onValueChange={(v) => setProductId(v ?? '')}>
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <span className={productId ? undefined : 'text-muted-foreground'}>
                     {productId ? (selectedProduct?.name ?? 'Select product') : 'Select product'}
                   </span>
                 </SelectTrigger>
-                <SelectContent>{products.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name} ({p.stock_quantity} {p.unit})</SelectItem>)}</SelectContent>
+                <SelectContent className="min-w-[var(--anchor-width)] w-max max-w-[90vw]">{pickable.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name} ({p.stock_quantity} {p.unit})</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div>
@@ -3839,7 +3844,8 @@ export function InventoryPage() {
   const canStockTake = isManagerOrAbove || user?.role === 'stock'
   const hasSupplierMgmt = useFeature('supplier_management')
   const [tab, setTab] = useState<Tab>('products')
-  const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null)
+  const selectedBranchId = useBranchStore((s) => s.branchId)
+  const setSelectedBranchId = useBranchStore((s) => s.setBranchId)
 
   // Admins can pick a branch or view all; others are server-scoped to their branch
   const effectiveBranchId = isAdmin ? (selectedBranchId ?? undefined) : undefined
