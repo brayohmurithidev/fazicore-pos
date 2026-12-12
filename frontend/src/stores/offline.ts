@@ -21,6 +21,7 @@ export interface LocalProduct {
   track_inventory: boolean
   variant_count: number
   variants_json: string | null
+  units_json: string | null
 }
 
 export interface LocalCustomer {

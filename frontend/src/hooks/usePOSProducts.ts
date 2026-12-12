@@ -33,7 +33,7 @@ function localToApi(p: LocalProduct): ApiProduct {
     is_variant: false,
     variant_count: p.variant_count ?? 0,
     variants: p.variants_json ? JSON.parse(p.variants_json) : [],
-    units: [],
+    units: p.units_json ? JSON.parse(p.units_json) : [],
     created_at: '',
   }
 }

@@ -30,6 +30,7 @@ pub struct LocalProduct {
     pub is_local: bool,
     pub variant_count: i64,
     pub variants_json: Option<String>,
+    pub units_json: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -241,6 +242,12 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
     let _ = conn.execute_batch("ALTER TABLE products ADD COLUMN is_local INTEGER NOT NULL DEFAULT 0");
     let _ = conn.execute_batch("ALTER TABLE products ADD COLUMN variant_count INTEGER NOT NULL DEFAULT 0");
     let _ = conn.execute_batch("ALTER TABLE products ADD COLUMN variants_json TEXT");
+    // Selling units (crate, pack of 6…) used to be dropped on the way in. Products already
+    // cached have none, so when the column is first added, forget the catalogue cursor and
+    // the next sync pulls everything again.
+    if conn.execute_batch("ALTER TABLE products ADD COLUMN units_json TEXT").is_ok() {
+        let _ = conn.execute_batch("DELETE FROM sync_meta WHERE key LIKE '%_cursor'");
+    }
     let _ = conn.execute_batch("ALTER TABLE customers ADD COLUMN is_local INTEGER NOT NULL DEFAULT 0");
 
     Ok(())
@@ -353,6 +360,7 @@ fn row_to_product(row: &rusqlite::Row<'_>) -> rusqlite::Result<LocalProduct> {
         is_local: row.get::<_, i64>(16)? != 0,
         variant_count: row.get(17)?,
         variants_json: row.get(18)?,
+        units_json: row.get(19)?,
     })
 }
 
@@ -362,8 +370,8 @@ pub fn upsert_products(conn: &Connection, products: &[LocalProduct]) -> SqlResul
         "INSERT INTO products
             (id, name, price, cost, sku, barcode, unit, category_id, category_name,
              stock_quantity, min_stock, image_url, vat_rate, is_active, track_inventory,
-             variant_count, variants_json, last_updated)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
+             variant_count, variants_json, units_json, last_updated)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
          ON CONFLICT(id) DO UPDATE SET
              name=excluded.name, price=excluded.price, cost=excluded.cost,
              sku=excluded.sku, barcode=excluded.barcode, unit=excluded.unit,
@@ -375,6 +383,7 @@ pub fn upsert_products(conn: &Connection, products: &[LocalProduct]) -> SqlResul
              vat_rate=excluded.vat_rate,
              is_active=excluded.is_active, track_inventory=excluded.track_inventory,
              variant_count=excluded.variant_count, variants_json=excluded.variants_json,
+             units_json=excluded.units_json,
              last_updated=excluded.last_updated",
     )?;
     for p in products {
@@ -382,7 +391,7 @@ pub fn upsert_products(conn: &Connection, products: &[LocalProduct]) -> SqlResul
             p.id, p.name, p.price, p.cost, p.sku, p.barcode, p.unit,
             p.category_id, p.category_name, p.stock_quantity, p.min_stock,
             p.image_url, p.vat_rate, p.is_active as i64, p.track_inventory as i64,
-            p.variant_count, p.variants_json, now
+            p.variant_count, p.variants_json, p.units_json, now
         ])?;
     }
     Ok(())
@@ -393,7 +402,7 @@ pub fn get_products(conn: &Connection) -> SqlResult<Vec<LocalProduct>> {
         "SELECT id, name, price, cost, sku, barcode, unit, category_id, category_name,
                 stock_quantity, min_stock, image_url, local_image_path,
                 vat_rate, is_active, track_inventory, is_local,
-                COALESCE(variant_count, 0), variants_json
+                COALESCE(variant_count, 0), variants_json, units_json
          FROM products WHERE is_active = 1 ORDER BY name",
     )?;
     let rows = stmt.query_map([], row_to_product)?;
@@ -477,7 +486,7 @@ pub fn local_create_product(
         category_id, category_name: category_name.map(str::to_string),
         stock_quantity, min_stock, image_url: None, local_image_path: None,
         vat_rate, is_active: true, track_inventory, is_local: true,
-        variant_count: 0, variants_json: None,
+        variant_count: 0, variants_json: None, units_json: None,
     })
 }
 
@@ -1051,7 +1060,7 @@ mod offline_order_tests {
             id, name: format!("P{id}"), price: 1.0, cost: None, sku: None, barcode: None,
             unit: "kg".into(), category_id: None, category_name: None, stock_quantity: 1.5,
             min_stock: 0.0, image_url: None, local_image_path: None, vat_rate: 0.0,
-            is_active: true, track_inventory: true, is_local: false, variant_count: 0, variants_json: None,
+            is_active: true, track_inventory: true, is_local: false, variant_count: 0, variants_json: None, units_json: None,
         };
         upsert_products(&c, &[mk(1001), mk(1002), mk(1003)]).unwrap();
         delete_synced_products(&c, &[1001, local.id]).unwrap();
