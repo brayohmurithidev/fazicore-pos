@@ -7,11 +7,19 @@ import { useAuthStore } from '@/stores/auth'
 interface BranchState {
   branchId: number | null
   setBranchId: (id: number | null) => void
+  // The branch this till (device) belongs to. Used to shorten the login list.
+  deviceBranchId: number | null
+  setDeviceBranchId: (id: number | null) => void
 }
 
 export const useBranchStore = create<BranchState>()(
   persist(
-    (set) => ({ branchId: null, setBranchId: (branchId) => set({ branchId }) }),
+    (set) => ({
+      branchId: null,
+      setBranchId: (branchId) => set({ branchId }),
+      deviceBranchId: null,
+      setDeviceBranchId: (deviceBranchId) => set({ deviceBranchId }),
+    }),
     { name: 'fazi-active-branch' }
   )
 )

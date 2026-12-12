@@ -15,6 +15,8 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSettingsStore } from '@/stores/settings'
 import { useThemeStore } from '@/stores/theme'
+import { useBranchStore } from '@/stores/branch'
+import { useBranches } from '@/lib/queries'
 import {
   connectPrinter, forgetPort, getPort, getTauriPort, getAvailablePorts, getSystemPrinters, testPrint,
   connectBluetooth, forgetBluetooth, getBluetoothDevice,
@@ -589,6 +591,38 @@ function AppearanceSection() {
   )
 }
 
+function TillBranchSection() {
+  const { user } = useAuthStore()
+  const { data: branches = [] } = useBranches()
+  const deviceBranchId = useBranchStore((s) => s.deviceBranchId)
+  const setDeviceBranchId = useBranchStore((s) => s.setDeviceBranchId)
+  const active = branches.filter((b) => b.is_active !== false)
+  const canChange = user?.role === 'admin' || (user?.role === 'manager' && !user?.branch)
+  if (active.length < 2) return null
+  const current = active.find((b) => b.id === deviceBranchId)
+  return (
+    <Section title="This till's branch">
+      <div className="text-xs text-gray-400 mb-3">
+        The sign-in screen on this device lists this branch's staff first. Applies to this device only.
+      </div>
+      {canChange ? (
+        <select
+          value={deviceBranchId ?? ''}
+          onChange={(e) => setDeviceBranchId(e.target.value ? Number(e.target.value) : null)}
+          className="h-10 w-full max-w-xs rounded-lg border border-gray-200 bg-white px-3 text-sm focus:outline-none focus:border-amber-400"
+        >
+          <option value="">Not set (show recent staff)</option>
+          {active.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+      ) : (
+        <div className="text-sm text-gray-700">
+          {current ? current.name : 'Not set yet'} <span className="text-gray-400">· only an admin can change this</span>
+        </div>
+      )}
+    </Section>
+  )
+}
+
 function GeneralTab() {
   const { settings, update } = useSettingsStore()
   const { user } = useAuthStore()
@@ -599,6 +633,7 @@ function GeneralTab() {
   return (
     <div className="p-4 sm:p-6 max-w-2xl">
       <AppearanceSection />
+      <TillBranchSection />
       {isAdmin && <BusinessInfoSection />}
       <Section title="POS Behaviour">
         <Toggle label="Require Cashier PIN" sub="Cashier must enter PIN to start a shift" value={settings.requirePin} onChange={(v) => patch('requirePin', v)} locked={!isAdmin} lockedReason="Admin only" />

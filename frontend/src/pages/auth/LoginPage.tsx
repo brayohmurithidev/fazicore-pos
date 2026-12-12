@@ -4,6 +4,7 @@ import { ChevronLeft, Building2, Lock, AlertCircle, Loader2, Delete, HardDrive }
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { RoleBadge } from '@/components/shared/RoleBadge'
 import { useAuthStore } from '@/stores/auth'
+import { useBranchStore } from '@/stores/branch'
 import { useOfflineAuthStore, type CachedRosterUser } from '@/stores/offlineAuth'
 import { hashPin } from '@/lib/pinHash'
 import { useOrgUsers, usePinLogin, useClockIn } from '@/lib/queries'
@@ -346,6 +347,7 @@ export function LoginPage() {
 
 function OnlineLoginPage() {
 
+  const deviceBranchId = useBranchStore((st) => st.deviceBranchId)
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [selectedBranch, setSelectedBranch] = useState<{ id: string | number; name: string } | null>(null)
@@ -422,6 +424,11 @@ function OnlineLoginPage() {
     if (q) return allUsers.filter((u) => u.name.toLowerCase().includes(q))
     // Big team: show who signed in on this device lately, the rest behind "Show all staff"
     if (allUsers.length > LONG_LIST && !showAll) {
+      // A till pinned to a branch lists that branch's staff plus anyone not tied to a branch (owners, head managers)
+      if (deviceBranchId != null) {
+        const here = allUsers.filter((u) => u.branch_id === deviceBranchId || u.branch_id == null || u.role === 'admin')
+        if (here.length > 0) return here
+      }
       const recent = allUsers
         .filter((u) => lastLogin[String(u.id)])
         .sort((a, b) => (lastLogin[String(b.id)] ?? '').localeCompare(lastLogin[String(a.id)] ?? ''))
@@ -460,6 +467,11 @@ function OnlineLoginPage() {
 
   const doSuccessLogin = (user: User, accessToken: string, refreshToken: string) => {
     login(user, accessToken, refreshToken)
+    // First branch staff member to sign in here tells this till which branch it belongs to
+    const bs = useBranchStore.getState()
+    if (bs.deviceBranchId == null && user.role !== 'admin' && user.branch && Number(user.branch)) {
+      bs.setDeviceBranchId(Number(user.branch))
+    }
     clockIn.mutate(undefined, {
       onSuccess: (att) => setClockedIn(att.id, att.clock_in),
       onSettled: () => navigate(roleHome(user.role)),
