@@ -10,6 +10,7 @@ import { PrintPreviewModal } from '@/components/shared/PrintPreviewModal'
 import { UpdateBanner } from '@/components/shared/UpdateBanner'
 import { RoleBadge } from '@/components/shared/RoleBadge'
 import { NotificationBell } from '@/components/shared/NotificationBell'
+import { OutboxStatus } from '@/components/shared/OutboxStatus'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { useThemeStore } from '@/stores/theme'
@@ -398,6 +399,8 @@ export function AppShell() {
               </select>
             </div>
           )}
+
+          <OutboxStatus />
 
           {/* Global product search */}
           <form onSubmit={submitSearch} className={cn('hidden md:flex items-center relative flex-1 max-w-sm', location.pathname.startsWith('/pos') && '!hidden')}>
