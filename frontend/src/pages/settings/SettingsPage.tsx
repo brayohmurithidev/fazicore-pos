@@ -23,6 +23,7 @@ import {
 } from '@/lib/escpos'
 import { isTauriPortOpen } from '@/lib/tauri-serial'
 import { isTauri } from '@/hooks/useTauri'
+import { NeedsInternet } from '@/components/shared/NeedsInternet'
 import { backupNow, restoreFromBackup, lastBackup } from '@/lib/backup'
 import { invoke } from '@tauri-apps/api/core'
 import {
@@ -1966,6 +1967,7 @@ export function SettingsPage() {
 
         {/* Tab content */}
         <div key={tab} className="flex-1 overflow-y-auto animate-page-in">
+          {!['general', 'expenditures', 'promotions', 'attendance'].includes(tab) && <NeedsInternet what={TABS.find((t) => t.id === tab)?.label} />}
           {tab === 'general'     && <GeneralTab />}
           {tab === 'payments'    && <PaymentsTab />}
           {tab === 'users'       && <UsersPage />}

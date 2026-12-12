@@ -1,4 +1,5 @@
 import { useBranchStore } from '@/stores/branch'
+import { NeedsInternet } from '@/components/shared/NeedsInternet'
 import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
 import { useSearchParams } from 'react-router'
 import { StockTakeTab } from './StockTakeTab'
@@ -4039,6 +4040,7 @@ export function InventoryPage() {
       {tab === 'products' && <ProductsTab branchId={effectiveBranchId} />}
       {tab === 'stocktake' && canStockTake && <StockTakeTab branchId={effectiveBranchId} />}
       {tab === 'categories' && <CategoriesTab isAdmin={isAdmin} />}
+      {(tab === 'orders' || tab === 'transfers' || tab === 'suppliers') && <NeedsInternet what={tab === 'orders' ? 'Purchase orders' : tab === 'transfers' ? 'Transfers' : 'Suppliers'} />}
       {tab === 'orders' && <PurchaseOrdersTab products={catalog} branches={branches} />}
       {tab === 'transfers' && <TransfersTab products={catalog} branches={branches} />}
       {tab === 'suppliers' && <SuppliersTab />}
