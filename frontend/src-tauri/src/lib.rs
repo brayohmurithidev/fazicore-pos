@@ -605,6 +605,21 @@ fn local_delete_category(db: tauri::State<DbState>, id: i64) -> Result<(), Strin
     db::delete_local_category(&conn, id).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn local_void_order(db: tauri::State<DbState>, order_id: String, reason: Option<String>, voided_by: Option<i64>) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_void_order(&conn, &order_id, reason.as_deref(), voided_by).map_err(|e| match e {
+        rusqlite::Error::InvalidParameterName(m) => m,
+        other => other.to_string(),
+    })
+}
+
+#[tauri::command]
+fn local_get_voids(db: tauri::State<DbState>) -> Result<Vec<(String, Option<String>)>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_get_voids(&conn).map_err(|e| e.to_string())
+}
+
 // ── Branch server commands ────────────────────────────────────────────────────
 
 fn local_ip() -> Option<String> {
@@ -858,6 +873,8 @@ pub fn run() {
             local_get_setting,
             local_update_category,
             local_delete_category,
+            local_void_order,
+            local_get_voids,
             local_set_setting,
         ])
         .setup(|app| {
