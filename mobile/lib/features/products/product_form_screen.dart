@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/api_client.dart';
 import '../../core/features.dart';
+import '../../core/qty.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/app_select.dart';
 import '../../core/widgets/barcode_scanner_page.dart';
@@ -15,6 +16,7 @@ import '../manage/manage_repository.dart';
 import '../manage/plan_provider.dart';
 import '../sync/sync_engine.dart';
 import 'products_repository.dart';
+import 'products_screen.dart' show openManageVariants;
 
 /// Sentinel value for the inline "+ New category" option.
 const _kNewCategory = -999;
@@ -34,6 +36,12 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   late final _sku = TextEditingController(text: widget.product?.sku ?? '');
   late final _barcode = TextEditingController(text: widget.product?.barcode ?? '');
   late final _stock = TextEditingController();
+  late final _unit = TextEditingController(text: widget.product?.unit ?? 'piece');
+  late final _minStock = TextEditingController(
+      text: widget.product == null ? '' : parseQty(widget.product!.minStock).toString());
+  late bool _trackStock = widget.product?.trackInventory ?? true;
+  final List<_UnitDraft> _units = [];
+  final List<int> _removedUnitIds = [];
   late int? _categoryId = widget.product?.categoryId;
   XFile? _pickedImage; // newly chosen photo, uploaded on save
   bool _saving = false;
@@ -42,9 +50,26 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   bool get _isEdit => widget.product != null;
 
   @override
+  void initState() {
+    super.initState();
+    if (_isEdit) _loadUnits();
+  }
+
+  Future<void> _loadUnits() async {
+    try {
+      final list = await fetchProductUnits(ref, widget.product!.id);
+      if (!mounted) return;
+      setState(() => _units.addAll(list.map(_UnitDraft.fromInfo)));
+    } catch (_) {/* offline: the section just starts empty */}
+  }
+
+  @override
   void dispose() {
-    for (final c in [_name, _price, _cost, _sku, _barcode, _stock]) {
+    for (final c in [_name, _price, _cost, _sku, _barcode, _stock, _unit, _minStock]) {
       c.dispose();
+    }
+    for (final u in _units) {
+      u.dispose();
     }
     super.dispose();
   }
@@ -141,22 +166,37 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       setState(() => _error = 'Enter a valid price');
       return;
     }
+    for (final u in _units) {
+      final f = double.tryParse(u.factor.text.trim());
+      if (u.name.text.trim().isEmpty || f == null || f <= 1) {
+        setState(() => _error = 'Each extra unit needs a name and how many ${_unit.text.trim().isEmpty ? 'pieces' : _unit.text.trim()} it holds (more than 1)');
+        return;
+      }
+    }
     setState(() { _saving = true; _error = null; });
 
     final data = <String, dynamic>{
       'name': name,
       'price': price,
+      if (_unit.text.trim().isNotEmpty) 'unit': _unit.text.trim(),
+      'track_inventory': _trackStock,
+      if (_minStock.text.trim().isNotEmpty) 'min_stock': double.tryParse(_minStock.text.trim()) ?? 0,
       if (_cost.text.trim().isNotEmpty) 'cost': num.tryParse(_cost.text.trim()),
       'category_id': _categoryId,
       if (_sku.text.trim().isNotEmpty) 'sku': _sku.text.trim(),
       if (_barcode.text.trim().isNotEmpty) 'barcode': _barcode.text.trim(),
-      if (!_isEdit && _stock.text.trim().isNotEmpty) 'initial_stock': int.tryParse(_stock.text.trim()) ?? 0,
+      if (!_isEdit && _stock.text.trim().isNotEmpty) 'initial_stock': double.tryParse(_stock.text.trim()) ?? 0,
     };
 
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
       final id = await saveProduct(ref, id: widget.product?.id, data: data);
+      try {
+        await _saveUnits(id);
+      } catch (e) {
+        messenger.showSnackBar(SnackBar(content: Text('Product saved, but its units were not: ${apiError(e)}')));
+      }
       // Upload the photo (if any) once we have a product id.
       if (_pickedImage != null) {
         try {
@@ -172,6 +212,22 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       messenger.showSnackBar(SnackBar(content: Text(_isEdit ? 'Product updated' : 'Product added')));
     } catch (e) {
       if (mounted) setState(() { _saving = false; _error = apiError(e); });
+    }
+  }
+
+  Future<void> _saveUnits(int productId) async {
+    for (final id in _removedUnitIds) {
+      await deleteProductUnit(ref, productId, id);
+    }
+    for (final u in _units) {
+      final name = u.name.text.trim();
+      final factor = double.parse(u.factor.text.trim());
+      final price = double.tryParse(u.price.text.trim());
+      if (u.id == null) {
+        await createProductUnit(ref, productId, name: name, factor: factor, price: price);
+      } else {
+        await updateProductUnit(ref, productId, u.id!, name: name, factor: factor, price: price);
+      }
     }
   }
 
@@ -249,6 +305,61 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           _field(_sku, 'SKU (optional)'),
           _field(_barcode, 'Barcode (optional)', scan: true),
           if (!_isEdit) _field(_stock, 'Initial stock (optional)', number: true),
+          _sectionTitle('How it is sold'),
+          _field(_unit, 'Sold by (piece, kg, litre, bottle…)'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Keep track of stock'),
+            subtitle: const Text('Turn off for services or things you never run out of'),
+            value: _trackStock,
+            onChanged: (v) => setState(() => _trackStock = v),
+          ),
+          if (_trackStock) _field(_minStock, 'Warn me when stock is at or below', number: true),
+          _sectionTitle('Other ways to sell it'),
+          Text(
+            'For example a crate of 24 bottles, or a dozen. Stock stays in '
+            '${_unit.text.trim().isEmpty ? 'one unit' : _unit.text.trim()}; the cashier picks which one at checkout.',
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+          ),
+          const SizedBox(height: 8),
+          for (var i = 0; i < _units.length; i++)
+            _UnitEditor(
+              draft: _units[i],
+              baseUnit: _unit.text.trim().isEmpty ? 'piece' : _unit.text.trim(),
+              basePrice: num.tryParse(_price.text.trim()),
+              onRemove: () => setState(() {
+                final u = _units.removeAt(i);
+                if (u.id != null) _removedUnitIds.add(u.id!);
+                u.dispose();
+              }),
+              onChanged: () => setState(() {}),
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Add a unit (crate, dozen…)'),
+              onPressed: () => setState(() => _units.add(_UnitDraft())),
+            ),
+          ),
+          _sectionTitle('Variants'),
+          if (_isEdit)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.style_outlined),
+              title: Text(widget.product!.hasVariants ? 'Manage variants' : 'Set up variants'),
+              subtitle: const Text('Size, colour and other options, each with its own stock and price'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                final navigator = Navigator.of(context);
+                final product = widget.product!;
+                navigator.pop();
+                openManageVariants(navigator.context, product);
+              },
+            )
+          else
+            Text('Save the product first, then come back here to add sizes, colours and other variants.',
+                style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
           if (_error != null) ...[
             const SizedBox(height: 8),
             Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
@@ -273,6 +384,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       ),
     );
   }
+
+  Widget _sectionTitle(String t) => Padding(
+        padding: const EdgeInsets.only(top: 16, bottom: 8),
+        child: Text(t, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+      );
 
   Widget _field(TextEditingController c, String label, {bool number = false, String? prefix, bool scan = false}) {
     return Padding(
@@ -348,4 +464,106 @@ class _PhotoPicker extends StatelessWidget {
   }
 
   Widget _placeholder() => Icon(Icons.add_a_photo_outlined, color: Colors.grey.shade400, size: 36);
+}
+
+class _UnitDraft {
+  final int? id;
+  final TextEditingController name;
+  final TextEditingController factor;
+  final TextEditingController price;
+  _UnitDraft({this.id, String name = '', String factor = '', String price = ''})
+      : name = TextEditingController(text: name),
+        factor = TextEditingController(text: factor),
+        price = TextEditingController(text: price);
+
+  factory _UnitDraft.fromInfo(ProductUnitInfo u) => _UnitDraft(
+        id: u.id,
+        name: u.name,
+        factor: parseQty(u.factor).toString(),
+        price: u.price == null ? '' : u.price!.toStringAsFixed(0),
+      );
+
+  void dispose() {
+    name.dispose();
+    factor.dispose();
+    price.dispose();
+  }
+}
+
+class _UnitEditor extends StatelessWidget {
+  final _UnitDraft draft;
+  final String baseUnit;
+  final num? basePrice;
+  final VoidCallback onRemove;
+  final VoidCallback onChanged;
+  const _UnitEditor({
+    required this.draft,
+    required this.baseUnit,
+    required this.basePrice,
+    required this.onRemove,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final f = double.tryParse(draft.factor.text.trim());
+    final auto = (basePrice != null && f != null) ? 'Auto: KES ${(basePrice! * f).toStringAsFixed(0)}' : 'Optional';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.grey.shade300),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: draft.name,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Unit name (e.g. Crate)', border: OutlineInputBorder(), isDense: true),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: onRemove,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: draft.factor,
+                  onChanged: (_) => onChanged(),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                  decoration: InputDecoration(labelText: 'Holds how many $baseUnit', border: const OutlineInputBorder(), isDense: true),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: draft.price,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                  decoration: InputDecoration(
+                    labelText: 'Price',
+                    helperText: auto,
+                    prefixText: 'KES ',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

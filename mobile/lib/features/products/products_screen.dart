@@ -1089,3 +1089,13 @@ class _VariantStockSheetState extends ConsumerState<_VariantStockSheet> {
     );
   }
 }
+
+/// Opens the Size / Color setup for [product] (used from the product form too).
+void openManageVariants(BuildContext context, Product product) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (_) => _ManageVariantsSheet(product: product),
+  );
+}
