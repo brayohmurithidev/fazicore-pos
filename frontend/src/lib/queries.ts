@@ -71,15 +71,36 @@ function hashUUID(uuid: string): number {
   return Math.abs(h)
 }
 
+// Stock changes still waiting to be sent are added on top of the saved number when it is shown,
+// so a sync that pulls the server's older number can never undo them.
+function pendingStockDeltas(): Map<number, number> {
+  const m = new Map<number, number>()
+  for (const op of useOutboxStore.getState().ops) {
+    if (op.type !== 'stock.adjust') continue
+    const id = Number(op.payload.product_id)
+    const q = Number(op.payload.qty_change)
+    if (Number.isFinite(id) && Number.isFinite(q)) m.set(id, (m.get(id) ?? 0) + q)
+  }
+  return m
+}
+
 function localProductToApi(p: LocalProduct): ApiProduct {
+  const d = pendingStockDeltas()
+  const own = d.get(p.id as unknown as number) ?? 0
+  const variants: ApiProductVariant[] = p.variants_json ? JSON.parse(p.variants_json) : []
+  const vs = variants.map((v) => {
+    const dv = d.get(v.id as number)
+    return dv ? { ...v, stock_quantity: Math.max(0, Math.round((Number(v.stock_quantity) + dv) * 1000) / 1000) } : v
+  })
   return {
     id: p.id, name: p.name, description: null, sku: p.sku, barcode: p.barcode,
     price: p.price, cost: p.cost, category_id: p.category_id, category_name: p.category_name,
     image_url: p.local_image_path ?? p.image_url, unit: p.unit, vat_rate: p.vat_rate,
     expiry_date: null, min_stock: p.min_stock, is_active: p.is_active,
-    track_inventory: p.track_inventory, stock_quantity: p.stock_quantity,
+    track_inventory: p.track_inventory,
+    stock_quantity: own ? Math.max(0, Math.round((p.stock_quantity + own) * 1000) / 1000) : p.stock_quantity,
     parent_product_id: null, attributes: null, is_variant: false, variant_count: p.variant_count ?? 0,
-    variants: p.variants_json ? JSON.parse(p.variants_json) : [],
+    variants: vs,
     units: p.units_json ? JSON.parse(p.units_json) : [], created_at: '',
   }
 }
@@ -868,12 +889,7 @@ export function useAdjustInventory() {
     mutationFn: (data: Record<string, unknown>) => isLocalMode
       ? localAdjustInventory(data.product_id as number, data.qty_change as number)
       : orQueue('stock.adjust', data, () => api.post('/inventory/adjust', data).then((r) => r.data)),
-    onSuccess: async (res, vars) => {
-      // Saved for later: show the new number on this computer straight away. The server's own
-      // number replaces it on the next sync, once the change has been sent.
-      if (isTauri && res && typeof res === 'object' && 'queued' in res) {
-        try { await localAdjustInventory(vars.product_id as number, vars.qty_change as number) } catch { /* shown after sync */ }
-      }
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['inventory'] })
       qc.invalidateQueries({ queryKey: ['products'] })
       qc.invalidateQueries({ queryKey: ['offline-products-local'] })
