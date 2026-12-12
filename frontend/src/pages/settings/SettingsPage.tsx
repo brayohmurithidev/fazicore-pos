@@ -568,7 +568,7 @@ function BackupSection() {
     <Section title="Backup">
       <div className="text-xs text-gray-400 mb-3">
         Save a copy of everything on this computer to a USB stick or another drive. Do this weekly,
-        and before a computer is repaired or replaced.
+        and before a computer is repaired or replaced. The app also keeps a daily copy on this computer, which does not help if the disk fails.
         {last ? ` Last backup: ${new Date(last).toLocaleString()}.` : ' No backup made yet.'}
       </div>
       <div className="flex flex-wrap gap-2">
