@@ -7,6 +7,7 @@ import '../../core/api_client.dart';
 import '../../core/db/app_database.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../sync/sync_engine.dart';
 import 'cart_controller.dart';
 import 'cart_sheet.dart';
 import 'catalog_providers.dart';
@@ -60,7 +61,12 @@ class _SellScreenState extends ConsumerState<SellScreen> {
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () => ref.refresh(cachedProductsProvider.future),
+              onRefresh: () async {
+                await ref.read(syncControllerProvider.notifier).syncNow();
+                ref.invalidate(unitMetaProvider);
+                ref.invalidate(cachedProductsProvider);
+                await ref.read(cachedProductsProvider.future);
+              },
               child: products.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => ListView(children: [const SizedBox(height: 120), Center(child: Text(apiError(e)))]),
@@ -184,6 +190,8 @@ class _FilterRow extends ConsumerWidget {
 }
 
 Future<void> _onProductTap(BuildContext context, WidgetRef ref, LocalProduct p) async {
+  final unitRaw = (await ref.read(unitMetaProvider.future))[p.id] ?? const <Map<String, dynamic>>[];
+  if (!context.mounted) return;
   // Use watch result already present in the widget tree; fall back to read for
   // the rare case this is called before the provider has resolved.
   final metaAsync = ref.read(variantMetaProvider);
@@ -200,7 +208,7 @@ Future<void> _onProductTap(BuildContext context, WidgetRef ref, LocalProduct p) 
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
-        builder: (_) => _VariantPickerSheet(parent: p, variants: variants, ref: ref),
+        builder: (_) => _VariantPickerSheet(parent: p, variants: variants, ref: ref, units: unitRaw),
       );
       return;
     }
@@ -215,15 +223,14 @@ Future<void> _onProductTap(BuildContext context, WidgetRef ref, LocalProduct p) 
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
-          builder: (_) => _VariantPickerSheet(parent: p, variants: variants, ref: ref),
+          builder: (_) => _VariantPickerSheet(parent: p, variants: variants, ref: ref, units: unitRaw),
         );
         return;
       }
     }
   }
   // Sold in more than one unit (bottle / crate): ask which one.
-  final unitRaw = (await ref.read(unitMetaProvider.future))[p.id];
-  if (unitRaw != null && unitRaw.isNotEmpty) {
+  if (unitRaw.isNotEmpty) {
     if (!context.mounted) return;
     final units = unitsFor(p, unitRaw);
     final chosen = await showModalBottomSheet<SaleUnit>(
@@ -403,6 +410,7 @@ class _ProductGrid extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     final variantMeta = ref.watch(variantMetaProvider).valueOrNull;
     return GridView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
@@ -513,6 +521,7 @@ class _ProductList extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     final variantMeta = ref.watch(variantMetaProvider).valueOrNull;
     return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       itemCount: items.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
@@ -611,7 +620,9 @@ class _VariantPickerSheet extends StatefulWidget {
   final LocalProduct parent;
   final List<Map<String, dynamic>> variants;
   final WidgetRef ref;
-  const _VariantPickerSheet({required this.parent, required this.variants, required this.ref});
+  /// The parent's extra units (pack, crate...), applied to whichever variant is picked.
+  final List<Map<String, dynamic>> units;
+  const _VariantPickerSheet({required this.parent, required this.variants, required this.ref, this.units = const []});
 
   @override
   State<_VariantPickerSheet> createState() => _VariantPickerSheetState();
@@ -620,6 +631,16 @@ class _VariantPickerSheet extends StatefulWidget {
 class _VariantPickerSheetState extends State<_VariantPickerSheet> {
   final Map<String, String> _selected = {};
   int _qty = 1;
+  SaleUnit? _unit; // null = the variant's own unit
+
+  /// Ways to sell the chosen variant, base first.
+  List<SaleUnit> _unitsFor(Map<String, dynamic> v) {
+    final price = (v['price'] as num).toDouble();
+    return [
+      SaleUnit(id: null, name: widget.parent.unit, factor: 1, price: price),
+      for (final j in widget.units) SaleUnit.fromJson(j, price),
+    ]..sort((a, b) => a.factor.compareTo(b.factor));
+  }
 
   @override
   void initState() {
@@ -690,7 +711,10 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
     if (v == null || v.isEmpty) return;
     final stock = parseQty(v['stock_quantity']).floor();
     if (stock == 0) return;
-    final qty = _qty.clamp(1, stock);
+    final f = _unit?.factor ?? 1;
+    final maxQty = (stock / f).floor();
+    if (maxQty < 1) return;
+    final qty = _qty.clamp(1, maxQty);
 
     final synthetic = LocalProduct(
       id: v['id'] as int,
@@ -709,7 +733,7 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
       isActive: true,
       trackInventory: widget.parent.trackInventory,
     );
-    widget.ref.read(cartProvider.notifier).addWithQty(synthetic, qty);
+    widget.ref.read(cartProvider.notifier).addWithQty(synthetic, qty, _unit);
     Navigator.of(context).pop();
   }
 
@@ -719,7 +743,9 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
     final chosen = _chosenVariant;
     final chosenStock = parseQty(chosen?['stock_quantity']).floor();
     final canAdd = chosen != null && chosen.isNotEmpty && chosenStock > 0;
-    final cappedQty = canAdd ? _qty.clamp(1, chosenStock) : 1;
+    final unitFactor = _unit?.factor ?? 1;
+    final maxQty = canAdd ? (chosenStock / unitFactor).floor() : 0;
+    final cappedQty = canAdd && maxQty >= 1 ? _qty.clamp(1, maxQty) : 1;
 
     return DraggableScrollableSheet(
       expand: false,
@@ -789,6 +815,7 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
                                 ? () => setState(() {
                                       _selected[key] = val;
                                       _qty = 1;
+                                      _unit = null;
                                     })
                                 : null,
                             child: AnimatedContainer(
@@ -842,7 +869,7 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
                       ])),
                       Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                         Text(
-                          kes((chosen['price'] as num).toDouble()),
+                          kes(_unit?.price ?? (chosen['price'] as num).toDouble()),
                           style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.brand),
                         ),
@@ -854,6 +881,36 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
                       ]),
                     ]),
                   ),
+                  if (chosenStock > 0 && widget.units.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const Text('Sell by', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final u in _unitsFor(chosen))
+                        Builder(builder: (_) {
+                          final enough = chosenStock >= u.factor;
+                          final active = (_unit?.id) == u.id;
+                          return GestureDetector(
+                            onTap: enough ? () => setState(() { _unit = u.isBase ? null : u; _qty = 1; }) : null,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: active ? Colors.grey.shade900 : Colors.white,
+                                border: Border.all(color: active ? Colors.grey.shade900 : Colors.grey.shade300),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '${u.name} · ${kes(u.price)}',
+                                style: TextStyle(
+                                  color: active ? Colors.white : (enough ? Colors.black87 : Colors.grey.shade400),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                    ]),
+                  ],
                   if (chosenStock > 0) ...[
                     const SizedBox(height: 16),
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -874,7 +931,7 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
                       const SizedBox(width: 12),
                       _QtyButton(
                         icon: Icons.add,
-                        onTap: cappedQty < chosenStock ? () => setState(() => _qty = cappedQty + 1) : null,
+                        onTap: cappedQty < maxQty ? () => setState(() => _qty = cappedQty + 1) : null,
                       ),
                     ]),
                   ],
