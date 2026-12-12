@@ -1,0 +1,76 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from fastapi import HTTPException
+
+from app.api.v1 import sync_ops
+from app.api.v1.sync_ops import OpIn, OpsRequest, receive_ops
+from app.models.user import UserRole
+
+USER = SimpleNamespace(id=1, org_id=1, branch_id=1, role=UserRole.CASHIER)
+
+
+def _session(seen=()):
+    s = MagicMock()
+    s.add = MagicMock()
+    s.commit = AsyncMock()
+    s.rollback = AsyncMock()
+    res = MagicMock()
+    res.scalars.return_value = list(seen)
+    s.execute = AsyncMock(return_value=res)
+    return s
+
+
+def _ops(*pairs):
+    return OpsRequest(ops=[OpIn(op_id=i, type=t, payload=p) for i, t, p in pairs])
+
+
+@pytest.mark.asyncio
+async def test_duplicate_op_is_skipped(monkeypatch):
+    applied = AsyncMock()
+    monkeypatch.setattr(sync_ops, "_apply", applied)
+    out = await receive_ops(_ops(("op-00000001", "expense.create", {})), _session(seen=["op-00000001"]), USER)
+    assert out[0].status == "duplicate"
+    applied.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_applied_op_is_recorded_once(monkeypatch):
+    monkeypatch.setattr(sync_ops, "_apply", AsyncMock())
+    s = _session()
+    out = await receive_ops(_ops(("op-00000002", "expense.create", {})), s, USER)
+    assert out[0].status == "applied"
+    assert s.add.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_rejected_op_does_not_stop_the_batch(monkeypatch):
+    async def fake(op, session, user):
+        if op.op_id == "op-00000003":
+            raise HTTPException(status_code=403, detail="Only stock staff can change stock")
+
+    monkeypatch.setattr(sync_ops, "_apply", fake)
+    s = _session()
+    out = await receive_ops(
+        _ops(("op-00000003", "stock.adjust", {}), ("op-00000004", "expense.create", {})), s, USER
+    )
+    assert [o.status for o in out] == ["rejected", "applied"]
+    assert "stock staff" in out[0].detail
+    s.rollback.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_unknown_type_is_rejected():
+    s = _session()
+    out = await receive_ops(_ops(("op-00000005", "nope.nothing", {})), s, USER)
+    assert out[0].status == "rejected"
+    assert "Unknown" in out[0].detail
+
+
+@pytest.mark.asyncio
+async def test_shift_with_end_before_start_is_rejected():
+    s = _session()
+    payload = {"clock_in": "2026-12-12T10:00:00+00:00", "clock_out": "2026-12-12T09:00:00+00:00"}
+    out = await receive_ops(_ops(("op-00000006", "attendance.shift", payload)), s, USER)
+    assert out[0].status == "rejected"

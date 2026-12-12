@@ -63,3 +63,4 @@ __all__ = [
     "EtimsConfig",
     "EtimsSubmission",
 ]
+from app.models.sync_op import SyncOp
