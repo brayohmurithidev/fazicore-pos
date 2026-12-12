@@ -249,6 +249,17 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
         let _ = conn.execute_batch("DELETE FROM sync_meta WHERE key LIKE '%_cursor'");
     }
     let _ = conn.execute_batch("ALTER TABLE customers ADD COLUMN is_local INTEGER NOT NULL DEFAULT 0");
+    // One-time: variant stock inside cached parents could be stale (a variant's stock change did not
+    // refresh its parent). Forget the catalogue cursor once so the next sync pulls everything fresh.
+    let fixed: bool = conn
+        .query_row("SELECT 1 FROM sync_meta WHERE key = 'fix_variant_stock_v1'", [], |_| Ok(true))
+        .unwrap_or(false);
+    if !fixed {
+        let _ = conn.execute_batch(
+            "DELETE FROM sync_meta WHERE key LIKE '%_cursor';
+             INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('fix_variant_stock_v1', '1');",
+        );
+    }
 
     Ok(())
 }
