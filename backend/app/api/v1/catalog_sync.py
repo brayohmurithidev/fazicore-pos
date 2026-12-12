@@ -82,6 +82,22 @@ async def catalog_changes(
     deleted = {pid for pid, op in last_op.items() if op == DELETE}
     wanted = [pid for pid, op in last_op.items() if op != DELETE]
 
+    # A variant's stock lives on the variant, but devices show it through the parent's picker,
+    # so a change to a variant must send its parent too or the picker keeps stale stock.
+    if wanted:
+        parent_ids = set(
+            (
+                await session.execute(
+                    select(Product.parent_product_id).where(
+                        Product.org_id == org_id,
+                        Product.id.in_(wanted),
+                        Product.parent_product_id.is_not(None),
+                    )
+                )
+            ).scalars()
+        )
+        wanted = list(dict.fromkeys([*wanted, *sorted(parent_ids - set(wanted))]))
+
     products: list[Product] = []
     if wanted:
         products = list(
