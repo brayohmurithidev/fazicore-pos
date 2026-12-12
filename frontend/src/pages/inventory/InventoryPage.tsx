@@ -1,5 +1,5 @@
 import { useBranchStore } from '@/stores/branch'
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
 import { useSearchParams } from 'react-router'
 import { StockTakeTab } from './StockTakeTab'
 import { downloadTextFile, buildCSV, downloadXlsx, openPrintHtml } from '@/lib/download'
@@ -1727,23 +1727,32 @@ function ProductsTab({ branchId }: { branchId?: number }) {
     [products, selectedProduct]
   )
 
+  const effStock = (p: ApiProduct) =>
+    p.variant_count > 0 && (p.variants ?? []).length > 0
+      ? p.variants.reduce((n, v) => n + (v.stock_quantity ?? 0), 0)
+      : p.stock_quantity
   const filtered = useMemo(() => {
-    let list = products.filter((p) => p.is_active)
+    // Variants are shown under their parent, not as separate rows
+    let list = products.filter((p) => p.is_active && !p.is_variant)
     if (search) {
       const q = search.toLowerCase()
       list = list.filter((p) =>
         p.name.toLowerCase().includes(q) ||
         (p.sku?.toLowerCase().includes(q)) ||
         (p.barcode?.includes(q)) ||
-        (p.category_name?.toLowerCase().includes(q))
+        (p.category_name?.toLowerCase().includes(q)) ||
+        (p.variants ?? []).some((v) => v.name.toLowerCase().includes(q) || v.sku?.toLowerCase().includes(q) || v.barcode?.includes(q))
       )
     }
     if (catFilter !== 'all') list = list.filter((p) => p.category_id === Number(catFilter))
-    if (stockFilter === 'in-stock') list = list.filter((p) => p.stock_quantity > p.min_stock)
-    if (stockFilter === 'low') list = list.filter((p) => p.stock_quantity > 0 && p.stock_quantity <= p.min_stock)
-    if (stockFilter === 'out') list = list.filter((p) => p.stock_quantity === 0)
+    if (stockFilter === 'in-stock') list = list.filter((p) => effStock(p) > p.min_stock)
+    if (stockFilter === 'low') list = list.filter((p) => effStock(p) > 0 && effStock(p) <= p.min_stock)
+    if (stockFilter === 'out') list = list.filter((p) => effStock(p) === 0)
     return list
   }, [products, search, catFilter, stockFilter])
+  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  const toggleExpanded = (id: number) =>
+    setExpanded((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
 
   // Enforce the plan limit even offline (persisted via usePlanLimits).
   const { maxProducts } = usePlanLimits()
@@ -2000,15 +2009,17 @@ function ProductsTab({ branchId }: { branchId?: number }) {
                     </TableCell>
                   </TableRow>
                 ) : filtered.map((p, idx) => {
-                  const s = getStockStatus(p.stock_quantity, p.min_stock)
+                  const hasVariants = p.variant_count > 0 && (p.variants ?? []).length > 0
+                  const isOpen = hasVariants && (expanded.has(p.id) || !!search)
+                  const s = getStockStatus(hasVariants ? effStock(p) : p.stock_quantity, p.min_stock)
                   const isFocused = focusedIdx === idx
                   const isSelected = currentSelected?.id === p.id
                   const isChecked = selectedIds.has(p.id)
                   const catColor = categories.find((c) => c.id === p.category_id)?.color
                   const expDays = daysUntil(p.expiry_date)
                   return (
+                    <Fragment key={p.id}>
                     <TableRow
-                      key={p.id}
                       ref={isFocused ? focusedRowRef : undefined}
                       onClick={() => setSelectedProduct(isSelected ? null : p)}
                       className={`cursor-pointer transition-colors ${s.rowBorderCls} ${isSelected ? 'bg-amber-50 hover:bg-amber-50' : isFocused ? 'bg-gray-50' : s.rowBgCls + ' hover:bg-gray-50/80'}`}
@@ -2020,6 +2031,13 @@ function ProductsTab({ branchId }: { branchId?: number }) {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2.5">
+                          {hasVariants ? (
+                            <button title={isOpen ? 'Hide variants' : 'Show variants'}
+                              onClick={(e) => { e.stopPropagation(); toggleExpanded(p.id) }}
+                              className="p-0.5 -ml-1 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-700">
+                              {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                            </button>
+                          ) : <span className="w-[14px] -ml-1" />}
                           <div className="w-8 h-8 rounded-md flex-shrink-0 relative overflow-hidden">
                             <div className="w-full h-full rounded-md flex items-center justify-center text-white text-sm font-bold select-none"
                               style={{ background: catColor ?? '#9CA3AF' }}>
@@ -2092,6 +2110,34 @@ function ProductsTab({ branchId }: { branchId?: number }) {
                         </div>
                       </TableCell>
                     </TableRow>
+                    {isOpen && p.variants.filter((v) => v.is_active).map((v) => {
+                      const vs = getStockStatus(v.stock_quantity ?? 0, p.min_stock)
+                      const full = products.find((x) => x.id === v.id)
+                      return (
+                        <TableRow key={`v-${v.id}`}
+                          onClick={full ? () => setSelectedProduct(full) : undefined}
+                          className={`bg-gray-50/60 ${full ? 'cursor-pointer hover:bg-gray-100/70' : ''}`}>
+                          <TableCell />
+                          <TableCell>
+                            <div className="pl-10 min-w-0">
+                              <div className="text-sm text-gray-800 truncate max-w-[200px]">{v.name.startsWith(p.name) ? v.name.slice(p.name.length).replace(/^\s*-\s*/, '') || v.name : v.name}</div>
+                              <div className="text-[11px] text-gray-400">{v.sku ? `SKU: ${v.sku}` : '—'}</div>
+                            </div>
+                          </TableCell>
+                          {!detailOpen && <TableCell />}
+                          {!detailOpen && <TableCell className="text-right text-sm font-semibold">{fmtKES(v.price)}</TableCell>}
+                          {!detailOpen && <TableCell className="text-right text-sm text-gray-500">{v.cost != null ? fmtKES(v.cost) : '—'}</TableCell>}
+                          <TableCell className="text-right">
+                            <span className={`font-bold text-sm ${vs.textCls}`}>{v.stock_quantity ?? 0}</span>
+                            <span className="text-[11px] text-gray-400 ml-1">{p.unit}</span>
+                          </TableCell>
+                          <TableCell><StatusPill qty={v.stock_quantity ?? 0} min={p.min_stock} /></TableCell>
+                          {!detailOpen && <TableCell />}
+                          <TableCell />
+                        </TableRow>
+                      )
+                    })}
+                    </Fragment>
                   )
                 })}
               </TableBody>
@@ -3864,11 +3910,20 @@ export function InventoryPage() {
   const branches = rawBranches.map((b) => ({ id: b.id, name: b.name }))
   const isMultiBranch = rawBranches.length > 1
   const activeProducts = products.filter((p) => p.is_active)
-  const lowCount = activeProducts.filter((p) => p.stock_quantity > 0 && p.stock_quantity <= p.min_stock).length
-  const outCount = activeProducts.filter((p) => p.stock_quantity === 0).length
-  const criticalCount = activeProducts.filter((p) => p.min_stock > 0 && p.stock_quantity > 0 && p.stock_quantity < p.min_stock * 0.5).length
+  // Things that actually hold stock: a parent with variants is represented by its variants (same
+  // numbers online and offline), everything else by itself.
+  const stockables = activeProducts
+    .filter((p) => !p.is_variant)
+    .flatMap((p) =>
+      p.variant_count > 0 && (p.variants ?? []).length > 0
+        ? p.variants.filter((v) => v.is_active).map((v) => ({ name: `${p.name} - ${v.name}`, qty: v.stock_quantity ?? 0, min: p.min_stock, unitCost: v.cost ?? p.cost ?? v.price }))
+        : [{ name: p.name, qty: p.stock_quantity, min: p.min_stock, unitCost: p.cost ?? p.price }]
+    )
+  const lowCount = stockables.filter((p) => p.qty > 0 && p.qty <= p.min).length
+  const outCount = stockables.filter((p) => p.qty === 0).length
+  const criticalCount = stockables.filter((p) => p.min > 0 && p.qty > 0 && p.qty < p.min * 0.5).length
   const pendingPOs = orders.filter((o) => o.status === 'pending').length
-  const inventoryValue = activeProducts.reduce((s, p) => s + (p.cost ?? p.price) * p.stock_quantity, 0)
+  const inventoryValue = stockables.reduce((s, p) => s + p.unitCost * p.qty, 0)
 
   const TABS: { id: Tab; label: string; count?: number }[] = [
     { id: 'products', label: 'Products', count: activeProducts.length },
@@ -3940,7 +3995,7 @@ export function InventoryPage() {
             {outCount > 0 && <span className="font-bold text-red-700">{outCount} out of stock</span>}
             {criticalCount > 0 && <span className="font-semibold text-orange-700">{criticalCount} critical</span>}
             {lowCount > 0 && <span className="font-semibold text-amber-800">{lowCount} low stock</span>}
-            <span className="text-amber-700">— {activeProducts.filter((p) => p.stock_quantity <= p.min_stock).slice(0, 3).map((p) => p.name).join(', ')}{lowCount + outCount > 3 ? '…' : ''}</span>
+            <span className="text-amber-700">— {stockables.filter((p) => p.qty <= p.min).slice(0, 3).map((p) => p.name).join(', ')}{lowCount + outCount > 3 ? '…' : ''}</span>
           </div>
           <Button size="sm" variant="outline" className="border-amber-300 text-amber-900 hover:bg-amber-100 flex-shrink-0" onClick={() => setTab('reports')}>
             View Report
