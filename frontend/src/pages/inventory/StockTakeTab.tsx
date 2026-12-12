@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ClipboardList, Loader2, Search, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -6,6 +7,7 @@ import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { toast } from '@/lib/toast'
 import { useOfflineStore } from '@/stores/offline'
+import { isLocalMode } from '@/lib/local-mode'
 import { useOfflineCount, offlineCountAsApi } from '@/stores/offlineCount'
 import {
   useStockCounts, useStockCount, useStartStockCount, useSaveStockCounts,
@@ -20,7 +22,7 @@ const fmtQty = (n: number) => (Number.isInteger(n) ? String(n) : String(Number(n
 
 /** Count what is on the shelf; stock is only changed when you press "Update stock". */
 export function StockTakeTab({ branchId }: { branchId?: number }) {
-  const isOnline = useOfflineStore((s) => s.isOnline)
+  const isOnline = useOfflineStore((s) => s.isOnline) && !isLocalMode
   const offline = useOfflineCount()
   const [starting, setStarting] = useState(false)
   const { data: counts = [], isLoading } = useStockCounts()
@@ -33,10 +35,11 @@ export function StockTakeTab({ branchId }: { branchId?: number }) {
     return (
       <Card className="p-6 text-center">
         <ClipboardList className="mx-auto mb-3 text-amber-600" size={28} />
-        <h2 className="text-base font-bold text-gray-900">You are offline</h2>
+        <h2 className="text-base font-bold text-gray-900">{isLocalMode ? 'Count your stock' : 'You are offline'}</h2>
         <p className="mx-auto mt-1 max-w-md text-sm text-gray-500">
-          You can still count your stock. We use the numbers saved on this computer, and your counts are sent
-          and applied automatically when the internet is back.
+          {isLocalMode
+            ? 'Count what is on the shelf. When you press Update stock, the numbers on this computer are corrected.'
+            : 'You can still count your stock. We use the numbers saved on this computer, and your counts are sent and applied automatically when the internet is back.'}
         </p>
         <Button
           className="mx-auto mt-4 w-auto min-w-44 self-center"
@@ -44,7 +47,7 @@ export function StockTakeTab({ branchId }: { branchId?: number }) {
           onClick={async () => { setStarting(true); try { await offline.start(branchId ?? null) } finally { setStarting(false) } }}
         >
           {starting && <Loader2 size={14} className="mr-1 animate-spin" />}
-          Start offline stock take
+          {isLocalMode ? 'Start stock take' : 'Start offline stock take'}
         </Button>
       </Card>
     )
@@ -106,11 +109,12 @@ function OfflineCountScreen() {
   const c = useOfflineCount((s) => s.count)
   const { setCounts, finish, cancel } = useOfflineCount.getState()
   const [finishing, setFinishing] = useState(false)
+  const qc = useQueryClient()
   const complete = {
     isPending: finishing,
     mutate: (_: undefined, o: { onSuccess?: () => void; onError?: (e: unknown) => void }) => {
       setFinishing(true)
-      finish().then(() => o.onSuccess?.(), (e) => o.onError?.(e)).finally(() => setFinishing(false))
+      finish().then(() => { qc.invalidateQueries({ queryKey: ['products'] }); qc.invalidateQueries({ queryKey: ['inventory'] }); o.onSuccess?.() }, (e) => o.onError?.(e)).finally(() => setFinishing(false))
     },
   }
   const cancelObj = { isPending: false, mutate: (_: undefined, _o: unknown) => cancel() }
@@ -221,7 +225,7 @@ function CountView({ count, isLoading, save, complete, cancel, offline }: {
         <div>
           <p className="text-sm font-semibold text-gray-900">{countedNow} of {lines.length} products counted</p>
           <p className="text-xs text-gray-400">
-            {offline ? 'Offline: counted on this computer. It is sent when the internet is back. ' : ''}{saved ? 'All saved. You can leave and come back.' : 'Saving…'}
+            {offline && !isLocalMode ? 'Offline: counted on this computer. It is sent when the internet is back. ' : ''}{saved ? 'All saved. You can leave and come back.' : 'Saving…'}
           </p>
         </div>
         <div className="flex gap-2">
@@ -321,7 +325,7 @@ function CountView({ count, isLoading, save, complete, cancel, offline }: {
                 size="sm" disabled={complete.isPending}
                 onClick={() =>
                   complete.mutate(undefined, {
-                    onSuccess: () => { toast.success(offline ? 'Saved. Stock updates when the internet is back.' : 'Stock updated'); setReviewing(false) },
+                    onSuccess: () => { toast.success(offline && !isLocalMode ? 'Saved. Stock updates when the internet is back.' : 'Stock updated'); setReviewing(false) },
                     onError: (e) => toast.error(errMsg(e, 'Could not update stock')),
                   })
                 }
