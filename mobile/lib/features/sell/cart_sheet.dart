@@ -7,6 +7,8 @@ import '../../core/qty.dart';
 import '../../core/theme.dart';
 import '../promotions/promotion.dart';
 import 'cart_controller.dart';
+import 'catalog_providers.dart';
+import 'sale_unit.dart';
 import 'checkout_screen.dart';
 
 Future<void> showCartSheet(BuildContext context) {
@@ -192,7 +194,11 @@ class _LineRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(cartProvider.notifier);
     final discounted = line.discountPct > 0 || offer != null;
-    final atStockLimit = line.product.trackInventory && line.qty >= line.product.stockQuantity;
+    final cart = ref.watch(cartProvider);
+    final atStockLimit = line.product.trackInventory &&
+        cart.baseQtyOf(line.product.id) + line.factor > line.product.stockQuantity + 1e-9;
+    final rawUnits = ref.watch(unitMetaProvider).valueOrNull?[line.product.id];
+    final hint = rawUnits == null ? null : cheaperUnitHint(line, unitsFor(line.product, rawUnits));
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
@@ -207,7 +213,7 @@ class _LineRow extends ConsumerWidget {
                     Text(line.product.name,
                         maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w500)),
-                    Text('${kes(line.product.price)} each',
+                    Text(line.unit == null ? '${kes(line.unitPrice)} each' : '${kes(line.unitPrice)} / ${line.unitName}',
                         style: const TextStyle(color: Colors.grey, fontSize: 12)),
                     if (offer != null)
                       Text('${offer!.label} −${kes(offer!.amount)}',
@@ -219,12 +225,12 @@ class _LineRow extends ConsumerWidget {
               ),
               _QtyStepper(
                 qty: line.qty,
-                onDec: () => notifier.setQty(line.product.id, line.qty - 1),
-                onInc: atStockLimit ? null : () => notifier.add(line.product),
-                onTapQty: isMeasuredUnit(line.product.unit)
+                onDec: () => notifier.setQty(line.key, line.qty - 1),
+                onInc: atStockLimit ? null : () => notifier.add(line.product, line.unit),
+                onTapQty: line.unit == null && isMeasuredUnit(line.product.unit)
                     ? () async {
                         final v = await askQuantity(context, line.product.name, line.qty, line.product.unit);
-                        if (v != null) notifier.setQty(line.product.id, v);
+                        if (v != null) notifier.setQty(line.key, v);
                       }
                     : null,
               ),
@@ -257,10 +263,26 @@ class _LineRow extends ConsumerWidget {
                   style: const TextStyle(fontSize: 12)),
               onPressed: () async {
                 final v = await askPercent(context, line.product.name, line.discountPct);
-                if (v != null) notifier.setItemDiscount(line.product.id, v);
+                if (v != null) notifier.setItemDiscount(line.key, v);
               },
             ),
           ),
+          if (hint != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, top: 4),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => notifier.switchUnit(line.key, hint.unit, hint.count, hint.remainder),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: const Color(0xFFEEF2FF), borderRadius: BorderRadius.circular(6)),
+                  child: Text(
+                    'Switch to ${hint.count} ${hint.unit.name} — save ${kes(hint.saves)}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF4338CA)),
+                  ),
+                ),
+              ),
+            ),
           if (atStockLimit)
             const Padding(
               padding: EdgeInsets.only(left: 8, top: 2),

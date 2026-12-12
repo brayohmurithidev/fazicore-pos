@@ -47,7 +47,7 @@ void main() {
 
   group('Cart totals', () {
     Cart makeCart(List<CartLine> lines, {num cartPct = 0}) {
-      final map = {for (final l in lines) l.product.id: l};
+      final map = {for (final l in lines) l.key: l};
       return Cart(map, cartPct);
     }
 
@@ -113,13 +113,13 @@ void main() {
 
     test('add creates a line with qty 1', () {
       ctrl.add(_product());
-      expect(ctrl.state.lines[1]?.qty, 1);
+      expect(ctrl.state.lines['1:0']?.qty, 1);
     });
 
     test('add twice increments qty', () {
       ctrl.add(_product());
       ctrl.add(_product());
-      expect(ctrl.state.lines[1]?.qty, 2);
+      expect(ctrl.state.lines['1:0']?.qty, 2);
     });
 
     test('add different products creates separate lines', () {
@@ -130,36 +130,36 @@ void main() {
 
     test('setQty updates quantity', () {
       ctrl.add(_product());
-      ctrl.setQty(1, 5);
-      expect(ctrl.state.lines[1]?.qty, 5);
+      ctrl.setQty('1:0', 5);
+      expect(ctrl.state.lines['1:0']?.qty, 5);
     });
 
     test('setQty to 0 removes the line', () {
       ctrl.add(_product());
-      ctrl.setQty(1, 0);
-      expect(ctrl.state.lines.containsKey(1), isFalse);
+      ctrl.setQty('1:0', 0);
+      expect(ctrl.state.lines.containsKey('1:0'), isFalse);
     });
 
     test('setQty negative removes the line', () {
       ctrl.add(_product());
-      ctrl.setQty(1, -1);
-      expect(ctrl.state.lines.containsKey(1), isFalse);
+      ctrl.setQty('1:0', -1);
+      expect(ctrl.state.lines.containsKey('1:0'), isFalse);
     });
 
     test('remove deletes the line', () {
       ctrl.add(_product(id: 1));
       ctrl.add(_product(id: 2));
-      ctrl.remove(1);
-      expect(ctrl.state.lines.containsKey(1), isFalse);
-      expect(ctrl.state.lines.containsKey(2), isTrue);
+      ctrl.remove('1:0');
+      expect(ctrl.state.lines.containsKey('1:0'), isFalse);
+      expect(ctrl.state.lines.containsKey('2:0'), isTrue);
     });
 
     test('setItemDiscount clamps to 0–100', () {
       ctrl.add(_product());
-      ctrl.setItemDiscount(1, 150);
-      expect(ctrl.state.lines[1]?.discountPct, 100);
-      ctrl.setItemDiscount(1, -10);
-      expect(ctrl.state.lines[1]?.discountPct, 0);
+      ctrl.setItemDiscount('1:0', 150);
+      expect(ctrl.state.lines['1:0']?.discountPct, 100);
+      ctrl.setItemDiscount('1:0', -10);
+      expect(ctrl.state.lines['1:0']?.discountPct, 0);
     });
 
     test('setCartDiscount clamps to 0–100', () {

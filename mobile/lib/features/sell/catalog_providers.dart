@@ -67,3 +67,15 @@ class _VariantMeta {
   final Map<int, List<Map<String, dynamic>>> variants;
   const _VariantMeta(this.hasVariants, this.variants);
 }
+
+/// Extra units (crate, dozen...) of each product, from the last sync.
+final unitMetaProvider = FutureProvider.autoDispose<Map<int, List<Map<String, dynamic>>>>((ref) async {
+  final db = ref.watch(appDatabaseProvider);
+  final raw = await db.getMeta('unit_meta');
+  if (raw == null) return const {};
+  final j = jsonDecode(raw) as Map<String, dynamic>;
+  return {
+    for (final e in j.entries)
+      int.parse(e.key): (e.value as List).cast<Map<String, dynamic>>(),
+  };
+});

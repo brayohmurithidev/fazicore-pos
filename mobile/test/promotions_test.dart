@@ -99,7 +99,7 @@ void main() {
 
     test('offers flow into subtotal, total and the per-line discount', () {
       final line = CartLine(product(), 3);
-      final cart = Cart({1: line}, 0, [_p(type: 'buy_x_get_y', buyQty: 2, getQty: 1)]);
+      final cart = Cart({'1:0': line}, 0, [_p(type: 'buy_x_get_y', buyQty: 2, getQty: 1)]);
       expect(cart.offersTotal, 100); // buy 2 get 1 free on 3 x 100
       expect(cart.subtotal, 300 - cart.offersTotal);
       expect(cart.total, cart.subtotal);
@@ -107,7 +107,7 @@ void main() {
     });
 
     test('no offers means nothing changes', () {
-      final cart = Cart({1: CartLine(product(), 3)});
+      final cart = Cart({'1:0': CartLine(product(), 3)});
       expect(cart.total, 300);
       expect(cart.discountTotal, 0);
     });
