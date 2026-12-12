@@ -593,6 +593,18 @@ fn local_set_setting(db: tauri::State<DbState>, key: String, value: String) -> R
     db::set_meta(&conn, &format!("setting:{key}"), &value).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn local_update_category(db: tauri::State<DbState>, id: i64, name: String) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::update_local_category(&conn, id, &name).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_delete_category(db: tauri::State<DbState>, id: i64) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::delete_local_category(&conn, id).map_err(|e| e.to_string())
+}
+
 // ── Branch server commands ────────────────────────────────────────────────────
 
 fn local_ip() -> Option<String> {
@@ -844,6 +856,8 @@ pub fn run() {
             local_return_items,
             local_returned_qty,
             local_get_setting,
+            local_update_category,
+            local_delete_category,
             local_set_setting,
         ])
         .setup(|app| {

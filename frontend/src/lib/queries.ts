@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { isLocalMode } from '@/lib/local-mode'
+import { licenceBusiness } from '@/lib/licence'
 import { isTauri } from '@/hooks/useTauri'
 import { orQueue, isNoResponse, useOutboxStore } from '@/stores/outbox'
 import { useOfflineShiftStore } from '@/stores/offlineShift'
@@ -27,6 +28,7 @@ import {
   localGetCustomers, localCreateCustomer, localUpdateCustomer,
   localGetOrders, localCommitOrder, localAdjustInventory,
   localCreateExpense, localGetExpenses, localUpdateExpense, localDeleteExpense,
+  localUpdateCategory, localDeleteCategory,
   localReturnItems, localVerifyPin, localGetSetting, localSetSetting,
   localClockIn, localSetOpeningFloat, localClockOut, localGetShifts,
   type LocalShift,
@@ -294,7 +296,13 @@ export function useAttendanceList(forDate?: string) {
 export function useOrgInfo() {
   return useQuery<ApiOrgInfo>({
     queryKey: ['org-info'],
-    queryFn: () => api.get('/org/info').then((r) => r.data),
+    queryFn: async () => isLocalMode
+      ? ({
+          name: licenceBusiness() ?? 'Fazistore POS', slug: 'local', status: 'active', email: null, phone: null, country: 'KE',
+          max_branches: 1, max_users: 999, max_products: 999999, branch_count: 1, user_count: 1, active_product_count: 0,
+          currency: 'KES', custom_units: null,
+        } as ApiOrgInfo)
+      : api.get('/org/info').then((r) => r.data),
     staleTime: 30_000,
   })
 }
@@ -320,11 +328,34 @@ export function useOrgFeatures() {
 export function useDashboard(branchId?: number) {
   return useQuery<DashboardData>({
     queryKey: ['dashboard', branchId],
-    queryFn: () =>
-      api
+    queryFn: async () => {
+      if (isLocalMode) {
+        const today = localDate()
+        const [orders, products] = await Promise.all([localGetOrders(5000, 0, today, today), localGetProducts()])
+        const pay: DashboardData['payment_breakdown'] = {}
+        const sold = new Map<number, { product_id: number; product_name: string; qty_sold: number; revenue: number }>()
+        for (const o of orders) {
+          const b = (pay[o.payment_method] ??= { count: 0, total: 0 })
+          b.count += 1; b.total += o.total
+          for (const it of o.items) {
+            const t = sold.get(it.product_id) ?? { product_id: it.product_id, product_name: it.name, qty_sold: 0, revenue: 0 }
+            t.qty_sold += it.qty; t.revenue += it.subtotal
+            sold.set(it.product_id, t)
+          }
+        }
+        return {
+          today_revenue: orders.reduce((s, o) => s + o.total, 0),
+          today_transactions: orders.length,
+          payment_breakdown: pay,
+          low_stock_count: products.filter((p) => p.is_active && p.track_inventory && p.stock_quantity <= p.min_stock).length,
+          top_products: [...sold.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 5),
+        } as DashboardData
+      }
+      return api
         .get('/dashboard/', { params: branchId ? { branch_id: branchId } : {} })
-        .then((r) => r.data),
-    refetchInterval: 60_000,
+        .then((r) => r.data)
+    },
+    refetchInterval: isLocalMode ? false : 60_000,
   })
 }
 
@@ -524,7 +555,9 @@ export function useUpdateCategory() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: { name?: string; color?: string } }) =>
-      api.patch(`/categories/${id}`, data).then((r) => r.data),
+      isLocalMode
+        ? localUpdateCategory(id, data.name ?? '').then(() => ({ id, ...data }))
+        : api.patch(`/categories/${id}`, data).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['categories'] }),
   })
 }
@@ -532,7 +565,7 @@ export function useUpdateCategory() {
 export function useDeleteCategory() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api.delete(`/categories/${id}`).then((r) => r.data),
+    mutationFn: (id: number) => isLocalMode ? localDeleteCategory(id) : api.delete(`/categories/${id}`).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['categories'] })
       qc.invalidateQueries({ queryKey: ['products'] })
@@ -1344,8 +1377,18 @@ export function useNotifications(opts?: { branchId?: number; enabled?: boolean }
   const enabled = opts?.enabled ?? true
   return useQuery<ApiNotifications>({
     queryKey: ['notifications', branchId],
-    queryFn: () =>
-      api.get('/org/notifications', { params: branchId ? { branch_id: branchId } : {} }).then((r) => r.data),
+    queryFn: async () => {
+      if (isLocalMode) {
+        const items = (await localGetProducts()).filter((p) => p.is_active && p.track_inventory && p.stock_quantity <= p.min_stock)
+        const row = (p: (typeof items)[number], type: string) => ({
+          type, product_id: p.id, product_name: p.name, current_stock: p.stock_quantity, min_stock: p.min_stock, branch_id: null, branch_name: null,
+        })
+        const out = items.filter((p) => p.stock_quantity <= 0).map((p) => row(p, 'out_of_stock'))
+        const low = items.filter((p) => p.stock_quantity > 0).map((p) => row(p, 'low_stock'))
+        return { low_stock: low, out_of_stock: out, low_stock_count: low.length, out_of_stock_count: out.length } as ApiNotifications
+      }
+      return api.get('/org/notifications', { params: branchId ? { branch_id: branchId } : {} }).then((r) => r.data)
+    },
     refetchInterval: 120_000,
     staleTime: 60_000,
     enabled,
