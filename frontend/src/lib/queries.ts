@@ -76,7 +76,9 @@ function localProductToApi(p: LocalProduct): ApiProduct {
     image_url: p.local_image_path ?? p.image_url, unit: p.unit, vat_rate: p.vat_rate,
     expiry_date: null, min_stock: p.min_stock, is_active: p.is_active,
     track_inventory: p.track_inventory, stock_quantity: p.stock_quantity,
-    parent_product_id: null, attributes: null, is_variant: false, variant_count: 0, variants: [], units: [], created_at: '',
+    parent_product_id: null, attributes: null, is_variant: false, variant_count: p.variant_count ?? 0,
+    variants: p.variants_json ? JSON.parse(p.variants_json) : [],
+    units: p.units_json ? JSON.parse(p.units_json) : [], created_at: '',
   }
 }
 

@@ -27,6 +27,9 @@ export interface LocalProduct {
   is_active: boolean
   track_inventory: boolean
   is_local: boolean
+  variant_count?: number | null
+  variants_json?: string | null
+  units_json?: string | null
 }
 
 export interface LocalCustomer {
