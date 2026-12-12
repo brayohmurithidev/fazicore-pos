@@ -17,6 +17,7 @@ import { FullscreenKeys } from '@/components/desktop/FullscreenKeys'
 import { TitleBar } from '@/components/layout/TitleBar'
 import { isTauri } from '@/hooks/useTauri'
 import { useAuthStore } from '@/stores/auth'
+import { LicenceGate } from '@/components/licence/LicenceGate'
 import type { Role } from '@/types'
 
 function roleHome(role: string): string {
@@ -96,7 +97,9 @@ export default function App() {
     <>
       {import.meta.env.DEV && <DevApiCheck />}
       <FullscreenKeys />
-      <RouterProvider router={router} />
+      <LicenceGate>
+        <RouterProvider router={router} />
+      </LicenceGate>
     </>
   )
 }
