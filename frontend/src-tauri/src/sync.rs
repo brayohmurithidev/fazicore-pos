@@ -51,6 +51,8 @@ struct ApiProductRaw {
     variant_count: i64,
     #[serde(default)]
     variants: Vec<serde_json::Value>,
+    #[serde(default)]
+    units: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -105,6 +107,11 @@ impl From<ApiProductRaw> for LocalProduct {
         } else {
             serde_json::to_string(&r.variants).ok()
         };
+        let units_json = if r.units.is_empty() {
+            None
+        } else {
+            serde_json::to_string(&r.units).ok()
+        };
         LocalProduct {
             id: r.id,
             name: r.name,
@@ -125,6 +132,7 @@ impl From<ApiProductRaw> for LocalProduct {
             is_local: false,
             variant_count: r.variant_count,
             variants_json,
+            units_json,
         }
     }
 }

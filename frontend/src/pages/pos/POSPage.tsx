@@ -360,8 +360,30 @@ function ProductTile({
 
 // ── Cart row ──────────────────────────────────────────────────────────────────
 
-function CartItemRow({ item, offer, maxQty, catColor, onQty, onRemove, onItemDiscount, discountLimit, onDiscountExceedsLimit, canDiscount = true }: {
+// Cheaper bigger unit the cashier could switch this line to (e.g. 24 bottles -> 1 crate)
+function cheaperUnitHint(item: CartItem) {
+  const cur = item.selectedUnit.conversion_factor
+  const baseQty = round3(item.qty * cur)
+  const perBase = item.price / cur
+  let best: { unit: ProductUnitLite; count: number; rem: number; saves: number } | null = null
+  for (const u of item.units ?? []) {
+    if (u.conversion_factor <= cur || u.id === item.selectedUnit.id) continue
+    if (Math.round((u.conversion_factor / cur) * 1000) % 1000 !== 0) continue
+    const count = Math.floor(baseQty / u.conversion_factor)
+    if (count < 1) continue
+    const unitPrice = u.price ?? perBase * u.conversion_factor
+    const saves = Math.round(count * u.conversion_factor * perBase - count * unitPrice)
+    if (saves > 0 && (!best || saves > best.saves)) {
+      best = { unit: u, count, rem: round3((baseQty - count * u.conversion_factor) / cur), saves }
+    }
+  }
+  return best
+}
+type ProductUnitLite = { id: number | null; name: string; abbreviation: string | null; conversion_factor: number; price: number | null }
+
+function CartItemRow({ item, offer, maxQty, catColor, onQty, onRemove, onItemDiscount, onSwitchUnit, discountLimit, onDiscountExceedsLimit, canDiscount = true }: {
   item: CartItem; offer?: LineOffer; maxQty: number; catColor: string
+  onSwitchUnit?: (id: string, unitId: number | null, count: number, rem: number) => void
   onQty: (id: string, qty: number) => void
   onRemove: (id: string) => void
   onItemDiscount: (id: string, pct: number) => void
@@ -412,6 +434,7 @@ function CartItemRow({ item, offer, maxQty, catColor, onQty, onRemove, onItemDis
   const lineDiscount = item.itemDiscount > 0 ? Math.round(lineTotal * item.itemDiscount / 100) : 0
   const offerAmt = offer?.amount ?? 0
   const lineNet = lineTotal - lineDiscount - offerAmt
+  const hint = onSwitchUnit ? cheaperUnitHint(item) : null
 
   return (
     <div className="py-2.5 border-b border-gray-100 last:border-0">
@@ -434,6 +457,15 @@ function CartItemRow({ item, offer, maxQty, catColor, onQty, onRemove, onItemDis
               </span>
             )}
           </div>
+          {hint && (
+            <button
+              type="button"
+              onClick={() => onSwitchUnit!(item.id, hint.unit.id, hint.count, hint.rem)}
+              className="mt-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-1.5 py-0.5 rounded text-left"
+            >
+              Switch to {hint.count} {hint.unit.name} — save {fmtKES(hint.saves)}
+            </button>
+          )}
         </div>
 
       {/* Qty controls */}
@@ -763,6 +795,24 @@ export function POSPage() {
       const maxQty = stockCoverage(item.stock, item.selectedUnit.conversion_factor, isMeasuredUnit(item.unit))
       setCart((prev) => prev.map((i) => i.id === id ? { ...i, qty: Math.min(qty, maxQty) } : i))
     }
+  }
+
+  const switchUnit = (id: string, unitId: number | null, count: number, rem: number) => {
+    const item = cart.find((i) => i.id === id)
+    const u = item?.units?.find((x) => x.id === unitId)
+    if (!item || !u) return
+    const { id: _cartId, qty: _q, itemDiscount: _d, selectedUnit: _s, ...rest } = item
+    const product = { ...rest, id: item.id.split(':')[0] } as unknown as Product
+    setCart((prev) => {
+      const key = `${product.id}:${u.id}`
+      const sel: SelectedUnit = { id: u.id, name: u.name, abbreviation: u.abbreviation, conversion_factor: u.conversion_factor, price: u.price ?? (item.price / item.selectedUnit.conversion_factor) * u.conversion_factor }
+      let next = prev.flatMap((i) => i.id !== id ? [i] : rem > 0 ? [{ ...i, qty: rem }] : [])
+      const ex = next.find((i) => i.id === key)
+      next = ex
+        ? next.map((i) => i.id === key ? { ...i, qty: i.qty + count } : i)
+        : [...next, { ...item, id: key, price: sel.price, qty: count, itemDiscount: item.itemDiscount, selectedUnit: sel }]
+      return next
+    })
   }
 
   const removeItem = (id: string) => setCart((prev) => prev.filter((i) => i.id !== id))
@@ -1313,6 +1363,7 @@ export function POSPage() {
                   onQty={updateQty}
                   onRemove={removeItem}
                   onItemDiscount={updateItemDiscount}
+                  onSwitchUnit={switchUnit}
                   canDiscount={!isCashier || allowCashierDiscount}
                   discountLimit={isCashier && requireManagerPin ? CASHIER_DISCOUNT_LIMIT : undefined}
                   onDiscountExceedsLimit={(id, pct) =>
