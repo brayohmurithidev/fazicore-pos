@@ -200,6 +200,13 @@ async def complete_count(
     if c.status != "open":
         raise HTTPException(status_code=400, detail="This stock take is already closed")
 
+    await _apply_count(session, c, current_user)
+    await session.commit()
+    return _out(c, with_lines=True)
+
+
+async def _apply_count(session: AsyncSession, c: StockCount, user: User) -> None:
+    """Correct stock for every counted line, mark the count completed and log it (no commit)."""
     svc = InventoryService(session)
     changes = []
     for line in c.lines:
@@ -220,7 +227,7 @@ async def complete_count(
             continue
         await svc.adjust(
             product_id=line.product_id, branch_id=c.branch_id, qty_change=delta,
-            type=TransactionType.ADJUSTMENT, performed_by=current_user.id,
+            type=TransactionType.ADJUSTMENT, performed_by=user.id,
             notes=f"Stock take #{c.id}",
         )
         line.applied_change = delta
@@ -229,12 +236,51 @@ async def complete_count(
     c.status = "completed"
     c.completed_at = datetime.now(timezone.utc)
     session.add(AuditLog(
-        org_id=c.org_id, user_id=current_user.id, user_name=current_user.name,
+        org_id=c.org_id, user_id=user.id, user_name=user.name,
         action="stock.counted", entity_type="stock_count", entity_id=c.id, entity_name=c.name or f"Stock take #{c.id}",
         details={"products_changed": len(changes), "changes": changes[:50]},
     ))
-    await session.commit()
-    return _out(c, with_lines=True)
+
+
+async def apply_offline_count(payload: dict, session: AsyncSession, user: User) -> None:
+    """A whole stock take done on a device with no connection, sent as one operation.
+
+    payload: {branch_id?, name?, lines: [{product_id, expected_qty, counted_qty}]}. The device's
+    own stock numbers play the part of the snapshot, so the correction is counted - expected.
+    """
+    _require_stock_role(user)
+    branch_id = scoped_branch(user, payload.get("branch_id"))
+    if branch_id is None:
+        branch_id = await session.scalar(
+            select(Branch.id).where(Branch.org_id == user.org_id, Branch.is_active == True)  # noqa: E712
+            .order_by(Branch.id.asc()).limit(1)
+        )
+    raw = payload.get("lines") or []
+    ids = [int(l["product_id"]) for l in raw]
+    products = {
+        p.id: p for p in (await session.execute(
+            select(Product).where(Product.org_id == user.org_id, Product.id.in_(ids))
+        )).scalars().all()
+    } if ids else {}
+    count = StockCount(
+        org_id=user.org_id, branch_id=branch_id, name=payload.get("name") or "Offline stock take",
+        created_by=user.id, created_by_name=user.name,
+    )
+    for l in raw:
+        p = products.get(int(l["product_id"]))
+        if p is None or l.get("counted_qty") is None:
+            continue
+        if float(l["counted_qty"]) < 0:
+            raise HTTPException(status_code=422, detail="A counted quantity is negative")
+        count.lines.append(StockCountLine(
+            product_id=p.id, product_name=p.name, sku=p.sku, barcode=p.barcode, unit=p.unit,
+            expected_qty=float(l.get("expected_qty") or 0), counted_qty=float(l["counted_qty"]),
+        ))
+    if not count.lines:
+        raise HTTPException(status_code=422, detail="Nothing was counted")
+    session.add(count)
+    await session.flush()
+    await _apply_count(session, count, user)
 
 
 @router.post("/{count_id}/cancel", response_model=CountOut)
