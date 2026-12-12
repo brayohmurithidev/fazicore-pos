@@ -160,7 +160,8 @@ function LocalLoginPage() {
   const [shakeKey, setShakeKey] = useState(0)
   const [error, setError] = useState('')
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null)
-  const { login } = useAuthStore()
+  const { login, setClockedIn } = useAuthStore()
+  const clockIn = useClockIn()
   const navigate = useNavigate()
 
   const load = async () => {
@@ -195,7 +196,11 @@ function LocalLoginPage() {
       }
       setTimeout(() => {
         login(user, 'local', 'local')
-        navigate(roleHome(user.role))
+        // start the till shift (the cash-up prompts in the app shell pick it up)
+        clockIn.mutate(undefined, {
+          onSuccess: (att) => setClockedIn(att.id, att.clock_in),
+          onSettled: () => navigate(roleHome(user.role)),
+        })
       }, 200)
     } else if (next.length >= 4) {
       setTimeout(() => {

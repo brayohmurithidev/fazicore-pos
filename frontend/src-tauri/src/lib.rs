@@ -515,6 +515,71 @@ fn local_get_sales_report(
     db::get_local_sales_report(&conn, &from_date, &to_date).map_err(|e| e.to_string())
 }
 
+// Expenses + shifts (standalone mode)
+
+#[tauri::command]
+fn local_create_expense(db: tauri::State<DbState>, category: String, amount: f64, description: Option<String>, date: String, recorded_by: Option<i64>) -> Result<db::LocalExpense, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_create_expense(&conn, &category, amount, description.as_deref(), &date, recorded_by).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_get_expenses(db: tauri::State<DbState>, from_date: Option<String>, to_date: Option<String>, category: Option<String>) -> Result<Vec<db::LocalExpense>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_get_expenses(&conn, from_date.as_deref(), to_date.as_deref(), category.as_deref()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_update_expense(db: tauri::State<DbState>, id: i64, category: Option<String>, amount: Option<f64>, description: Option<String>, date: Option<String>) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_update_expense(&conn, id, category.as_deref(), amount, description.as_deref(), date.as_deref()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_delete_expense(db: tauri::State<DbState>, id: i64) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_delete_expense(&conn, id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_clock_in(db: tauri::State<DbState>, user_id: i64, user_name: String, clock_in: String, date: String) -> Result<db::LocalShift, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_clock_in(&conn, user_id, &user_name, &clock_in, &date).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_set_opening_float(db: tauri::State<DbState>, id: i64, amount: f64) -> Result<db::LocalShift, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_set_opening_float(&conn, id, amount).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_clock_out(db: tauri::State<DbState>, id: i64, clock_out: String, closing_cash: Option<f64>) -> Result<db::LocalShift, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_clock_out(&conn, id, &clock_out, closing_cash).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_get_shifts(db: tauri::State<DbState>, for_date: Option<String>) -> Result<Vec<db::LocalShift>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_get_shifts(&conn, for_date.as_deref()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_return_items(db: tauri::State<DbState>, order_id: String, lines: Vec<db::LocalReturnLine>, reason: Option<String>, restock: bool, returned_by: Option<i64>) -> Result<db::LocalReturnResult, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_return_items(&conn, &order_id, &lines, reason.as_deref(), restock, returned_by).map_err(|e| match e {
+        rusqlite::Error::InvalidParameterName(m) => m,
+        other => other.to_string(),
+    })
+}
+
+#[tauri::command]
+fn local_returned_qty(db: tauri::State<DbState>, order_id: String) -> Result<Vec<(i64, f64)>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_returned_qty(&conn, &order_id).map_err(|e| e.to_string())
+}
+
 // ── Branch server commands ────────────────────────────────────────────────────
 
 fn local_ip() -> Option<String> {
@@ -755,6 +820,16 @@ pub fn run() {
             local_commit_order,
             local_get_orders,
             local_get_sales_report,
+            local_create_expense,
+            local_get_expenses,
+            local_update_expense,
+            local_delete_expense,
+            local_clock_in,
+            local_set_opening_float,
+            local_clock_out,
+            local_get_shifts,
+            local_return_items,
+            local_returned_qty,
         ])
         .setup(|app| {
             // ── Init SQLite ──

@@ -26,6 +26,10 @@ import {
   localGetCategories, localCreateCategory,
   localGetCustomers, localCreateCustomer, localUpdateCustomer,
   localGetOrders, localCommitOrder, localAdjustInventory,
+  localCreateExpense, localGetExpenses, localUpdateExpense, localDeleteExpense,
+  localReturnItems, localVerifyPin,
+  localClockIn, localSetOpeningFloat, localClockOut, localGetShifts,
+  type LocalShift,
   localGetUsers, localCreateUser, localGetSalesReport,
   type LocalProduct, type LocalOrder, type LocalCategory, type LocalCustomer, type LocalUser,
 } from '@/lib/local-commands'
@@ -202,9 +206,24 @@ const offlineAttendance = (over: Partial<ApiAttendance>): ApiAttendance => ({
   shift_notes: null, ...over,
 })
 
+const localDate = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const fromLocalShift = (x: LocalShift): ApiAttendance => ({
+  id: x.id, user_id: x.user_id, org_id: 0, branch_id: null, clock_in: x.clock_in, clock_out: x.clock_out,
+  date: x.date, user_name: x.user_name, opening_float: x.opening_float, closing_cash: x.closing_cash,
+  shift_notes: x.clock_out && x.closing_cash != null
+    ? `Expected KES ${Math.round(x.expected_cash).toLocaleString('en-KE')}` : null,
+})
+
 export function useClockIn() {
   return useMutation<ApiAttendance, Error>({
     mutationFn: async () => {
+      if (isLocalMode) {
+        const u = useAuthStore.getState().user
+        return fromLocalShift(await localClockIn(Number(u?.id ?? 0), u?.name ?? '', new Date().toISOString(), localDate()))
+      }
       const noNet = isTauri && typeof navigator !== 'undefined' && !navigator.onLine
       try {
         if (noNet) throw Object.assign(new Error('offline'), { noResponse: true })
@@ -225,6 +244,9 @@ export function useClockOut() {
   return useMutation<ApiAttendance, Error, { attendance_id: number; closing_cash?: number }>({
     mutationFn: async (body) => {
       const out = new Date().toISOString()
+      if (isLocalMode) {
+        return fromLocalShift(await localClockOut(body.attendance_id, out, body.closing_cash ?? null))
+      }
       if (body.attendance_id < 0) {
         const sh = useOfflineShiftStore.getState()
         useOutboxStore.getState().enqueue('attendance.shift', {
@@ -245,6 +267,9 @@ export function useClockOut() {
 export function useSetOpeningFloat() {
   return useMutation<ApiAttendance, Error, { opening_float: number }>({
     mutationFn: async (body) => {
+      if (isLocalMode) {
+        return fromLocalShift(await localSetOpeningFloat(useAuthStore.getState().attendanceId ?? 0, body.opening_float))
+      }
       if ((useAuthStore.getState().attendanceId ?? 0) < 0) {
         useOfflineShiftStore.getState().setFloat(body.opening_float)
         return offlineAttendance({ opening_float: body.opening_float })
@@ -257,8 +282,9 @@ export function useSetOpeningFloat() {
 export function useAttendanceList(forDate?: string) {
   return useQuery<ApiAttendance[]>({
     queryKey: ['attendance', forDate],
-    queryFn: () =>
-      api.get('/attendance/', { params: forDate ? { for_date: forDate } : undefined }).then((r) => r.data),
+    queryFn: () => isLocalMode
+      ? localGetShifts(forDate).then((l) => l.map(fromLocalShift))
+      : api.get('/attendance/', { params: forDate ? { for_date: forDate } : undefined }).then((r) => r.data),
     staleTime: 30_000,
   })
 }
@@ -519,7 +545,7 @@ export function useDeleteCategory() {
 export function useBranches() {
   return useQuery<ApiBranch[]>({
     queryKey: ['branches'],
-    queryFn: () => api.get('/branches/').then((r) => r.data),
+    queryFn: () => isLocalMode ? Promise.resolve([] as ApiBranch[]) : api.get('/branches/').then((r) => r.data),
     staleTime: 60_000,
   })
 }
@@ -760,7 +786,23 @@ export function useReturnItems() {
     Error,
     { id: number; items: { order_item_id: number; quantity: number }[]; reason?: string; restock: boolean; pin?: string }
   >({
-    mutationFn: ({ id, ...body }) => {
+    mutationFn: async ({ id, ...body }) => {
+      if (isLocalMode) {
+        const me = useAuthStore.getState().user
+        // a cashier needs a manager or admin PIN; their own role is trusted for the rest
+        if (me?.role === 'cashier' || me?.role === 'stock') {
+          const bosses = (await localGetUsers()).filter((u) => u.is_active && (u.role === 'admin' || u.role === 'manager'))
+          let ok = false
+          for (const b of bosses) if (body.pin && await localVerifyPin(b.id, body.pin)) { ok = true; break }
+          if (!ok) throw new Error('Manager PIN is wrong')
+        }
+        const order = (await localGetOrders(5000, 0)).find((o) => hashUUID(o.id) === id)
+        if (!order) throw new Error('Sale not found')
+        return localReturnItems(
+          order.id, body.items.map((i) => ({ item_index: i.order_item_id, qty: i.quantity })),
+          body.reason ?? null, body.restock, Number(me?.id ?? 0) || null,
+        )
+      }
       const call = () => api.post(`/orders/${id}/return`, body).then((r) => r.data)
       // A manager PIN is never kept on the device, so only returns made without one can wait
       return body.pin ? call() : orQueue('order.return', { order_id: id, ...body }, call)
@@ -1378,6 +1420,10 @@ export function useExpenditures(params?: { date_from?: string; date_to?: string;
   const q = useQuery<ApiExpenditure[]>({
     queryKey: ['expenditures', params],
     queryFn: async () => {
+      if (isLocalMode) {
+        const l = await localGetExpenses(params?.date_from, params?.date_to, params?.category)
+        return l.map((x) => ({ ...x, org_id: 0, branch_id: null } as ApiExpenditure))
+      }
       try {
         const data: ApiExpenditure[] = await api.get('/expenditures/', { params }).then((r) => r.data)
         if (isTauri) { try { localStorage.setItem(expCacheKey(), JSON.stringify(data.slice(0, 300))) } catch { /* full */ } }
@@ -1414,7 +1460,16 @@ export function useExpenditures(params?: { date_from?: string; date_to?: string;
 export function useExpenditureSummary(params?: { date_from?: string; date_to?: string }) {
   return useQuery<ApiExpenditureSummary>({
     queryKey: ['expenditures-summary', params],
-    queryFn: () => api.get('/expenditures/summary', { params }).then((r) => r.data),
+    queryFn: async () => {
+      if (isLocalMode) {
+        const l = await localGetExpenses(params?.date_from, params?.date_to)
+        const by: Record<string, number> = {}
+        let total = 0
+        for (const x of l) { total += x.amount; by[x.category] = (by[x.category] ?? 0) + x.amount }
+        return { total, by_category: by } as ApiExpenditureSummary
+      }
+      return api.get('/expenditures/summary', { params }).then((r) => r.data)
+    },
     staleTime: 30_000,
   })
 }
@@ -1423,7 +1478,9 @@ export function useCreateExpenditure() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (data: { category: string; amount: number; description?: string; date: string; branch_id?: number }) =>
-      orQueue('expense.create', data, () => api.post('/expenditures/', data).then((r) => r.data)),
+      isLocalMode
+        ? localCreateExpense(data.category, data.amount, data.description ?? null, data.date, Number(useAuthStore.getState().user?.id ?? 0) || null)
+        : orQueue('expense.create', data, () => api.post('/expenditures/', data).then((r) => r.data)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['expenditures'] }),
   })
 }
@@ -1432,7 +1489,7 @@ export function useUpdateExpenditure() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, ...data }: { id: number; category?: string; amount?: number; description?: string; date?: string; branch_id?: number }) =>
-      api.patch(`/expenditures/${id}`, data).then((r) => r.data),
+      isLocalMode ? localUpdateExpense(id, data) : api.patch(`/expenditures/${id}`, data).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['expenditures'] }),
   })
 }
@@ -1440,7 +1497,7 @@ export function useUpdateExpenditure() {
 export function useDeleteExpenditure() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api.delete(`/expenditures/${id}`),
+    mutationFn: async (id: number) => { if (isLocalMode) await localDeleteExpense(id); else await api.delete(`/expenditures/${id}`) },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['expenditures'] }),
   })
 }
