@@ -3,6 +3,7 @@ import { api } from './api'
 import { isLocalMode } from '@/lib/local-mode'
 import { isTauri } from '@/hooks/useTauri'
 import { orQueue } from '@/stores/outbox'
+import { useSalesCache, cachedSales } from '@/stores/salesCache'
 
 // Read from local SQLite when standalone (isLocalMode) or when a Tauri build is
 // offline — and fall back to local if a network call fails outright — so the
@@ -580,8 +581,25 @@ export function useOrders(filters: OrderFilters | number = {}) {
   return useQuery<ApiOrder[]>({
     queryKey: ['orders', params],
     queryFn: () => withOfflineFallback(
-      () => api.get('/orders/', { params }).then((r) => r.data),
-      async () => (await localGetOrders(params.limit, 0, params.date_from, params.date_to)).map(localOrderToApi),
+      () => api.get('/orders/', { params }).then((r) => {
+        if (isTauri) useSalesCache.getState().remember(r.data)
+        return r.data
+      }),
+      async () => {
+        const saved = cachedSales()
+        const local = (await localGetOrders(params.limit, 0, params.date_from, params.date_to)).map(localOrderToApi)
+        const q = params.search?.trim().toLowerCase()
+        const day = (o: ApiOrder) => o.created_at.slice(0, 10)
+        const fromCache = saved.filter((o) =>
+          (!params.date_from || day(o) >= params.date_from) &&
+          (!params.date_to || day(o) <= params.date_to) &&
+          (!params.payment_method || o.payment_method === params.payment_method) &&
+          (!params.branch_id || o.branch_id === params.branch_id) &&
+          (!params.cashier_id || o.cashier_id === params.cashier_id) &&
+          (!q || o.order_number.toLowerCase().includes(q) || (o.cashier_name ?? '').toLowerCase().includes(q))
+        )
+        return [...fromCache, ...local].slice(0, params.limit)
+      },
     ),
     refetchInterval: isLocalMode ? false : 30_000,
   })
@@ -672,11 +690,15 @@ export function useVoidOrder() {
 export function useReturnItems() {
   const qc = useQueryClient()
   return useMutation<
-    { id: number; refund_amount: number; refund_method: string },
+    { id: number; refund_amount: number; refund_method: string } | { queued: true },
     Error,
     { id: number; items: { order_item_id: number; quantity: number }[]; reason?: string; restock: boolean; pin?: string }
   >({
-    mutationFn: ({ id, ...body }) => api.post(`/orders/${id}/return`, body).then((r) => r.data),
+    mutationFn: ({ id, ...body }) => {
+      const call = () => api.post(`/orders/${id}/return`, body).then((r) => r.data)
+      // A manager PIN is never kept on the device, so only returns made without one can wait
+      return body.pin ? call() : orQueue('order.return', { order_id: id, ...body }, call)
+    },
     onSuccess: () => invalidateOrderRelated(qc),
   })
 }

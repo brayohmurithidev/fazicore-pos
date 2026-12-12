@@ -22,6 +22,7 @@ import type { ApiCustomer } from '@/types/api'
 import { isLocalMode } from '@/lib/local-mode'
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner'
 import { usePOSProducts } from '@/hooks/usePOSProducts'
+import { useSalesCache, pendingOrderFrom } from '@/stores/salesCache'
 import { useOfflineStore } from '@/stores/offline'
 import { printESCPOS } from '@/lib/escpos'
 import type { CartItem, Product, SaleInfo, SelectedUnit } from '@/types'
@@ -1157,6 +1158,18 @@ export function POSPage() {
         .filter((item) => Number(item.id.split(':')[0]) > 0)
         .map((item) => [Number(item.id.split(':')[0]), round3(item.qty * item.selectedUnit.conversion_factor)])
       await createOfflineOrder(JSON.stringify(orderPayload), effectiveBranchId ?? null, stockItems)
+      // Show it in Sales (marked not sent yet) until the sync sends it
+      useSalesCache.getState().addPending(pendingOrderFrom({
+        payment_method: method,
+        branch_id: effectiveBranchId ?? null,
+        notes: orderPayload.notes,
+        discount_amount: orderPayload.discount_amount,
+        amount_paid: orderPayload.amount_paid,
+        customer_id: orderPayload.customer_id,
+        items: orderPayload.items.map((i) => ({ ...i, discount_amount: i.discount_amount ?? 0 })),
+        cashier_name: user?.name || '',
+        cashier_id: Number(user?.id) || 0,
+      }))
       // The local stock just dropped in SQLite; re-read it so the tiles and the
       // out-of-stock checks see it (this query otherwise never refreshes by itself).
       await qc.invalidateQueries({ queryKey: ['offline-products-local'] })

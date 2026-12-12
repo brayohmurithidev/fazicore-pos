@@ -180,8 +180,13 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
     let unlisten: (() => void) | undefined
     let unlistenExpired: (() => void) | undefined
     if (isTauri()) {
-      unlisten = await listen<SyncResult>('sync-complete', () => {
-        get().refreshSyncStatus()
+      unlisten = await listen<SyncResult>('sync-complete', async () => {
+        await get().refreshSyncStatus()
+        // Once everything is sent, the real sales replace the "not sent yet" placeholders
+        if (get().syncStatus?.pending_count === 0) {
+          const { useSalesCache } = await import('@/stores/salesCache')
+          useSalesCache.getState().clearPending()
+        }
       })
       unlistenExpired = await listen('sync-token-expired', async () => {
         // Background sync got a 401 — attempt a silent token refresh.

@@ -1,3 +1,4 @@
+import { useOfflineStore } from '@/stores/offline'
 import { useBranchStore } from '@/stores/branch'
 import { useState, useMemo } from 'react'
 import { downloadTextFile } from '@/lib/download'
@@ -436,7 +437,7 @@ function EditDialog({ order, isCashier, allProducts, onConfirm, onClose, isPendi
 
 // ── Order detail dialog ───────────────────────────────────────────────────────
 
-function OrderDetailDialog({ order, onClose, onVoid, onEdit, onReturn, onReprint, canVoid, canEdit }: {
+function OrderDetailDialog({ order, onClose, onVoid, onEdit, onReturn, onReprint, canVoid, canEdit, isCashierRole }: {
   order: ApiOrder | null
   onClose: () => void
   onVoid: () => void
@@ -445,8 +446,11 @@ function OrderDetailDialog({ order, onClose, onVoid, onEdit, onReturn, onReprint
   onReprint: () => void
   canVoid: boolean
   canEdit: boolean
+  isCashierRole: boolean
 }) {
+  const isOnline = useOfflineStore((st) => st.isOnline)
   if (!order) return null
+  const notSent = order.id < 0 // made offline, the sync has not sent it yet
   const isVoided = order.status === 'voided'
   const isSplit = order.payment_method === 'mpesa_cash'
   const isMpesa = order.payment_method === 'mpesa'
@@ -560,17 +564,23 @@ function OrderDetailDialog({ order, onClose, onVoid, onEdit, onReturn, onReprint
           <Button variant="outline" size="sm" className="gap-1.5" onClick={onReprint}>
             <Printer size={13} /> Reprint
           </Button>
-          {order.status === 'completed' && (
+          {notSent && (
+            <span className="self-center text-xs font-medium text-amber-700">Not sent yet. It can be changed once it is sent.</span>
+          )}
+          {!notSent && order.status === 'completed' && (isOnline || !isCashierRole) && (
             <Button variant="outline" size="sm" className="gap-1.5" onClick={onReturn}>
               <Undo2 size={13} /> Return items
             </Button>
           )}
-          {!isVoided && canEdit && (
+          {!notSent && !isOnline && (
+            <span className="self-center text-xs text-gray-400">Edit and void need the internet.</span>
+          )}
+          {!notSent && isOnline && !isVoided && canEdit && (
             <Button variant="outline" size="sm" className="gap-1.5" onClick={onEdit}>
               <Pencil size={13} /> Edit
             </Button>
           )}
-          {!isVoided && canVoid && (
+          {!notSent && isOnline && !isVoided && canVoid && (
             <Button variant="destructive" size="sm" className="gap-1.5" onClick={onVoid}>
               <Ban size={13} /> Void
             </Button>
@@ -703,7 +713,8 @@ export function SalesPage() {
       { id: returnTarget.id, items, reason: reason || undefined, restock, pin },
       {
         onSuccess: (r) => {
-          toast.success(`Return recorded: ${fmtKES(r.refund_amount)}`)
+          if ('queued' in r) toast.info('Return saved on this computer. It is sent when the internet is back.')
+          else toast.success(`Return recorded: ${fmtKES(r.refund_amount)}`)
           setReturnTarget(null)
         },
         onError: (err: unknown) => {
@@ -844,6 +855,7 @@ export function SalesPage() {
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono text-xs font-semibold text-gray-800">#{order.order_number}</span>
                           {isVoided && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-red-100 text-red-600">VOID</span>}
+                          {order.id < 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">NOT SENT YET</span>}
                           {order.edited_at && !isVoided && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-600">EDIT</span>}
                         </div>
                       </td>
@@ -881,6 +893,7 @@ export function SalesPage() {
         onReprint={() => selected && handleReprint(selected)}
         canVoid={canVoid}
         canEdit={canEdit}
+        isCashierRole={isCashier}
       />
 
       {/* Void dialog */}

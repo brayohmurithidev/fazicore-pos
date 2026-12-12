@@ -18,7 +18,10 @@ from app.core.database import get_session
 from app.core.deps import get_current_active_user
 from app.models.attendance import Attendance
 from app.models.sync_op import SyncOp
-from app.models.user import User
+from app.models.user import User, UserRole
+from app.repositories.order import OrderRepository
+from app.schemas.order import OrderReturnCreate
+from app.services.order import OrderService
 
 router = APIRouter(prefix="/sync", tags=["sync"])
 
@@ -63,11 +66,25 @@ async def _apply_shift(payload: dict, session: AsyncSession, user: User) -> None
     await session.commit()
 
 
+async def _apply_return(payload: dict, session: AsyncSession, user: User) -> None:
+    """A return recorded offline. It carries no manager PIN (a PIN is never stored on a device),
+    so only a manager or admin can send one; a cashier's return has to be made online."""
+    if user.role == UserRole.CASHIER:
+        raise HTTPException(status_code=403, detail="A manager or admin PIN is required. Make this return while online.")
+    body = OrderReturnCreate(**{k: v for k, v in payload.items() if k != "order_id"})
+    order = await OrderRepository(session).get_with_items(int(payload["order_id"]))
+    if not order or order.org_id != user.org_id:
+        raise HTTPException(status_code=404, detail="Order not found")
+    await OrderService(session).return_items(order, user.id, user.name, body)
+
+
 async def _apply(op: OpIn, session: AsyncSession, user: User) -> None:
     if op.type == "expense.create":
         await create_expenditure(ExpenditureCreate(**op.payload), session, user)
     elif op.type == "stock.adjust":
         await adjust_inventory(ManualAdjustRequest(**op.payload), session, user)
+    elif op.type == "order.return":
+        await _apply_return(op.payload, session, user)
     elif op.type == "stock.count":
         await apply_offline_count(op.payload, session, user)
     elif op.type == "attendance.shift":
