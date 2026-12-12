@@ -462,6 +462,7 @@ function StockTab() {
 
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { NeedsInternet } from '@/components/shared/NeedsInternet'
 
 interface AnalyticsProductItem {
   product_id: number
@@ -801,6 +802,7 @@ export function ReportsPage() {
 
   return (
     <div className="h-full flex flex-col overflow-hidden p-4 sm:p-5">
+      <div className="-mx-4 -mt-4 sm:-mx-5 sm:-mt-5 mb-2"><NeedsInternet what="Reports" /></div>
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
           <h1 className="text-xl font-bold text-gray-900">Reports</h1>
