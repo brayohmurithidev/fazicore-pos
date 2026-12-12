@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react'
-import { Search, Trash2, Minus, Plus, Check, Receipt, SlidersHorizontal, BookmarkCheck, Bookmark, Keyboard, Building2, X as XIcon, ScanLine, WifiOff, UserCircle, Gift } from 'lucide-react'
+import { RefreshCw, Search, Trash2, Minus, Plus, Check, Receipt, SlidersHorizontal, BookmarkCheck, Bookmark, Keyboard, Building2, X as XIcon, ScanLine, WifiOff, UserCircle, Gift } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -29,10 +29,19 @@ import type { CartItem, Product, SaleInfo, SelectedUnit } from '@/types'
 
 function VariantPickerModal({ product, onSelect, onClose }: {
   product: Product | null
-  onSelect: (variant: Product) => void
+  onSelect: (variant: Product, unit?: SelectedUnit) => void
   onClose: () => void
 }) {
-  if (!product) return null
+  return product ? <VariantPicker product={product} onSelect={onSelect} onClose={onClose} /> : null
+}
+
+function VariantPicker({ product, onSelect, onClose }: {
+  product: Product
+  onSelect: (variant: Product, unit?: SelectedUnit) => void
+  onClose: () => void
+}) {
+  // Which way to sell it (bottle / pack / crate); null = the product's own unit
+  const [unitId, setUnitId] = useState<number | null>(null)
 
   // Collect unique attribute keys from all variants
   const attrKeys = Array.from(
@@ -43,7 +52,7 @@ function VariantPickerModal({ product, onSelect, onClose }: {
   const [selected, setSelected] = useState<Record<string, string>>({})
 
   // Reset when product changes
-  useEffect(() => { setSelected({}) }, [product?.id])
+  useEffect(() => { setSelected({}); setUnitId(null) }, [product.id])
 
   // Narrow down variants as attributes are selected
   const matchingVariants = product.variants.filter((v) => {
@@ -78,7 +87,15 @@ function VariantPickerModal({ product, onSelect, onClose }: {
       variantCount: 0,
       variants: [],
     }
-    onSelect(variantAsProduct)
+    const picked = unitId == null ? undefined : variantAsProduct.units.find((u) => u.id === unitId)
+    const unit: SelectedUnit | undefined = picked
+      ? {
+          id: picked.id, name: picked.name, abbreviation: picked.abbreviation,
+          conversion_factor: picked.conversion_factor,
+          price: picked.price ?? variantAsProduct.price * picked.conversion_factor,
+        }
+      : undefined
+    onSelect(variantAsProduct, unit)
     onClose()
   }
 
@@ -137,6 +154,37 @@ function VariantPickerModal({ product, onSelect, onClose }: {
               <div className={`text-[11px] ${chosenVariant.stock_quantity === 0 ? 'text-red-500' : 'text-gray-400'}`}>
                 {chosenVariant.stock_quantity} in stock
               </div>
+            </div>
+          </div>
+        )}
+
+        {chosenVariant && product.units.length > 0 && (
+          <div className="mt-4">
+            <p className="text-xs text-gray-500 mb-2 font-medium">Sell by</p>
+            <div className="flex flex-wrap gap-2">
+              {[{ id: null as number | null, name: product.unit, factor: 1, price: chosenVariant.price },
+                ...[...product.units]
+                  .sort((a, b) => a.conversion_factor - b.conversion_factor)
+                  .map((u) => ({ id: u.id as number | null, name: u.name, factor: u.conversion_factor, price: u.price ?? chosenVariant.price * u.conversion_factor })),
+              ].map((u) => {
+                const enough = chosenVariant.stock_quantity >= u.factor
+                return (
+                  <button
+                    key={u.id ?? 'base'}
+                    disabled={!enough}
+                    onClick={() => setUnitId(u.id)}
+                    className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all text-left ${
+                      unitId === u.id
+                        ? 'bg-gray-900 text-white border-gray-900'
+                        : enough
+                        ? 'border-gray-200 text-gray-700 hover:border-gray-400'
+                        : 'border-gray-100 text-gray-300 cursor-not-allowed'
+                    }`}
+                  >
+                    {u.name} <span className="opacity-70">· {fmtKES(u.price)}</span>
+                  </button>
+                )
+              })}
             </div>
           </div>
         )}
@@ -597,7 +645,22 @@ export function POSPage() {
   const qc = useQueryClient()
   const createOrder = useCreateOrder()
   const attachMpesaTx = useAttachMpesaTransaction()
-  const { isOnline, createOfflineOrder, setPosBranchOverride } = useOfflineStore()
+  const { isOnline, createOfflineOrder, setPosBranchOverride, syncNow, isSyncing } = useOfflineStore()
+  const [refreshing, setRefreshing] = useState(false)
+  // Pull the latest catalogue and stock from the server, then redraw
+  const forceRefresh = async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      await syncNow()
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['offline-products-local'] }),
+        qc.invalidateQueries({ queryKey: ['products'] }),
+      ])
+    } finally {
+      setRefreshing(false)
+    }
+  }
   const isAdmin = user?.role === 'admin'
   const isCashier = user?.role === 'cashier'
   const CASHIER_DISCOUNT_LIMIT = 10
@@ -1160,8 +1223,8 @@ export function POSPage() {
         )}
 
         {/* Search bar */}
-        <div className="px-4 sm:px-5 pt-4 pb-3 bg-white">
-          <div className="relative">
+        <div className="px-4 sm:px-5 pt-4 pb-3 bg-white flex items-center gap-2">
+          <div className="relative flex-1">
             <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
             <Input
               ref={searchRef}
@@ -1172,6 +1235,16 @@ export function POSPage() {
               onKeyDown={handleSearchKeyDown}
             />
           </div>
+          <button
+            type="button"
+            onClick={forceRefresh}
+            disabled={refreshing || isSyncing}
+            title="Refresh products and stock"
+            aria-label="Refresh products and stock"
+            className="h-11 w-11 flex-shrink-0 rounded-xl border border-gray-200 bg-gray-50 text-gray-500 hover:bg-white hover:text-gray-800 flex items-center justify-center disabled:opacity-60"
+          >
+            <RefreshCw size={17} className={refreshing || isSyncing ? 'animate-spin' : ''} />
+          </button>
 
           {/* Scan feedback — appears briefly after each scan */}
           {scanFeedback && (
@@ -1604,7 +1677,7 @@ export function POSPage() {
 
       <VariantPickerModal
         product={variantProduct}
-        onSelect={(v) => addToCart(v)}
+        onSelect={(v, unit) => addToCart(v, unit)}
         onClose={() => setVariantProduct(null)}
       />
 
