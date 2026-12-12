@@ -2113,10 +2113,17 @@ function ProductsTab({ branchId }: { branchId?: number }) {
                     {isOpen && p.variants.filter((v) => v.is_active).map((v) => {
                       const vs = getStockStatus(v.stock_quantity ?? 0, p.min_stock)
                       const full = products.find((x) => x.id === v.id)
+                      // Offline only the parent is saved, so build the variant from it; stock can still be adjusted
+                      const vp: ApiProduct = full ?? {
+                        ...p, id: v.id, name: v.name, sku: v.sku, barcode: v.barcode, price: v.price, cost: v.cost,
+                        stock_quantity: v.stock_quantity ?? 0, attributes: v.attributes, is_active: v.is_active,
+                        parent_product_id: p.id, is_variant: true, variant_count: 0, variants: [], units: [],
+                      }
+                      const vSelected = currentSelected?.id === v.id
                       return (
                         <TableRow key={`v-${v.id}`}
-                          onClick={full ? () => setSelectedProduct(full) : undefined}
-                          className={`bg-gray-50/60 ${full ? 'cursor-pointer hover:bg-gray-100/70' : ''}`}>
+                          onClick={() => setSelectedProduct(vSelected ? null : vp)}
+                          className={`cursor-pointer ${vSelected ? 'bg-amber-50 hover:bg-amber-50' : 'bg-gray-50/60 hover:bg-gray-100/70'}`}>
                           <TableCell />
                           <TableCell>
                             <div className="pl-10 min-w-0">
@@ -2133,7 +2140,18 @@ function ProductsTab({ branchId }: { branchId?: number }) {
                           </TableCell>
                           <TableCell><StatusPill qty={v.stock_quantity ?? 0} min={p.min_stock} /></TableCell>
                           {!detailOpen && <TableCell />}
-                          <TableCell />
+                          <TableCell onClick={(e) => e.stopPropagation()}>
+                            <div className="flex items-center gap-0.5">
+                              {canManage && full && (
+                                <button title="Edit variant" onClick={(e) => { e.currentTarget.blur(); setEditProduct(full); setAddOpen(true) }}
+                                  className="p-1.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-colors"><Pencil size={13} /></button>
+                              )}
+                              <button title="Adjust stock" onClick={(e) => { e.currentTarget.blur(); setAdjustProduct(vp) }}
+                                className="p-1.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-colors"><SlidersHorizontal size={13} /></button>
+                              <button title="Open detail" onClick={(e) => { e.currentTarget.blur(); setSelectedProduct(vSelected ? null : vp) }}
+                                className={`p-1.5 rounded hover:bg-gray-100 transition-colors ${vSelected ? 'text-amber-600' : 'text-gray-400 hover:text-gray-700'}`}><ChevronRight size={13} /></button>
+                            </div>
+                          </TableCell>
                         </TableRow>
                       )
                     })}
