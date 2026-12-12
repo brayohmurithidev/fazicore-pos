@@ -5,10 +5,12 @@ import { Input } from '@/components/ui/input'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { toast } from '@/lib/toast'
+import { useOfflineStore } from '@/stores/offline'
+import { useOfflineCount, offlineCountAsApi } from '@/stores/offlineCount'
 import {
   useStockCounts, useStockCount, useStartStockCount, useSaveStockCounts,
   useCompleteStockCount, useCancelStockCount,
-  type ApiStockCountLine,
+  type ApiStockCountLine, type ApiStockCount,
 } from '@/lib/queries'
 
 const errMsg = (e: unknown, fallback: string) =>
@@ -18,12 +20,38 @@ const fmtQty = (n: number) => (Number.isInteger(n) ? String(n) : String(Number(n
 
 /** Count what is on the shelf; stock is only changed when you press "Update stock". */
 export function StockTakeTab({ branchId }: { branchId?: number }) {
+  const isOnline = useOfflineStore((s) => s.isOnline)
+  const offline = useOfflineCount()
+  const [starting, setStarting] = useState(false)
   const { data: counts = [], isLoading } = useStockCounts()
   const start = useStartStockCount()
   const open = counts.find((c) => c.status === 'open')
 
+  // Started with no connection, or the connection dropped: count on this device and send it later
+  if (offline.count) return <OfflineCountScreen />
+  if (!isOnline) {
+    return (
+      <Card className="p-6 text-center">
+        <ClipboardList className="mx-auto mb-3 text-amber-600" size={28} />
+        <h2 className="text-base font-bold text-gray-900">You are offline</h2>
+        <p className="mx-auto mt-1 max-w-md text-sm text-gray-500">
+          You can still count your stock. We use the numbers saved on this computer, and your counts are sent
+          and applied automatically when the internet is back.
+        </p>
+        <Button
+          className="mx-auto mt-4 w-auto min-w-44 self-center"
+          disabled={starting}
+          onClick={async () => { setStarting(true); try { await offline.start(branchId ?? null) } finally { setStarting(false) } }}
+        >
+          {starting && <Loader2 size={14} className="mr-1 animate-spin" />}
+          Start offline stock take
+        </Button>
+      </Card>
+    )
+  }
+
   if (isLoading) return <div className="flex items-center gap-2 text-gray-400"><Loader2 size={16} className="animate-spin" /> Loading…</div>
-  if (open) return <CountScreen countId={open.id} />
+  if (open) return <ServerCountScreen countId={open.id} />
 
   const past = counts.filter((c) => c.status === 'completed')
   return (
@@ -66,12 +94,45 @@ export function StockTakeTab({ branchId }: { branchId?: number }) {
   )
 }
 
-function CountScreen({ countId }: { countId: number }) {
+function ServerCountScreen({ countId }: { countId: number }) {
   const { data: count, isLoading } = useStockCount(countId)
   const save = useSaveStockCounts(countId)
   const complete = useCompleteStockCount(countId)
   const cancel = useCancelStockCount(countId)
+  return <CountView count={count} isLoading={isLoading} save={(lines) => save.mutateAsync(lines)} complete={complete} cancel={cancel} />
+}
 
+function OfflineCountScreen() {
+  const c = useOfflineCount((s) => s.count)
+  const { setCounts, finish, cancel } = useOfflineCount.getState()
+  const [finishing, setFinishing] = useState(false)
+  const complete = {
+    isPending: finishing,
+    mutate: (_: undefined, o: { onSuccess?: () => void; onError?: (e: unknown) => void }) => {
+      setFinishing(true)
+      finish().then(() => o.onSuccess?.(), (e) => o.onError?.(e)).finally(() => setFinishing(false))
+    },
+  }
+  const cancelObj = { isPending: false, mutate: (_: undefined, _o: unknown) => cancel() }
+  if (!c) return null
+  return (
+    <CountView
+      count={offlineCountAsApi(c)} isLoading={false} offline
+      save={async (lines) => { setCounts(lines) }} complete={complete} cancel={cancelObj}
+    />
+  )
+}
+
+type Mut = { isPending: boolean; mutate: (v: undefined, o: { onSuccess?: () => void; onError?: (e: unknown) => void }) => void }
+
+function CountView({ count, isLoading, save, complete, cancel, offline }: {
+  count: ApiStockCount | undefined
+  isLoading: boolean
+  save: (lines: { line_id: number; counted_qty: number | null }[]) => Promise<unknown>
+  complete: Mut
+  cancel: { isPending: boolean; mutate: (v: undefined, o: { onError?: (e: unknown) => void }) => void }
+  offline?: boolean
+}) {
   const [entries, setEntries] = useState<Record<number, string>>({})
   const [dirty, setDirty] = useState<Set<number>>(new Set())
   const [query, setQuery] = useState('')
@@ -100,7 +161,7 @@ function CountScreen({ countId }: { countId: number }) {
     if (ids.size === 0) return true
     const lines = [...ids].map((id) => ({ line_id: id, counted_qty: toNumber(entries[id]) }))
     try {
-      await save.mutateAsync(lines)
+      await save(lines)
       setDirty(new Set())
       setSaved(true)
       return true
@@ -160,7 +221,7 @@ function CountScreen({ countId }: { countId: number }) {
         <div>
           <p className="text-sm font-semibold text-gray-900">{countedNow} of {lines.length} products counted</p>
           <p className="text-xs text-gray-400">
-            {saved ? 'All saved. You can leave and come back.' : 'Saving…'}
+            {offline ? 'Offline: counted on this computer. It is sent when the internet is back. ' : ''}{saved ? 'All saved. You can leave and come back.' : 'Saving…'}
           </p>
         </div>
         <div className="flex gap-2">
@@ -260,7 +321,7 @@ function CountScreen({ countId }: { countId: number }) {
                 size="sm" disabled={complete.isPending}
                 onClick={() =>
                   complete.mutate(undefined, {
-                    onSuccess: () => { toast.success('Stock updated'); setReviewing(false) },
+                    onSuccess: () => { toast.success(offline ? 'Saved. Stock updates when the internet is back.' : 'Stock updated'); setReviewing(false) },
                     onError: (e) => toast.error(errMsg(e, 'Could not update stock')),
                   })
                 }

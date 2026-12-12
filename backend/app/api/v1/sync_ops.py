@@ -1,4 +1,4 @@
-"""Receive operations a device recorded while offline (expenses, shifts, stock changes).
+"""Receive operations a device recorded while offline (expenses, shifts, stock changes, stock takes).
 
 Each operation carries an `op_id` the device made up, so a retry after a dropped connection is
 recognised and skipped instead of being applied twice. Operations reuse the normal endpoint
@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.expenditures import ExpenditureCreate, create_expenditure
 from app.api.v1.inventory import ManualAdjustRequest, adjust_inventory
+from app.api.v1.stock_counts import apply_offline_count
 from app.core.database import get_session
 from app.core.deps import get_current_active_user
 from app.models.attendance import Attendance
@@ -67,6 +68,8 @@ async def _apply(op: OpIn, session: AsyncSession, user: User) -> None:
         await create_expenditure(ExpenditureCreate(**op.payload), session, user)
     elif op.type == "stock.adjust":
         await adjust_inventory(ManualAdjustRequest(**op.payload), session, user)
+    elif op.type == "stock.count":
+        await apply_offline_count(op.payload, session, user)
     elif op.type == "attendance.shift":
         await _apply_shift(op.payload, session, user)
     else:

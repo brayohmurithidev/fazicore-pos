@@ -74,3 +74,13 @@ async def test_shift_with_end_before_start_is_rejected():
     payload = {"clock_in": "2026-12-12T10:00:00+00:00", "clock_out": "2026-12-12T09:00:00+00:00"}
     out = await receive_ops(_ops(("op-00000006", "attendance.shift", payload)), s, USER)
     assert out[0].status == "rejected"
+
+
+@pytest.mark.asyncio
+async def test_stock_count_op_goes_to_the_count_handler(monkeypatch):
+    handler = AsyncMock()
+    monkeypatch.setattr(sync_ops, "apply_offline_count", handler)
+    s = _session()
+    out = await receive_ops(_ops(("op-00000005", "stock.count", {"lines": []})), s, USER)
+    assert out[0].status == "applied"
+    handler.assert_awaited_once()

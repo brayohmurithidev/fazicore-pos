@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 
 export type OutboxOp = {
   op_id: string
-  type: 'expense.create' | 'stock.adjust' | 'attendance.shift'
+  type: 'expense.create' | 'stock.adjust' | 'stock.count' | 'attendance.shift'
   payload: Record<string, unknown>
   created_at: string
   org_slug: string
