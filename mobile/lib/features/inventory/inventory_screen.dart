@@ -132,7 +132,7 @@ class _AdjustDialogState extends State<_AdjustDialog> {
       _error = null;
     });
     try {
-      await adjustInventory(
+      final sent = await adjustInventory(
         widget.ref,
         productId: widget.item.productId,
         branchId: widget.item.branchId,
@@ -140,6 +140,10 @@ class _AdjustDialogState extends State<_AdjustDialog> {
         notes: _notesController.text.trim(),
       );
       widget.ref.invalidate(inventoryProvider);
+      if (!sent && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Saved on this phone. It will be sent when you are back online.')));
+      }
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {

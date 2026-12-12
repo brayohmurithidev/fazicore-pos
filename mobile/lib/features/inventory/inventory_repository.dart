@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../../core/qty.dart';
+import '../sync/outbox.dart';
 
 class InventoryItem {
   final int id;
@@ -55,7 +56,9 @@ final inventoryProvider = FutureProvider.autoDispose<List<InventoryItem>>((ref) 
 });
 
 /// POST /inventory/adjust — qtyChange may be negative.
-Future<void> adjustInventory(
+/// Returns true when it was saved on the server, false when there is no connection and it was
+/// kept on this phone to send later.
+Future<bool> adjustInventory(
   WidgetRef ref, {
   required int productId,
   int? branchId,
@@ -63,11 +66,20 @@ Future<void> adjustInventory(
   String? notes,
 }) async {
   final api = ref.read(apiClientProvider);
-  await api.dio.post('/inventory/adjust', data: {
+  final payload = {
     'product_id': productId,
     if (branchId != null) 'branch_id': branchId,
     'qty_change': qtyForJson(qtyChange),
     'type': 'adjustment',
     if (notes != null && notes.isNotEmpty) 'notes': notes,
-  });
+  };
+  try {
+    await api.dio.post('/inventory/adjust', data: payload);
+    return true;
+  } catch (e) {
+    if (!isNoConnection(e)) rethrow;
+    final slug = await ref.read(secureStoreProvider).orgSlug;
+    await Outbox(ref.read(appDatabaseProvider)).enqueue('stock.adjust', payload, orgSlug: slug ?? '');
+    return false;
+  }
 }
