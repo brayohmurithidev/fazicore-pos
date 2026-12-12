@@ -80,6 +80,13 @@ class Product {
     rawOptions?.forEach((k, v) {
       if (v is List) variantOptions[k.toString()] = v.map((e) => e.toString()).toList();
     });
+    // A product with variants holds no stock itself: show the total across its variants.
+    var stock = parseQty(j['stock_quantity']);
+    if (((j['variant_count'] ?? 0) as int) > 0 && j['variants'] is List) {
+      stock = (j['variants'] as List)
+          .whereType<Map>()
+          .fold<double>(0, (n, v) => n + parseQty(v['stock_quantity']));
+    }
     return Product(
       id: j['id'] as int,
       name: j['name'] as String,
@@ -94,7 +101,7 @@ class Product {
       minStock: parseQty(j['min_stock']),
       isActive: (j['is_active'] ?? true) as bool,
       trackInventory: (j['track_inventory'] ?? true) as bool,
-      stockQuantity: parseQty(j['stock_quantity']),
+      stockQuantity: stock,
       variantCount: (j['variant_count'] ?? 0) as int,
       variantOptions: variantOptions,
     );

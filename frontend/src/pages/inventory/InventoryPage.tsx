@@ -2048,7 +2048,10 @@ function ProductsTab({ branchId }: { branchId?: number }) {
                       {!detailOpen && <TableCell className="text-right text-sm text-gray-500">{p.cost != null ? fmtKES(p.cost) : '—'}</TableCell>}
                       <TableCell className="text-right">
                         {p.variant_count > 0 ? (
-                          <span className="text-xs text-gray-400">see variants</span>
+                          <>
+                            <span className="font-bold text-sm text-gray-900">{(p.variants ?? []).reduce((n, v) => n + (v.stock_quantity ?? 0), 0)}</span>
+                            <span className="text-[11px] text-gray-400 ml-1">{p.unit} total</span>
+                          </>
                         ) : (
                           <>
                             <span className={`font-bold text-sm ${s.textCls}`}>{p.stock_quantity}</span>
