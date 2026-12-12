@@ -4,10 +4,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button'
 import { flushOutbox, useOutboxStore } from '@/stores/outbox'
 import { isTauri } from '@/hooks/useTauri'
+import { useQueryClient } from '@tanstack/react-query'
 
 const LABEL: Record<string, string> = {
   'expense.create': 'Expense',
   'stock.adjust': 'Stock change',
+  'stock.count': 'Stock take',
+  'order.return': 'Return',
   'attendance.shift': 'Shift',
 }
 
@@ -18,12 +21,23 @@ export function OutboxStatus() {
   const dismiss = useOutboxStore((s) => s.dismissRejected)
   const [open, setOpen] = useState(false)
 
+  const qc = useQueryClient()
+  // Send, and if anything went through, refresh the screens that show what it changed
+  const send = async () => {
+    const before = useOutboxStore.getState().ops.length
+    await flushOutbox()
+    if (useOutboxStore.getState().ops.length < before) {
+      for (const k of ['expenditures', 'inventory', 'products', 'orders', 'dashboard', 'stock-counts', 'offline-products-local'])
+        void qc.invalidateQueries({ queryKey: [k] })
+    }
+  }
+
   useEffect(() => {
     if (!isTauri) return
-    void flushOutbox()
-    const onOnline = () => void flushOutbox()
+    void send()
+    const onOnline = () => void send()
     window.addEventListener('online', onOnline)
-    const t = setInterval(() => void flushOutbox(), 30_000)
+    const t = setInterval(() => void send(), 30_000)
     return () => { window.removeEventListener('online', onOnline); clearInterval(t) }
   }, [])
 
@@ -32,7 +46,7 @@ export function OutboxStatus() {
     <>
       {pending > 0 && (
         <button
-          onClick={() => void flushOutbox()}
+          onClick={() => void send()}
           title="Saved on this device. Click to try sending now."
           className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2.5 py-1 flex-shrink-0"
         >
