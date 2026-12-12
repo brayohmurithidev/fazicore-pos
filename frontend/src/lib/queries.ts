@@ -234,12 +234,13 @@ export function useDashboard(branchId?: number) {
 
 // ── Products ─────────────────────────────────────────────────────────────
 
-export function useProducts(q?: string, categoryId?: number, branchId?: number) {
+/** [includeUnstocked] also lists products the branch holds no stock record for — for pickers (purchase orders, transfers). */
+export function useProducts(q?: string, categoryId?: number, branchId?: number, includeUnstocked = false) {
   return useQuery<ApiProduct[]>({
-    queryKey: ['products', q, categoryId, branchId],
+    queryKey: ['products', q, categoryId, branchId, includeUnstocked],
     queryFn: () => withOfflineFallback(
       () => api
-        .get('/products/', { params: { q: q || undefined, category_id: categoryId || undefined, branch_id: branchId || undefined, limit: 200 } })
+        .get('/products/', { params: { q: q || undefined, category_id: categoryId || undefined, branch_id: branchId || undefined, include_unstocked: includeUnstocked || undefined, limit: 200 } })
         .then((r) => r.data),
       async () => (await localGetProducts()).map(localProductToApi),
     ),

@@ -25,7 +25,7 @@ from app.models.inventory import Inventory, InventoryBatch
 from app.models.order import Order
 from app.models.organization import Organization
 from app.models.product import Product
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.repositories.order import OrderRepository
 from app.schemas.order import OrderCreate, OrderItemCreate
 from app.services.order import OrderService, effective_sale_time
@@ -218,7 +218,8 @@ async def test_order_number_skips_one_that_is_already_taken(session, shop):
 
 async def test_retry_with_same_key_returns_the_same_order_and_deducts_stock_once(session, shop):
     user = SimpleNamespace(
-        id=shop.cashier.id, name=shop.cashier.name, org_id=shop.org.id, branch_id=None
+        id=shop.cashier.id, name=shop.cashier.name, org_id=shop.org.id, branch_id=None,
+        role=UserRole.CASHIER,
     )
     data = _order(shop, qty=1, recorded_at_till=True, idempotency_key="key-123")
 
@@ -240,12 +241,12 @@ async def test_idempotency_key_is_not_matched_across_organisations(session, shop
     session.add(other_user)
     await session.flush()
 
-    user = SimpleNamespace(id=shop.cashier.id, name="Wanjiku", org_id=shop.org.id, branch_id=None)
+    user = SimpleNamespace(id=shop.cashier.id, name="Wanjiku", org_id=shop.org.id, branch_id=None, role=UserRole.CASHIER)
     mine = await create_order_endpoint(
         data=_order(shop, recorded_at_till=True, idempotency_key="shared-key"), session=session, current_user=user
     )
 
-    intruder = SimpleNamespace(id=other_user.id, name="Otieno", org_id=other.id, branch_id=None)
+    intruder = SimpleNamespace(id=other_user.id, name="Otieno", org_id=other.id, branch_id=None, role=UserRole.CASHIER)
     with pytest.raises(HTTPException) as exc:
         await create_order_endpoint(
             data=OrderCreate(payment_method="cash", amount_paid=0, items=[], idempotency_key="shared-key"),

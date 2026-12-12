@@ -6,6 +6,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
+from app.core.branch_scope import scoped_branch, sees_all_branches
 from app.core.deps import get_current_active_user
 from app.models.expenditure import Expenditure
 from app.models.user import User
@@ -83,8 +84,10 @@ async def list_expenditures(
         q = q.where(Expenditure.date <= date_to)
     if category:
         q = q.where(Expenditure.category == category)
-    if branch_id:
-        q = q.where(Expenditure.branch_id == branch_id)
+    # Branch staff only ever see their own branch's expenses.
+    effective = scoped_branch(current_user, branch_id or None)
+    if effective:
+        q = q.where(Expenditure.branch_id == effective)
     q = q.order_by(Expenditure.date.desc(), Expenditure.id.desc())
     result = await session.execute(q)
     return [ExpenditureOut.from_model(e) for e in result.scalars().all()]
@@ -94,6 +97,7 @@ async def list_expenditures(
 async def expenditure_summary(
     date_from: PyDate | None = Query(None),
     date_to: PyDate | None = Query(None),
+    branch_id: int | None = Query(None),
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> dict:
@@ -105,6 +109,9 @@ async def expenditure_summary(
         q = q.where(Expenditure.date >= date_from)
     if date_to:
         q = q.where(Expenditure.date <= date_to)
+    effective = scoped_branch(current_user, branch_id or None)
+    if effective:
+        q = q.where(Expenditure.branch_id == effective)
     q = q.group_by(Expenditure.category)
     result = await session.execute(q)
     by_category = {row.category: float(row.total) for row in result.all()}
@@ -117,15 +124,23 @@ async def create_expenditure(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> ExpenditureOut:
+    fields = data.model_dump()
+    if not sees_all_branches(current_user):
+        fields["branch_id"] = current_user.branch_id  # cannot record into another branch
     expenditure = Expenditure(
         org_id=current_user.org_id,
         recorded_by=current_user.id,
-        **data.model_dump(),
+        **fields,
     )
     session.add(expenditure)
     await session.commit()
     await session.refresh(expenditure)
     return ExpenditureOut.from_model(expenditure)
+
+
+def _check_branch_access(exp: Expenditure, user: User) -> None:
+    if not sees_all_branches(user) and exp.branch_id != user.branch_id:
+        raise HTTPException(status_code=404, detail="Expenditure not found")
 
 
 @router.patch("/{expenditure_id}", response_model=ExpenditureOut)
@@ -138,6 +153,7 @@ async def update_expenditure(
     exp = await session.get(Expenditure, expenditure_id)
     if not exp or exp.org_id != current_user.org_id:
         raise HTTPException(status_code=404, detail="Expenditure not found")
+    _check_branch_access(exp, current_user)
     for k, v in data.model_dump(exclude_none=True).items():
         setattr(exp, k, v)
     await session.commit()
@@ -154,5 +170,6 @@ async def delete_expenditure(
     exp = await session.get(Expenditure, expenditure_id)
     if not exp or exp.org_id != current_user.org_id:
         raise HTTPException(status_code=404, detail="Expenditure not found")
+    _check_branch_access(exp, current_user)
     await session.delete(exp)
     await session.commit()

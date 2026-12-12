@@ -1,4 +1,5 @@
 from sqlalchemy import or_, select
+from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, joinedload
 
@@ -6,6 +7,24 @@ from app.models.inventory import Inventory
 from app.models.product import Product
 from app.repositories.base import BaseRepository
 from app.schemas.product import ProductCreate, ProductUpdate
+
+
+def held_at_branch_clause(branch_id: int):
+    """A branch only carries products it has a stock record for: stock that was
+    transferred in, received, or entered there. Services (stock not tracked) are
+    sold everywhere, and a variant parent counts when any variant is held."""
+    child = aliased(Product)
+    held = select(Inventory.id).where(Inventory.product_id == Product.id, Inventory.branch_id == branch_id).exists()
+    held_variant = (
+        select(Inventory.id)
+        .where(
+            Inventory.product_id == child.id,
+            child.parent_product_id == Product.id,
+            Inventory.branch_id == branch_id,
+        )
+        .exists()
+    )
+    return or_(Product.track_inventory == False, held, held_variant)  # noqa: E712
 
 
 class ProductRepository(BaseRepository[Product, ProductCreate, ProductUpdate]):
@@ -31,6 +50,7 @@ class ProductRepository(BaseRepository[Product, ProductCreate, ProductUpdate]):
         limit: int = 50,
         active_only: bool = True,
         parents_only: bool = False,
+        held_at_branch: int | None = None,
     ) -> list[Product]:
         stmt = (
             select(Product)
@@ -46,6 +66,8 @@ class ProductRepository(BaseRepository[Product, ProductCreate, ProductUpdate]):
             stmt = stmt.where(Product.is_active == True)
         if parents_only:
             stmt = stmt.where(Product.parent_product_id == None)
+        if held_at_branch is not None:
+            stmt = stmt.where(held_at_branch_clause(held_at_branch))
         if category_id is not None:
             stmt = stmt.where(Product.category_id == category_id)
         if q:

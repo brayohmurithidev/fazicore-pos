@@ -24,13 +24,16 @@ class UserRepository(BaseRepository[User, UserCreate, UserUpdate]):
         result = await self.session.execute(select(User).where(User.email == email))
         return result.scalar_one_or_none()
 
-    async def get_by_org(self, org_id: int) -> list[User]:
-        result = await self.session.execute(
+    async def get_by_org(self, org_id: int, branch_id: int | None = None) -> list[User]:
+        stmt = (
             select(User)
             .options(selectinload(User.branch))
             .where(User.org_id == org_id, User.is_active == True)
             .order_by(User.name)
         )
+        if branch_id is not None:
+            stmt = stmt.where(User.branch_id == branch_id)
+        result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
     async def authenticate(self, user_id: int, pin: str) -> User | None:

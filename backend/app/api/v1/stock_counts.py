@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_session
+from app.core.branch_scope import scoped_branch
 from app.core.deps import get_current_active_user
 from app.models.audit_log import AuditLog
 from app.models.branch import Branch
@@ -94,7 +95,7 @@ async def start_count(
     current_user: User = Depends(get_current_active_user),
 ) -> CountOut:
     _require_stock_role(current_user)
-    branch_id = body.branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
+    branch_id = scoped_branch(current_user, body.branch_id)
     if branch_id is None:
         # same anchoring rule as manual stock adjustments
         branch_id = await session.scalar(

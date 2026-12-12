@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
+from app.core.branch_scope import scoped_branch
 from app.core.deps import get_current_active_user, require_roles
 from app.core.security import hash_password
 from app.models.organization import Organization
@@ -19,7 +20,8 @@ async def list_users(
     current_user: User = Depends(get_current_active_user),
 ) -> list[UserOut]:
     repo = UserRepository(session)
-    users = await repo.get_by_org(current_user.org_id)
+    # Branch staff only see the people in their own branch.
+    users = await repo.get_by_org(current_user.org_id, scoped_branch(current_user, None))
     return [UserOut.model_validate(u) for u in users]
 
 

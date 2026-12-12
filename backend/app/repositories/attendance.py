@@ -44,7 +44,7 @@ class AttendanceRepository:
         )
         return result.scalars().first()
 
-    async def get_by_org(self, org_id: int, for_date: date | None = None) -> list[Attendance]:
+    async def get_by_org(self, org_id: int, for_date: date | None = None, branch_id: int | None = None) -> list[Attendance]:
         q = (
             select(Attendance)
             .options(selectinload(Attendance.user))
@@ -52,5 +52,7 @@ class AttendanceRepository:
         )
         if for_date:
             q = q.where(Attendance.date == for_date)
+        if branch_id is not None:
+            q = q.where(Attendance.branch_id == branch_id)
         result = await self.session.execute(q.order_by(Attendance.clock_in.desc()))
         return list(result.scalars().all())
