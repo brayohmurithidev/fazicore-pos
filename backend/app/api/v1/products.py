@@ -6,6 +6,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
+from app.core.branch_scope import is_multi_branch, scoped_branch
 from app.core.deps import get_current_active_user
 from app.models.inventory import Inventory, TransactionType
 from app.models.organization import Organization
@@ -56,12 +57,17 @@ async def list_products(
     category_id: int | None = Query(None),
     branch_id: int | None = Query(None),
     parents_only: bool = Query(False, description="Exclude child variants from results"),
+    include_unstocked: bool = Query(False, description="Also list products this branch holds no stock record for (for pickers)"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> list[ProductOut]:
-    effective_branch = branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, branch_id)
+
+    held_at = None
+    if effective_branch is not None and not include_unstocked and await is_multi_branch(session, current_user.org_id):
+        held_at = effective_branch  # a branch only lists what it actually holds
 
     repo = ProductRepository(session)
     products = await repo.search(
@@ -71,6 +77,7 @@ async def list_products(
         skip=skip,
         limit=limit,
         parents_only=parents_only,
+        held_at_branch=held_at,
     )
     return [_enrich(p, ProductOut.model_validate(p), effective_branch) for p in products]
 
@@ -115,6 +122,17 @@ async def create_product(
             performed_by=current_user.id,
             notes="Initial stock",
         )
+
+    # A branch user's new product starts in their own branch, even with no stock yet.
+    if current_user.branch_id and data.track_inventory and not data.initial_stock > 0:
+        session.add(Inventory(
+            product_id=obj.id,
+            branch_id=current_user.branch_id,
+            quantity=0,
+            reserved_quantity=0,
+            low_stock_threshold=data.min_stock if data.min_stock is not None else 10,
+        ))
+        await session.flush()
 
     from sqlalchemy.orm import selectinload
     result = await session.execute(
@@ -198,7 +216,7 @@ async def get_product(
     product = await _load_product(product_id, session)
     if not product or product.org_id != current_user.org_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
-    effective_branch = None if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, None)
     return _enrich(product, ProductOut.model_validate(product), effective_branch)
 
 
@@ -228,7 +246,7 @@ async def update_product(
         )
         await session.flush()
 
-    effective_branch = None if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, None)
     fresh = await _load_product(product_id, session)
     return _enrich(fresh, ProductOut.model_validate(fresh), effective_branch)
 
@@ -291,7 +309,7 @@ async def adjust_price(
     session.add(product)
     await session.flush()
 
-    effective_branch = None if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, None)
     fresh = await _load_product(product_id, session)
     return _enrich(fresh, ProductOut.model_validate(fresh), effective_branch)
 
@@ -434,7 +452,7 @@ async def lookup_barcode(
     if product is None:
         raise HTTPException(status_code=404, detail="Barcode not found")
 
-    effective_branch = branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, branch_id)
     stock = sum(
         inv.quantity for inv in product.inventory
         if effective_branch is None or inv.branch_id == effective_branch
@@ -523,7 +541,7 @@ async def list_variants(
         .order_by(Product.id)
     )
     variants = result.scalars().all()
-    effective_branch = branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, branch_id)
     out = []
     for v in variants:
         vout = ProductVariantOut.model_validate(v)

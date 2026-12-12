@@ -3845,6 +3845,8 @@ export function InventoryPage() {
   const effectiveBranchId = isAdmin ? (selectedBranchId ?? undefined) : undefined
 
   const { data: products = [] } = useProducts(undefined, undefined, effectiveBranchId)
+  // Pickers for purchase orders and transfers need every product, not just what this branch already holds
+  const { data: catalog = [] } = useProducts(undefined, undefined, undefined, true)
   const { data: orders = [] } = usePurchaseOrders()
   const { data: rawBranches = [] } = useBranches()
   const { data: orgInfo } = useOrgInfo()
@@ -3955,8 +3957,8 @@ export function InventoryPage() {
       {tab === 'products' && <ProductsTab branchId={effectiveBranchId} />}
       {tab === 'stocktake' && canStockTake && <StockTakeTab branchId={effectiveBranchId} />}
       {tab === 'categories' && <CategoriesTab isAdmin={isAdmin} />}
-      {tab === 'orders' && <PurchaseOrdersTab products={products} branches={branches} />}
-      {tab === 'transfers' && <TransfersTab products={products} branches={branches} />}
+      {tab === 'orders' && <PurchaseOrdersTab products={catalog} branches={branches} />}
+      {tab === 'transfers' && <TransfersTab products={catalog} branches={branches} />}
       {tab === 'suppliers' && <SuppliersTab />}
       {tab === 'reports' && <ReportsTab products={products} branchId={effectiveBranchId} isMultiBranch={isMultiBranch} />}
     </div>

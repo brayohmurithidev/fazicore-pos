@@ -8,6 +8,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from app.api.v1.products import _enrich
 from app.core.database import get_session
+from app.core.branch_scope import is_multi_branch, scoped_branch
 from app.core.deps import get_current_active_user
 from app.models.catalog_change import DELETE, RESYNC, CatalogChange
 from app.models.customer import Customer
@@ -42,7 +43,7 @@ async def catalog_changes(
     current_user: User = Depends(get_current_active_user),
 ) -> CatalogChanges:
     org_id = current_user.org_id
-    effective_branch = branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, branch_id)
 
     # Read the cursor before anything else so a change that lands while we
     # build the response is picked up next time, never skipped.
@@ -99,6 +100,17 @@ async def catalog_changes(
             .scalars()
             .unique()
         )
+    branch_only = effective_branch is not None and await is_multi_branch(session, org_id)
+
+    def _held(p: Product) -> bool:
+        # Same rule as the product list: a branch carries only what it holds.
+        if not branch_only or not p.track_inventory:
+            return True
+        return any(i.branch_id == effective_branch for i in p.inventory) or any(
+            i.branch_id == effective_branch for v in (p.variants or []) for i in (v.inventory or [])
+        )
+
+    products = [p for p in products if _held(p)]
     found = {p.id for p in products if p.is_active}
     # Gone, deactivated or no longer visible: the device should drop it.
     deleted |= set(wanted) - found

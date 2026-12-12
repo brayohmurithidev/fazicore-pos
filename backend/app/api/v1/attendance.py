@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
+from app.core.branch_scope import scoped_branch
 from app.core.deps import get_current_active_user
 from app.models.user import User, UserRole
 from app.repositories.attendance import AttendanceRepository
@@ -94,5 +95,5 @@ async def list_attendance(
     current_user: User = Depends(get_current_active_user),
 ) -> list[AttendanceOut]:
     repo = AttendanceRepository(session)
-    records = await repo.get_by_org(current_user.org_id, for_date)
+    records = await repo.get_by_org(current_user.org_id, for_date, scoped_branch(current_user, None))
     return [_out(r) for r in records]

@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
+from app.core.branch_scope import scoped_branch
 from app.core.deps import get_current_active_user
 from app.models.inventory import Inventory
 from app.models.order import Order, OrderItem, OrderStatus
@@ -26,7 +27,7 @@ async def dashboard_summary(
     order_repo = OrderRepository(session)
     inv_repo = InventoryRepository(session)
 
-    effective_branch = branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, branch_id)
     daily_stats = await order_repo.get_daily_stats(current_user.org_id, effective_branch, today)
 
     low_stock_rows = await inv_repo.get_low_stock(current_user.org_id, effective_branch)

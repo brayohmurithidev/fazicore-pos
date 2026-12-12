@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_session
+from app.core.branch_scope import sees_all_branches
 from app.core.deps import get_current_active_user
 from app.models.branch import Branch
 from app.models.inventory import Inventory
@@ -30,7 +31,7 @@ def _effective_branch(current_user: User, branch_id: int | None) -> int | None |
     - Admins can pass a specific branch_id, or None to see all branches.
     Returns the sentinel "ALL" when no filter should be applied (admin, no param).
     """
-    if current_user.role != UserRole.ADMIN:
+    if not sees_all_branches(current_user):
         return current_user.branch_id  # None means no-branch / org-level stock
     return branch_id if branch_id is not None else "ALL"
 

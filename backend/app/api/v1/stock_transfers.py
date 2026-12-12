@@ -9,13 +9,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_session
+from app.core.branch_scope import sees_all_branches
 from app.core.deps import get_current_active_user
 from app.models.inventory import Inventory, TransactionType
 from app.models.stock_transfer import StockTransfer, TransferStatus
-from app.models.user import User
+from app.models.branch import Branch
+from app.models.product import Product
+from app.models.user import User, UserRole
 from app.repositories.inventory import InventoryRepository
 
 router = APIRouter(prefix="/stock-transfers", tags=["stock-transfers"])
+
+
+_TRANSFER_ROLES = (UserRole.ADMIN, UserRole.MANAGER, UserRole.STOCK)
+
+
+def _require_transfer_role(user: User) -> None:
+    if user.role not in _TRANSFER_ROLES:
+        raise HTTPException(status_code=403, detail="Only managers and stock keepers can move stock between branches")
+
+
+def _is_sender(user: User, t: StockTransfer) -> bool:
+    return sees_all_branches(user) or user.branch_id == t.from_branch_id
+
+
+def _is_receiver(user: User, t: StockTransfer) -> bool:
+    return sees_all_branches(user) or user.branch_id == t.to_branch_id
 
 
 def _next_transfer_number(org_id: int) -> str:
@@ -70,6 +89,7 @@ async def list_transfers(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> list[TransferOut]:
+    _require_transfer_role(current_user)
     stmt = (
         select(StockTransfer)
         .options(
@@ -85,6 +105,12 @@ async def list_transfers(
     )
     if status_filter:
         stmt = stmt.where(StockTransfer.status == status_filter)
+    if not sees_all_branches(current_user):
+        # Branch staff see only transfers leaving or arriving at their branch.
+        stmt = stmt.where(
+            (StockTransfer.from_branch_id == current_user.branch_id)
+            | (StockTransfer.to_branch_id == current_user.branch_id)
+        )
     result = await session.execute(stmt)
     return [_serialize(t) for t in result.scalars().all()]
 
@@ -95,10 +121,27 @@ async def initiate_transfer(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> TransferOut:
+    _require_transfer_role(current_user)
     if data.from_branch_id == data.to_branch_id:
         raise HTTPException(status_code=400, detail="Source and destination branch must differ")
     if data.quantity <= 0:
         raise HTTPException(status_code=400, detail="Quantity must be positive")
+    # Branch staff can only send stock out of their own branch.
+    if not sees_all_branches(current_user) and data.from_branch_id != current_user.branch_id:
+        raise HTTPException(status_code=403, detail="You can only transfer stock out of your own branch")
+    # Both branches and the product must belong to this business.
+    branch_ids = (await session.execute(
+        select(Branch.id).where(
+            Branch.org_id == current_user.org_id,
+            Branch.is_active == True,  # noqa: E712
+            Branch.id.in_([data.from_branch_id, data.to_branch_id]),
+        )
+    )).scalars().all()
+    if len(set(branch_ids)) != 2:
+        raise HTTPException(status_code=404, detail="Branch not found")
+    product = await session.get(Product, data.product_id)
+    if not product or product.org_id != current_user.org_id:
+        raise HTTPException(status_code=404, detail="Product not found")
 
     repo = InventoryRepository(session)
     from_inv = await repo.get_by_product_branch(data.product_id, data.from_branch_id)
@@ -146,6 +189,9 @@ async def mark_in_transit(
     transfer = await session.get(StockTransfer, transfer_id)
     if not transfer or transfer.org_id != current_user.org_id:
         raise HTTPException(status_code=404, detail="Transfer not found")
+    _require_transfer_role(current_user)
+    if not _is_sender(current_user, transfer):
+        raise HTTPException(status_code=403, detail="Only the sending branch can mark a transfer in transit")
     if transfer.status != TransferStatus.INITIATED:
         raise HTTPException(status_code=400, detail=f"Cannot mark in-transit from status '{transfer.status}'")
 
@@ -175,6 +221,9 @@ async def confirm_transfer(
     transfer = await session.get(StockTransfer, transfer_id)
     if not transfer or transfer.org_id != current_user.org_id:
         raise HTTPException(status_code=404, detail="Transfer not found")
+    _require_transfer_role(current_user)
+    if not _is_receiver(current_user, transfer):
+        raise HTTPException(status_code=403, detail="Only the receiving branch can confirm a transfer")
     if transfer.status not in (TransferStatus.INITIATED, TransferStatus.IN_TRANSIT):
         raise HTTPException(status_code=400, detail=f"Cannot confirm transfer with status '{transfer.status}'")
 
@@ -222,6 +271,9 @@ async def cancel_transfer(
     transfer = await session.get(StockTransfer, transfer_id)
     if not transfer or transfer.org_id != current_user.org_id:
         raise HTTPException(status_code=404, detail="Transfer not found")
+    _require_transfer_role(current_user)
+    if not _is_sender(current_user, transfer):
+        raise HTTPException(status_code=403, detail="Only the sending branch can cancel a transfer")
     if transfer.status not in (TransferStatus.INITIATED, TransferStatus.IN_TRANSIT):
         raise HTTPException(status_code=400, detail=f"Cannot cancel transfer with status '{transfer.status}'")
 

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_session
+from app.core.branch_scope import sees_all_branches
 from app.core.deps import get_current_active_user
 from app.models.attendance import Attendance
 from app.models.branch import Branch
@@ -41,7 +42,7 @@ def _require_stock_report_access(current_user: User) -> None:
 
 
 def _effective_branch(current_user: User, branch_id: int | None) -> int | None | str:
-    if current_user.role != UserRole.ADMIN:
+    if not sees_all_branches(current_user):
         return current_user.branch_id
     return branch_id if branch_id is not None else "ALL"
 
@@ -217,6 +218,7 @@ async def shift_report(
     current_user: User = Depends(get_current_active_user),
 ) -> list[ShiftReportItem]:
     _require_manager(current_user)
+    branch_id = branch_id if sees_all_branches(current_user) else current_user.branch_id
 
     if report_date:
         target_date = datetime.fromisoformat(report_date).date()
@@ -335,7 +337,7 @@ async def stock_levels(
     _require_stock_report_access(current_user)
 
     effective_branch: int | None | str
-    if current_user.role != UserRole.ADMIN:
+    if not sees_all_branches(current_user):
         effective_branch = current_user.branch_id
     else:
         effective_branch = branch_id if branch_id is not None else "ALL"

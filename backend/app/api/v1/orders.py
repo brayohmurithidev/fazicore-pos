@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
+from app.core.branch_scope import scoped_branch, sees_all_branches
 from app.core.deps import get_current_active_user
 from app.core.security import verify_password
 from app.models.user import User, UserRole
@@ -84,7 +85,8 @@ async def create_order(
             loaded = await repo.get_with_items(existing.id)
             return OrderOut.model_validate(loaded)
 
-    branch_id = data.branch_id or current_user.branch_id
+    # A cashier or branch manager can only sell into their own branch.
+    branch_id = (data.branch_id or current_user.branch_id) if sees_all_branches(current_user) else current_user.branch_id
     try:
         order = await service.create_order(
             org_id=current_user.org_id,
@@ -112,7 +114,7 @@ async def today_stats(
 ) -> dict:
     repo = OrderRepository(session)
     today = datetime.now(timezone.utc).date()
-    effective_branch = branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, branch_id)
     return await repo.get_daily_stats(current_user.org_id, effective_branch, today)
 
 
@@ -131,7 +133,7 @@ async def list_orders(
     current_user: User = Depends(get_current_active_user),
 ) -> list[OrderOut]:
     repo = OrderRepository(session)
-    effective_branch = branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, branch_id)
     effective_cashier_id = current_user.id if current_user.role == UserRole.CASHIER else cashier_id
     orders = await repo.get_by_org(
         current_user.org_id, effective_branch, skip, limit,

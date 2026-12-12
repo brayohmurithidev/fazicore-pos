@@ -9,8 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.database import get_session
+from app.core.branch_scope import scoped_branch, sees_all_branches
 from app.core.deps import get_current_active_user
 from app.models.inventory import Inventory, InventoryBatch, InventoryTransaction, TransactionType
+from app.models.branch import Branch
 from app.models.product import Product
 from app.models.user import User, UserRole
 from app.repositories.inventory import InventoryRepository
@@ -63,7 +65,7 @@ async def list_inventory(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> list[InventoryOut]:
-    effective_branch = branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, branch_id)
     repo = InventoryRepository(session)
     if low_stock_only:
         rows = await repo.get_low_stock(current_user.org_id, effective_branch)
@@ -98,7 +100,7 @@ async def adjust_inventory(
     if product is None or product.org_id != current_user.org_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     # Non-admins are always scoped to their own branch, regardless of what the client sends
-    effective_branch = data.branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, data.branch_id)
     service = InventoryService(session)
     inv = await service.adjust(
         product_id=data.product_id,
@@ -134,6 +136,9 @@ async def list_transactions(
         stmt = stmt.where(Inventory.product_id == product_id)
     if type is not None:
         stmt = stmt.where(InventoryTransaction.type == type)
+    branch = scoped_branch(current_user, None)
+    if branch is not None:
+        stmt = stmt.where(Inventory.branch_id == branch)
     result = await session.execute(stmt)
     rows = list(result.scalars().unique().all())
     out = []
@@ -172,7 +177,7 @@ async def list_batches(
     current_user: User = Depends(get_current_active_user),
 ) -> list[InventoryBatchOut]:
     """List inventory batches for the org, optionally filtered by product/branch."""
-    effective_branch = branch_id if current_user.role == UserRole.ADMIN else current_user.branch_id
+    effective_branch = scoped_branch(current_user, branch_id)
     stmt = (
         select(InventoryBatch)
         .join(Product, Product.id == InventoryBatch.product_id)
@@ -204,6 +209,19 @@ async def transfer_stock(
     current_user: User = Depends(get_current_active_user),
 ) -> None:
     _require_stock_role(current_user)
+    if data.from_branch_id == data.to_branch_id:
+        raise HTTPException(status_code=400, detail="Source and destination branch must differ")
+    if not sees_all_branches(current_user) and data.from_branch_id != current_user.branch_id:
+        raise HTTPException(status_code=403, detail="You can only transfer stock out of your own branch")
+    found = (await session.execute(
+        select(Branch.id).where(
+            Branch.org_id == current_user.org_id,
+            Branch.id.in_([data.from_branch_id, data.to_branch_id]),
+        )
+    )).scalars().all()
+    product = await session.get(Product, data.product_id)
+    if len(set(found)) != 2 or product is None or product.org_id != current_user.org_id:
+        raise HTTPException(status_code=404, detail="Branch or product not found")
     service = InventoryService(session)
     await service.transfer(
         org_id=current_user.org_id,
