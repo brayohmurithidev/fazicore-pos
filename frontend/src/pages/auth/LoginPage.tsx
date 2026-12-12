@@ -29,6 +29,8 @@ function getInitials(name: string) {
   return name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()
 }
 
+const LONG_LIST = 6
+
 function formatLastLogin(iso: string | undefined): string | null {
   if (!iso) return null
   const d = new Date(iso)
@@ -344,6 +346,8 @@ export function LoginPage() {
 
 function OnlineLoginPage() {
 
+  const [query, setQuery] = useState('')
+  const [showAll, setShowAll] = useState(false)
   const [selectedBranch, setSelectedBranch] = useState<{ id: string | number; name: string } | null>(null)
   const [selectedUser, setSelectedUser] = useState<SelectableUser | null>(null)
   const [overrideMode, setOverrideMode] = useState(false)
@@ -414,12 +418,20 @@ function OnlineLoginPage() {
 
   const visibleUsers = (() => {
     if (overrideMode) return allUsers.filter((u) => u.role === 'admin' || u.role === 'manager')
-    if (selectedBranch)
-      return allUsers.filter(
-        (u) => u.branch_id === selectedBranch.id || u.role === 'admin' || u.branch_id === null
-      )
+    const q = query.trim().toLowerCase()
+    if (q) return allUsers.filter((u) => u.name.toLowerCase().includes(q))
+    // Big team: show who signed in on this device lately, the rest behind "Show all staff"
+    if (allUsers.length > LONG_LIST && !showAll) {
+      const recent = allUsers
+        .filter((u) => lastLogin[String(u.id)])
+        .sort((a, b) => (lastLogin[String(b.id)] ?? '').localeCompare(lastLogin[String(a.id)] ?? ''))
+        .slice(0, 6)
+      if (recent.length > 0) return recent
+    }
     return allUsers
   })()
+  const hiddenCount = allUsers.length - visibleUsers.length
+  const showSearch = !overrideMode && allUsers.length > LONG_LIST
 
   const handleSelectUser = (u: SelectableUser) => {
     setSelectedUser(u)
@@ -827,6 +839,14 @@ function OnlineLoginPage() {
                   : 'Select your profile to sign in'}
               </p>
 
+              {showSearch && (
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search staff by name"
+                  className="w-full mb-3 h-11 px-4 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:border-amber-400"
+                />
+              )}
               <div className="flex flex-col gap-2">
                 {visibleUsers.map((u) => {
                   const lastSeen = formatLastLogin(lastLogin[String(u.id)])
@@ -854,7 +874,18 @@ function OnlineLoginPage() {
                     </button>
                   )
                 })}
+                {query.trim() && visibleUsers.length === 0 && (
+                  <p className="text-sm text-gray-400 text-center py-6">No one by that name</p>
+                )}
               </div>
+              {hiddenCount > 0 && !query.trim() && (
+                <button
+                  onClick={() => setShowAll(true)}
+                  className="mt-3 w-full text-sm font-semibold text-amber-600 hover:text-amber-700 py-2"
+                >
+                  Show all staff ({allUsers.length})
+                </button>
+              )}
             </>
           )
         )}
