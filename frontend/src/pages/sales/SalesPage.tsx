@@ -789,7 +789,9 @@ export function SalesPage() {
           <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="border border-gray-200 rounded-md px-2.5 py-1.5 text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-gray-300" />
         </div>
         <Select value={paymentMethod || '__all__'} onValueChange={(v) => setPaymentMethod(!v || v === '__all__' ? '' : v)}>
-          <SelectTrigger className="w-36 h-9 text-sm"><SelectValue placeholder="All methods" /></SelectTrigger>
+          <SelectTrigger className="w-36 h-9 text-sm">
+            <span>{({ cash: 'Cash', mpesa: 'M-Pesa', mpesa_cash: 'M-Pesa & Cash', credit: 'Credit', other: 'Other' } as Record<string, string>)[paymentMethod] ?? 'All methods'}</span>
+          </SelectTrigger>
           <SelectContent>
             <SelectItem value="__all__">All methods</SelectItem>
             <SelectItem value="cash">Cash</SelectItem>
