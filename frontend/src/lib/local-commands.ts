@@ -201,3 +201,7 @@ export const localClockOut = (id: number, clockOut: string, closingCash?: number
   invoke<LocalShift>('local_clock_out', { id, clockOut, closingCash: closingCash ?? null })
 export const localGetShifts = (forDate?: string) =>
   invoke<LocalShift[]>('local_get_shifts', { forDate: forDate ?? null })
+
+export const localReturnItems = (
+  orderId: string, lines: { item_index: number; qty: number }[], reason: string | null, restock: boolean, returnedBy: number | null,
+) => invoke<{ refund_amount: number; refund_method: string }>('local_return_items', { orderId, lines, reason, restock, returnedBy })

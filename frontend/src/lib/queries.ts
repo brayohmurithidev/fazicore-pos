@@ -27,6 +27,7 @@ import {
   localGetCustomers, localCreateCustomer, localUpdateCustomer,
   localGetOrders, localCommitOrder, localAdjustInventory,
   localCreateExpense, localGetExpenses, localUpdateExpense, localDeleteExpense,
+  localReturnItems, localVerifyPin,
   localClockIn, localSetOpeningFloat, localClockOut, localGetShifts,
   type LocalShift,
   localGetUsers, localCreateUser, localGetSalesReport,
@@ -785,7 +786,23 @@ export function useReturnItems() {
     Error,
     { id: number; items: { order_item_id: number; quantity: number }[]; reason?: string; restock: boolean; pin?: string }
   >({
-    mutationFn: ({ id, ...body }) => {
+    mutationFn: async ({ id, ...body }) => {
+      if (isLocalMode) {
+        const me = useAuthStore.getState().user
+        // a cashier needs a manager or admin PIN; their own role is trusted for the rest
+        if (me?.role === 'cashier' || me?.role === 'stock') {
+          const bosses = (await localGetUsers()).filter((u) => u.is_active && (u.role === 'admin' || u.role === 'manager'))
+          let ok = false
+          for (const b of bosses) if (body.pin && await localVerifyPin(b.id, body.pin)) { ok = true; break }
+          if (!ok) throw new Error('Manager PIN is wrong')
+        }
+        const order = (await localGetOrders(5000, 0)).find((o) => hashUUID(o.id) === id)
+        if (!order) throw new Error('Sale not found')
+        return localReturnItems(
+          order.id, body.items.map((i) => ({ item_index: i.order_item_id, qty: i.quantity })),
+          body.reason ?? null, body.restock, Number(me?.id ?? 0) || null,
+        )
+      }
       const call = () => api.post(`/orders/${id}/return`, body).then((r) => r.data)
       // A manager PIN is never kept on the device, so only returns made without one can wait
       return body.pin ? call() : orQueue('order.return', { order_id: id, ...body }, call)

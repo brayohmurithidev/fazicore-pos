@@ -565,6 +565,21 @@ fn local_get_shifts(db: tauri::State<DbState>, for_date: Option<String>) -> Resu
     db::local_get_shifts(&conn, for_date.as_deref()).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn local_return_items(db: tauri::State<DbState>, order_id: String, lines: Vec<db::LocalReturnLine>, reason: Option<String>, restock: bool, returned_by: Option<i64>) -> Result<db::LocalReturnResult, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_return_items(&conn, &order_id, &lines, reason.as_deref(), restock, returned_by).map_err(|e| match e {
+        rusqlite::Error::InvalidParameterName(m) => m,
+        other => other.to_string(),
+    })
+}
+
+#[tauri::command]
+fn local_returned_qty(db: tauri::State<DbState>, order_id: String) -> Result<Vec<(i64, f64)>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_returned_qty(&conn, &order_id).map_err(|e| e.to_string())
+}
+
 // ── Branch server commands ────────────────────────────────────────────────────
 
 fn local_ip() -> Option<String> {
@@ -813,6 +828,8 @@ pub fn run() {
             local_set_opening_float,
             local_clock_out,
             local_get_shifts,
+            local_return_items,
+            local_returned_qty,
         ])
         .setup(|app| {
             // ── Init SQLite ──

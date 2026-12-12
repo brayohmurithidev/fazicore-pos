@@ -247,6 +247,20 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_local_expenses_date ON local_expenses(date);
 
+        CREATE TABLE IF NOT EXISTS local_returns (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id      TEXT NOT NULL,
+            item_id       INTEGER NOT NULL,
+            product_id    INTEGER NOT NULL,
+            qty           REAL NOT NULL,
+            refund        REAL NOT NULL,
+            restocked     INTEGER NOT NULL DEFAULT 0,
+            reason        TEXT,
+            returned_by   INTEGER,
+            created_at    TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_returns_order ON local_returns(order_id);
+
         CREATE TABLE IF NOT EXISTS local_shifts (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id       INTEGER NOT NULL,
@@ -716,7 +730,7 @@ pub fn commit_local_order(conn: &Connection, order: &LocalOrder) -> SqlResult<()
 fn load_order_items(conn: &Connection, order_id: &str) -> SqlResult<Vec<LocalOrderItem>> {
     let mut stmt = conn.prepare(
         "SELECT product_id, name, sku, qty, price, cost, vat_rate, subtotal
-         FROM local_order_items WHERE order_id = ?1",
+         FROM local_order_items WHERE order_id = ?1 ORDER BY id",
     )?;
     let rows = stmt.query_map(params![order_id], |row| {
         Ok(LocalOrderItem {
@@ -1100,6 +1114,9 @@ const SHIFT_SELECT: &str = "SELECT s.id, s.user_id, s.user_name, s.clock_in, s.c
     COALESCE(s.opening_float, 0) + COALESCE((SELECT SUM(o.total)
         FROM local_orders o WHERE o.payment_method = 'cash' AND o.cashier_id = s.user_id
         AND o.created_at >= s.clock_in AND (s.clock_out IS NULL OR o.created_at <= s.clock_out)), 0)
+    - COALESCE((SELECT SUM(r.refund) FROM local_returns r JOIN local_orders o2 ON o2.id = r.order_id
+        WHERE o2.payment_method = 'cash' AND r.returned_by = s.user_id
+        AND r.created_at >= s.clock_in AND (s.clock_out IS NULL OR r.created_at <= s.clock_out)), 0)
     FROM local_shifts s";
 
 fn shift_row(r: &rusqlite::Row) -> SqlResult<LocalShift> {
@@ -1150,6 +1167,118 @@ pub fn local_get_shifts(conn: &Connection, for_date: Option<&str>) -> SqlResult<
     Ok(rows)
 }
 
+// ── Standalone mode: returns ──────────────────────────────────────────────────
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct LocalReturnLine {
+    /// 1-based position of the item in the order (the same order the receipt lists them)
+    pub item_index: i64,
+    pub qty: f64,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct LocalReturnResult {
+    pub refund_amount: f64,
+    pub refund_method: String,
+}
+
+/// Record a return against a finished sale. Refund is the item's share of what was paid,
+/// so a line discount is respected. Cannot return more than was sold, across several returns.
+pub fn local_return_items(
+    conn: &Connection, order_id: &str, lines: &[LocalReturnLine], reason: Option<&str>, restock: bool, by: Option<i64>,
+) -> SqlResult<LocalReturnResult> {
+    let method: String = conn.query_row(
+        "SELECT payment_method FROM local_orders WHERE id=?1", params![order_id], |r| r.get(0))?;
+    let mut items = conn.prepare(
+        "SELECT id, product_id, qty, subtotal FROM local_order_items WHERE order_id=?1 ORDER BY id")?;
+    let items: Vec<(i64, i64, f64, f64)> = items
+        .query_map(params![order_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<SqlResult<_>>()?;
+    let tx = conn.unchecked_transaction()?;
+    let mut total = 0.0;
+    for l in lines {
+        if l.qty <= 0.0 { continue; }
+        let (item_id, product_id, sold, subtotal) = *items
+            .get((l.item_index - 1).max(0) as usize)
+            .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+        let already: f64 = tx.query_row(
+            "SELECT COALESCE(SUM(qty),0) FROM local_returns WHERE order_id=?1 AND item_id=?2",
+            params![order_id, item_id], |r| r.get(0))?;
+        if already + l.qty > sold + 1e-9 {
+            return Err(rusqlite::Error::InvalidParameterName("Cannot return more than was sold".into()));
+        }
+        let refund = if sold > 0.0 { (subtotal * l.qty / sold * 100.0).round() / 100.0 } else { 0.0 };
+        tx.execute(
+            "INSERT INTO local_returns (order_id, item_id, product_id, qty, refund, restocked, reason, returned_by, created_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            params![order_id, item_id, product_id, l.qty, refund, restock as i64, reason, by, Utc::now().to_rfc3339()],
+        )?;
+        if restock {
+            tx.execute(
+                "UPDATE products SET stock_quantity = ROUND(stock_quantity + ?1, 3) WHERE id=?2",
+                params![l.qty, product_id],
+            )?;
+        }
+        total += refund;
+    }
+    tx.commit()?;
+    Ok(LocalReturnResult { refund_amount: total, refund_method: method })
+}
+
+/// How much of each item (by 1-based position) has already come back.
+pub fn local_returned_qty(conn: &Connection, order_id: &str) -> SqlResult<Vec<(i64, f64)>> {
+    let mut st = conn.prepare(
+        "SELECT i.id, COALESCE((SELECT SUM(qty) FROM local_returns r WHERE r.order_id=i.order_id AND r.item_id=i.id),0)
+         FROM local_order_items i WHERE i.order_id=?1 ORDER BY i.id")?;
+    let rows: Vec<f64> = st.query_map(params![order_id], |r| r.get::<_, f64>(1))?.collect::<SqlResult<_>>()?;
+    Ok(rows.into_iter().enumerate().map(|(i, q)| (i as i64 + 1, q)).collect())
+}
+
+#[cfg(test)]
+mod local_return_tests {
+    use super::*;
+
+    fn conn() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE products (id INTEGER PRIMARY KEY, stock_quantity REAL NOT NULL);
+             CREATE TABLE local_orders (id TEXT PRIMARY KEY, total REAL, payment_method TEXT NOT NULL);
+             CREATE TABLE local_order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL,
+               product_id INTEGER NOT NULL, qty REAL NOT NULL, subtotal REAL NOT NULL);
+             CREATE TABLE local_returns (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL, item_id INTEGER NOT NULL,
+               product_id INTEGER NOT NULL, qty REAL NOT NULL, refund REAL NOT NULL, restocked INTEGER NOT NULL DEFAULT 0,
+               reason TEXT, returned_by INTEGER, created_at TEXT NOT NULL);
+             INSERT INTO products VALUES (1, 10), (2, 5);
+             INSERT INTO local_orders VALUES ('o1', 280, 'cash');
+             INSERT INTO local_order_items (order_id, product_id, qty, subtotal) VALUES ('o1',1,4,200), ('o1',2,2,80);",
+        ).unwrap();
+        c
+    }
+
+    #[test]
+    fn refunds_share_and_restocks() {
+        let c = conn();
+        let r = local_return_items(&c, "o1", &[LocalReturnLine { item_index: 1, qty: 1.0 }], None, true, Some(1)).unwrap();
+        assert_eq!(r.refund_amount, 50.0);
+        assert_eq!(r.refund_method, "cash");
+        let st: f64 = c.query_row("SELECT stock_quantity FROM products WHERE id=1", [], |r| r.get(0)).unwrap();
+        assert_eq!(st, 11.0);
+    }
+
+    #[test]
+    fn no_restock_when_not_asked_and_cannot_over_return() {
+        let c = conn();
+        local_return_items(&c, "o1", &[LocalReturnLine { item_index: 2, qty: 2.0 }], Some("faulty"), false, None).unwrap();
+        let st: f64 = c.query_row("SELECT stock_quantity FROM products WHERE id=2", [], |r| r.get(0)).unwrap();
+        assert_eq!(st, 5.0);
+        assert!(local_return_items(&c, "o1", &[LocalReturnLine { item_index: 2, qty: 0.5 }], None, true, None).is_err());
+        // failed return leaves stock alone
+        let st: f64 = c.query_row("SELECT stock_quantity FROM products WHERE id=2", [], |r| r.get(0)).unwrap();
+        assert_eq!(st, 5.0);
+        assert_eq!(local_returned_qty(&c, "o1").unwrap(), vec![(1, 0.0), (2, 2.0)]);
+    }
+}
+
 #[cfg(test)]
 mod local_expense_shift_tests {
     use super::*;
@@ -1159,6 +1288,7 @@ mod local_expense_shift_tests {
         c.execute_batch(
             "CREATE TABLE local_orders (id TEXT PRIMARY KEY, total REAL NOT NULL, payment_method TEXT NOT NULL,
                change_due REAL, cashier_id INTEGER, created_at TEXT NOT NULL);
+             CREATE TABLE local_returns (order_id TEXT, refund REAL, returned_by INTEGER, created_at TEXT);
              CREATE TABLE local_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, amount REAL NOT NULL,
                description TEXT, date TEXT NOT NULL, recorded_by INTEGER, created_at TEXT NOT NULL);
              CREATE TABLE local_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, user_name TEXT,
@@ -1196,9 +1326,10 @@ mod local_expense_shift_tests {
             c.execute("INSERT INTO local_orders (id,total,payment_method,cashier_id,created_at) VALUES (?1,?2,?3,?4,?5)",
                 params![id, total, m, who, at]).unwrap();
         }
-        let out = local_clock_out(&c, s.id, "2026-12-10T17:00:00Z", Some(1290.0)).unwrap();
-        assert_eq!(out.expected_cash, 1300.0);
-        assert_eq!(out.closing_cash, Some(1290.0));
+        c.execute("INSERT INTO local_returns VALUES ('a', 40.0, 7, '2026-12-10T10:00:00Z')", []).unwrap();
+        let out = local_clock_out(&c, s.id, "2026-12-10T17:00:00Z", Some(1260.0)).unwrap();
+        assert_eq!(out.expected_cash, 1260.0);
+        assert_eq!(out.closing_cash, Some(1260.0));
         // after clock-out a new clock-in makes a fresh shift
         assert_ne!(local_clock_in(&c, 7, "Amina", "2026-12-11T08:00:00Z", "2026-12-11").unwrap().id, s.id);
         assert_eq!(local_get_shifts(&c, Some("2026-12-10")).unwrap().len(), 1);
