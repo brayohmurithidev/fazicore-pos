@@ -91,3 +91,24 @@ async def test_cashier_cannot_send_an_offline_return():
     with pytest.raises(HTTPException) as e:
         await sync_ops._apply_return({"order_id": 1, "items": []}, MagicMock(), USER)
     assert e.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_offline_clock_out_updates_the_existing_shift():
+    att = SimpleNamespace(org_id=1, user_id=1, clock_out=None, closing_cash=None)
+    s = MagicMock()
+    s.get = AsyncMock(return_value=att)
+    s.commit = AsyncMock()
+    await sync_ops._apply_shift(
+        {"attendance_id": 5, "clock_out": "2026-12-12T18:00:00+00:00", "closing_cash": 1200}, s, USER)
+    assert att.clock_out is not None and att.closing_cash == 1200
+
+
+@pytest.mark.asyncio
+async def test_offline_clock_out_of_someone_elses_shift_is_refused():
+    att = SimpleNamespace(org_id=1, user_id=99, clock_out=None, closing_cash=None)
+    s = MagicMock()
+    s.get = AsyncMock(return_value=att)
+    with pytest.raises(HTTPException) as e:
+        await sync_ops._apply_shift({"attendance_id": 5, "clock_out": "2026-12-12T18:00:00+00:00"}, s, USER)
+    assert e.value.status_code == 404

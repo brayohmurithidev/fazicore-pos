@@ -46,6 +46,17 @@ class OpResult(BaseModel):
 
 async def _apply_shift(payload: dict, session: AsyncSession, user: User) -> None:
     """A whole shift recorded offline: clock-in, optional clock-out, float and drawer count."""
+    if payload.get("attendance_id"):
+        # Clock-out (and cash count) for a shift the server already has
+        att = await session.get(Attendance, int(payload["attendance_id"]))
+        if not att or att.org_id != user.org_id or att.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Shift not found")
+        if att.clock_out is None:
+            att.clock_out = datetime.fromisoformat(payload["clock_out"])
+        if payload.get("closing_cash") is not None:
+            att.closing_cash = payload["closing_cash"]
+        await session.commit()
+        return
     clock_in = datetime.fromisoformat(payload["clock_in"])
     clock_out = datetime.fromisoformat(payload["clock_out"]) if payload.get("clock_out") else None
     if clock_out is not None and clock_out < clock_in:
