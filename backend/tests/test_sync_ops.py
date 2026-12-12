@@ -84,3 +84,10 @@ async def test_stock_count_op_goes_to_the_count_handler(monkeypatch):
     out = await receive_ops(_ops(("op-00000005", "stock.count", {"lines": []})), s, USER)
     assert out[0].status == "applied"
     handler.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_cashier_cannot_send_an_offline_return():
+    with pytest.raises(HTTPException) as e:
+        await sync_ops._apply_return({"order_id": 1, "items": []}, MagicMock(), USER)
+    assert e.value.status_code == 403
