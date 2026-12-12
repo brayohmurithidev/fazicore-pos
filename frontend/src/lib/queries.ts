@@ -1,8 +1,9 @@
+import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { isLocalMode } from '@/lib/local-mode'
 import { isTauri } from '@/hooks/useTauri'
-import { orQueue } from '@/stores/outbox'
+import { orQueue, useOutboxStore } from '@/stores/outbox'
 import { useSalesCache, cachedSales } from '@/stores/salesCache'
 
 // Read from local SQLite when standalone (isLocalMode) or when a Tauri build is
@@ -867,9 +868,15 @@ export function useAdjustInventory() {
     mutationFn: (data: Record<string, unknown>) => isLocalMode
       ? localAdjustInventory(data.product_id as number, data.qty_change as number)
       : orQueue('stock.adjust', data, () => api.post('/inventory/adjust', data).then((r) => r.data)),
-    onSuccess: () => {
+    onSuccess: async (res, vars) => {
+      // Saved for later: show the new number on this computer straight away. The server's own
+      // number replaces it on the next sync, once the change has been sent.
+      if (isTauri && res && typeof res === 'object' && 'queued' in res) {
+        try { await localAdjustInventory(vars.product_id as number, vars.qty_change as number) } catch { /* shown after sync */ }
+      }
       qc.invalidateQueries({ queryKey: ['inventory'] })
       qc.invalidateQueries({ queryKey: ['products'] })
+      qc.invalidateQueries({ queryKey: ['offline-products-local'] })
     },
   })
 }
@@ -1304,12 +1311,44 @@ export function useInventoryAging(branchId?: number) {
 
 // ── Expenditures ──────────────────────────────────────────────────────────
 
+const expCacheKey = () => `fazi-expenses-cache:${useAuthStore.getState().orgSlug ?? ''}`
+
 export function useExpenditures(params?: { date_from?: string; date_to?: string; category?: string; branch_id?: number }) {
-  return useQuery<ApiExpenditure[]>({
+  const pendingOps = useOutboxStore((st) => st.ops)
+  const q = useQuery<ApiExpenditure[]>({
     queryKey: ['expenditures', params],
-    queryFn: () => api.get('/expenditures/', { params }).then((r) => r.data),
+    queryFn: async () => {
+      try {
+        const data: ApiExpenditure[] = await api.get('/expenditures/', { params }).then((r) => r.data)
+        if (isTauri) { try { localStorage.setItem(expCacheKey(), JSON.stringify(data.slice(0, 300))) } catch { /* full */ } }
+        return data
+      } catch (e) {
+        // no connection: use the copy saved the last time we were online
+        if (isTauri && !(e as { response?: unknown })?.response) {
+          try { return JSON.parse(localStorage.getItem(expCacheKey()) ?? '[]') as ApiExpenditure[] } catch { return [] }
+        }
+        throw e
+      }
+    },
     staleTime: 30_000,
   })
+  // Expenses saved while offline appear straight away, marked by a negative id until they are sent
+  const data = useMemo(() => {
+    const waiting: ApiExpenditure[] = pendingOps
+      .filter((o) => o.type === 'expense.create')
+      .map((o, i) => {
+        const p = o.payload as { category: string; amount: number; description?: string; date: string; branch_id?: number }
+        return {
+          id: -(i + 1), org_id: 0, branch_id: p.branch_id ?? null, category: p.category, amount: p.amount,
+          description: p.description ?? null, date: p.date, recorded_by: null, created_at: o.created_at,
+        }
+      })
+      .filter((x) =>
+        (!params?.date_from || x.date >= params.date_from) && (!params?.date_to || x.date <= params.date_to) &&
+        (!params?.category || x.category === params.category))
+    return q.data ? [...waiting, ...q.data] : q.data
+  }, [q.data, pendingOps, params?.date_from, params?.date_to, params?.category])
+  return { ...q, data } as typeof q
 }
 
 export function useExpenditureSummary(params?: { date_from?: string; date_to?: string }) {
