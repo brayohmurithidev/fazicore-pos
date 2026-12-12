@@ -17,6 +17,8 @@ const _kProductsSync = 'products_last_sync';
 const _kCustomersSync = 'customers_last_sync';
 // Stores JSON: {"has_variants": [id,...], "is_variant": [id,...], "variants": {parentId: [{...}]}}
 const _kVariantMeta = 'variant_meta';
+// Stores JSON: {productId: [unit,...]} for products sold in more than one unit.
+const _kUnitMeta = 'unit_meta';
 // Highest server change id applied locally; lets the next sync fetch only what changed.
 const _kCatalogCursor = 'catalog_cursor';
 const _uuid = Uuid();
@@ -107,6 +109,7 @@ class SyncController extends StateNotifier<SyncState> {
       // empty) snapshot they first resolved to before this sync landed.
       ref.invalidate(variantMetaProvider);
       ref.invalidate(cachedProductsProvider);
+      ref.invalidate(unitMetaProvider);
       ref.invalidate(cachedCategoriesProvider);
       await _pullCustomers();
       ref.invalidate(cachedCustomersProvider);
@@ -154,7 +157,9 @@ class SyncController extends StateNotifier<SyncState> {
   // ── Pull ──────────────────────────────────────────────────────────────────
   Future<void> _pullProducts() async {
     final saved = int.tryParse(await _db.getMeta(_kCatalogCursor) ?? '');
-    if (saved != null && await _tryDeltaPull(saved)) return;
+    // No unit data yet (first run after this was added): pull everything once.
+    final haveUnits = await _db.getMeta(_kUnitMeta) != null;
+    if (saved != null && haveUnits && await _tryDeltaPull(saved)) return;
     await _fullPullProducts();
   }
 
@@ -173,12 +178,31 @@ class SyncController extends StateNotifier<SyncState> {
         upserts: delta.products.map(_productRow).toList(),
         deleteIds: delta.deletedIds,
       );
+      await _mergeUnitMeta(delta.products, delta.deletedIds);
       await _db.setMeta(_kCatalogCursor, delta.cursor.toString());
       await _db.setMeta(_kProductsSync, DateTime.now().toIso8601String());
       return true;
     } catch (_) {
       return false; // any doubt: fall back to the full pull, which is always right
     }
+  }
+
+  /// Units of products that changed replace what was stored for them.
+  Future<void> _mergeUnitMeta(List<Map<String, dynamic>> changed, List<int> deleted) async {
+    final raw = await _db.getMeta(_kUnitMeta);
+    final m = raw == null ? <String, dynamic>{} : (jsonDecode(raw) as Map<String, dynamic>);
+    for (final id in deleted) {
+      m.remove(id.toString());
+    }
+    for (final j in changed) {
+      final units = (j['units'] as List?) ?? const [];
+      if (units.isEmpty) {
+        m.remove(j['id'].toString());
+      } else {
+        m[j['id'].toString()] = units;
+      }
+    }
+    await _db.setMeta(_kUnitMeta, jsonEncode(m));
   }
 
   Future<({Set<int> parents, Set<int> children})> _readVariantMeta() async {
@@ -262,6 +286,14 @@ class SyncController extends StateNotifier<SyncState> {
       }
     }
     await _db.setMeta(_kVariantMeta, jsonEncode({'has_variants': hasVariants, 'variants': variantMap}));
+
+    // Same for units (crate, dozen...), which the sell screen offers at the till.
+    final unitMap = <String, dynamic>{};
+    for (final j in allPages) {
+      final units = (j['units'] as List?) ?? const [];
+      if (units.isNotEmpty && (j['parent_product_id'] as int?) == null) unitMap[(j['id'] as int).toString()] = units;
+    }
+    await _db.setMeta(_kUnitMeta, jsonEncode(unitMap));
   }
 
   Future<void> _pullCustomers() async {

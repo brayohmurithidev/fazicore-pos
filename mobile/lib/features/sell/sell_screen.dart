@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import 'cart_controller.dart';
 import 'cart_sheet.dart';
 import 'catalog_providers.dart';
+import 'sale_unit.dart';
 import 'scan_screen.dart';
 import '../../core/qty.dart';
 
@@ -220,14 +221,81 @@ Future<void> _onProductTap(BuildContext context, WidgetRef ref, LocalProduct p) 
       }
     }
   }
+  // Sold in more than one unit (bottle / crate): ask which one.
+  final unitRaw = (await ref.read(unitMetaProvider.future))[p.id];
+  if (unitRaw != null && unitRaw.isNotEmpty) {
+    if (!context.mounted) return;
+    final units = unitsFor(p, unitRaw);
+    final chosen = await showModalBottomSheet<SaleUnit>(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => _UnitPickerSheet(product: p, units: units, cart: ref.read(cartProvider)),
+    );
+    if (chosen != null) ref.read(cartProvider.notifier).add(p, chosen);
+    return;
+  }
   ref.read(cartProvider.notifier).add(p);
+}
+
+class _UnitPickerSheet extends StatelessWidget {
+  final LocalProduct product;
+  final List<SaleUnit> units;
+  final Cart cart;
+  const _UnitPickerSheet({required this.product, required this.units, required this.cart});
+
+  @override
+  Widget build(BuildContext context) {
+    final free = product.trackInventory
+        ? product.stockQuantity - cart.baseQtyOf(product.id)
+        : double.infinity;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(product.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text('Sell it by the…', style: TextStyle(color: Colors.grey.shade600)),
+            const SizedBox(height: 10),
+            for (final u in units)
+              Builder(builder: (_) {
+                final left = free == double.infinity ? double.infinity : (free / u.factor).floorToDouble();
+                final out = left < 1;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: out ? Colors.grey.shade100 : Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: Colors.grey.shade300),
+                    ),
+                    child: ListTile(
+                      enabled: !out,
+                      onTap: () => Navigator.of(context).pop(u),
+                      title: Text(u.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(
+                        '${u.isBase ? '' : '1 = ${parseQty(u.factor)} ${product.unit} · '}'
+                        '${out ? 'not enough stock' : left == double.infinity ? 'no stock limit' : '${parseQty(left)} available'}',
+                      ),
+                      trailing: Text(kes(u.price), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                    ),
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 double _totalVariantQty(Cart cart, dynamic variantMeta, int parentId) {
   final variants = (variantMeta?.variants[parentId] as List?) ?? const [];
   return variants.fold<double>(0.0, (sum, v) {
     final vid = v['id'] as int?;
-    return sum + (vid != null ? (cart.lines[vid]?.qty ?? 0) : 0);
+    return sum + (vid != null ? (cart.qtyOf(vid)) : 0);
   });
 }
 
@@ -346,7 +414,7 @@ class _ProductGrid extends ConsumerWidget {
       itemBuilder: (_, i) {
         final p = items[i];
         final hasVariants = variantMeta?.hasVariants.contains(p.id) ?? false;
-        final qty = hasVariants ? _totalVariantQty(cart, variantMeta, p.id) : cart.lines[p.id]?.qty ?? 0;
+        final qty = hasVariants ? _totalVariantQty(cart, variantMeta, p.id) : cart.qtyOf(p.id);
         final variantCount = variantMeta?.variants[p.id]?.length ?? 0;
         final badges = _badges(p, hasVariants, variantCount);
         final inCart = qty > 0;
@@ -451,7 +519,7 @@ class _ProductList extends ConsumerWidget {
       itemBuilder: (_, i) {
         final p = items[i];
         final hasVariants = variantMeta?.hasVariants.contains(p.id) ?? false;
-        final qty = hasVariants ? _totalVariantQty(cart, variantMeta, p.id) : cart.lines[p.id]?.qty ?? 0;
+        final qty = hasVariants ? _totalVariantQty(cart, variantMeta, p.id) : cart.qtyOf(p.id);
         final variantCount = variantMeta?.variants[p.id]?.length ?? 0;
         final badges = _badges(p, hasVariants, variantCount);
         final inCart = qty > 0;

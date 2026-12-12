@@ -58,22 +58,22 @@ void main() {
   group('cart with fractional quantities', () {
     test('setQty takes an exact weight and prices it', () {
       final c = CartController()..add(_kg());
-      c.setQty(1, 2.5);
-      final line = c.state.lines[1]!;
+      c.setQty('1:0', 2.5);
+      final line = c.state.lines['1:0']!;
       expect(line.qty, 2.5);
       expect(line.lineTotal, 500);
     });
 
     test('is capped at stock, including fractional stock', () {
       final c = CartController()..add(_kg(stock: 2.5));
-      c.setQty(1, 9);
-      expect(c.state.lines[1]!.qty, 2.5);
+      c.setQty('1:0', 9);
+      expect(c.state.lines['1:0']!.qty, 2.5);
     });
 
     test('untracked products have no ceiling', () {
       final c = CartController()..add(_kg(track: false));
-      c.setQty(1, 40.25);
-      expect(c.state.lines[1]!.qty, 40.25);
+      c.setQty('1:0', 40.25);
+      expect(c.state.lines['1:0']!.qty, 40.25);
     });
 
     test('repeated small additions do not drift', () {
@@ -82,12 +82,12 @@ void main() {
       for (var i = 0; i < 10; i++) {
         c.addWithQty(p, 0.1);
       }
-      expect(c.state.lines[1]!.qty, 1.0);
+      expect(c.state.lines['1:0']!.qty, 1.0);
     });
 
     test('zero or negative removes the line', () {
       final c = CartController()..add(_kg());
-      c.setQty(1, 0);
+      c.setQty('1:0', 0);
       expect(c.state.isEmpty, isTrue);
     });
   });

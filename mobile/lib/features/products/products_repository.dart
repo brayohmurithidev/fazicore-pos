@@ -191,3 +191,45 @@ Future<void> bulkVariantStock(
     },
   );
 }
+
+/// An extra way to sell a product (crate = 24 bottles) as the server stores it.
+class ProductUnitInfo {
+  final int id;
+  final String name;
+  final double factor;
+  final double? price; // null = base price x factor
+  const ProductUnitInfo(this.id, this.name, this.factor, this.price);
+  factory ProductUnitInfo.fromJson(Map<String, dynamic> j) => ProductUnitInfo(
+        j['id'] as int,
+        (j['name'] ?? '').toString(),
+        (j['conversion_factor'] as num).toDouble(),
+        (j['price'] as num?)?.toDouble(),
+      );
+}
+
+Future<List<ProductUnitInfo>> fetchProductUnits(WidgetRef ref, int productId) async {
+  final res = await ref.read(apiClientProvider).dio.get('/products/$productId/units');
+  return (res.data as List).map((e) => ProductUnitInfo.fromJson(e as Map<String, dynamic>)).toList();
+}
+
+Future<void> createProductUnit(WidgetRef ref, int productId,
+    {required String name, required double factor, double? price}) async {
+  await ref.read(apiClientProvider).dio.post('/products/$productId/units', data: {
+    'name': name,
+    'conversion_factor': factor,
+    if (price != null) 'price': price,
+  });
+}
+
+Future<void> updateProductUnit(WidgetRef ref, int productId, int unitId,
+    {required String name, required double factor, double? price}) async {
+  await ref.read(apiClientProvider).dio.patch('/products/$productId/units/$unitId', data: {
+    'name': name,
+    'conversion_factor': factor,
+    if (price != null) 'price': price,
+  });
+}
+
+Future<void> deleteProductUnit(WidgetRef ref, int productId, int unitId) async {
+  await ref.read(apiClientProvider).dio.delete('/products/$productId/units/$unitId');
+}

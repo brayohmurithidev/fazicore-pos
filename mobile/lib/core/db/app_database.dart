@@ -152,8 +152,10 @@ class AppDatabase extends _$AppDatabase {
         for (final raw in items) {
           if (raw is! Map) continue;
           final pid = (raw['product_id'] as num?)?.toInt();
-          final qty = (raw['quantity'] as num?)?.toDouble();
-          if (pid == null || qty == null || qty <= 0) continue;
+          final qty0 = (raw['quantity'] as num?)?.toDouble();
+          if (pid == null || qty0 == null || qty0 <= 0) continue;
+          // A crate leaves the shelf as 24 bottles: stock is kept in the base unit.
+          final qty = qty0 * ((raw['conversion_factor'] as num?)?.toDouble() ?? 1);
           await customUpdate(
             'UPDATE local_products SET stock_quantity = MAX(0, ROUND(stock_quantity - ?, 3)) '
             'WHERE id = ? AND track_inventory = 1',

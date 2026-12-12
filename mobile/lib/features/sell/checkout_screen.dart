@@ -545,7 +545,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 'product_name': l.product.name,
                 'product_sku': l.product.sku,
                 'quantity': qtyForJson(l.qty),
-                'unit_price': l.product.price,
+                'unit_price': l.unitPrice,
+                if (l.unit != null) ...{
+                  'unit_id': l.unit!.id,
+                  'unit_name': l.unit!.name,
+                  'conversion_factor': l.unit!.factor,
+                },
                 'discount_amount': cart.lineDiscountWithOffer(l),
               })
           .toList(),
@@ -575,7 +580,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       ref: ref,
       cashier: cashier,
       dateTime: DateTime.now(),
-      items: cart.items.map((l) => ReceiptLine(l.product.name, l.qty, l.product.price, cart.lineNet(l))).toList(),
+      items: cart.items.map((l) => ReceiptLine(l.unit == null ? l.product.name : '${l.product.name} (${l.unit!.name})', l.qty, l.unitPrice, cart.lineNet(l))).toList(),
       subtotal: cart.subtotal,
       discount: cart.cartDiscountAmt + cart.cartOfferAmt,
       total: cart.total,
