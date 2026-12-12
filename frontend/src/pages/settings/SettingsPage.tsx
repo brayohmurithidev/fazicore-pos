@@ -23,6 +23,7 @@ import {
 } from '@/lib/escpos'
 import { isTauriPortOpen } from '@/lib/tauri-serial'
 import { isTauri } from '@/hooks/useTauri'
+import { backupNow, restoreFromBackup, lastBackup } from '@/lib/backup'
 import { invoke } from '@tauri-apps/api/core'
 import {
   useSubscription, usePermissions, useUpdatePermissions, FEATURE_CATALOG,
@@ -554,6 +555,37 @@ function PrinterSetupSection() {
 
 // ── General tab ───────────────────────────────────────────────────────────────
 
+function BackupSection() {
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const last = lastBackup()
+  const run = async (fn: () => Promise<string>) => {
+    setBusy(true)
+    try { setMsg(await fn()) } catch (e) { setMsg(`That did not work: ${e instanceof Error ? e.message : String(e)}`) }
+    setBusy(false)
+  }
+  return (
+    <Section title="Backup">
+      <div className="text-xs text-gray-400 mb-3">
+        Save a copy of everything on this computer to a USB stick or another drive. Do this weekly,
+        and before a computer is repaired or replaced.
+        {last ? ` Last backup: ${new Date(last).toLocaleString()}.` : ' No backup made yet.'}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy} onClick={() => run(async () => {
+          const p = await backupNow()
+          return p ? `Saved to ${p}` : ''
+        })}>Back up now</Button>
+        <Button variant="outline" disabled={busy} onClick={() => {
+          if (!window.confirm('Restoring replaces what is on this computer with the backup. The current data is kept as a safety copy. Continue?')) return
+          run(async () => (await restoreFromBackup()) ? 'Backup ready. Close the app completely and open it again to finish.' : '')
+        }}>Restore from backup</Button>
+      </div>
+      {msg && <div className="text-xs text-gray-600 mt-3 break-all">{msg}</div>}
+    </Section>
+  )
+}
+
 function AppearanceSection() {
   const chrome = useThemeStore((s) => s.chrome)
   const setChrome = useThemeStore((s) => s.setChrome)
@@ -634,6 +666,7 @@ function GeneralTab() {
     <div className="p-4 sm:p-6 max-w-2xl">
       <AppearanceSection />
       <TillBranchSection />
+      {isTauri && <BackupSection />}
       {isAdmin && <BusinessInfoSection />}
       <Section title="POS Behaviour">
         <Toggle label="Require Cashier PIN" sub="Cashier must enter PIN to start a shift" value={settings.requirePin} onChange={(v) => patch('requirePin', v)} locked={!isAdmin} lockedReason="Admin only" />

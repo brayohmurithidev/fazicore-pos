@@ -164,6 +164,30 @@ fn save_text_file(path: String, content: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn backup_database(db: tauri::State<DbState>, dest: String) -> Result<(), String> {
+    // A consistent copy of everything on this computer, taken while the app is running.
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&dest); // VACUUM INTO refuses an existing file
+    conn.execute("VACUUM INTO ?1", rusqlite::params![dest]).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Stage a backup to be swapped in the next time the app starts. Returns the text of the
+/// "<backup>.pending.json" file saved beside it, if there is one.
+#[tauri::command]
+fn restore_database(app: tauri::AppHandle, src: String) -> Result<Option<String>, String> {
+    let check = rusqlite::Connection::open_with_flags(&src, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| e.to_string())?;
+    check
+        .query_row("SELECT count(*) FROM products", [], |r| r.get::<_, i64>(0))
+        .map_err(|_| "This file is not a Fazistore POS backup.".to_string())?;
+    drop(check);
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::copy(&src, dir.join("fazipos.restore.db")).map_err(|e| e.to_string())?;
+    Ok(std::fs::read_to_string(format!("{}.pending.json", src)).ok())
+}
+
+#[tauri::command]
 fn save_binary_file(path: String, data: Vec<u8>) -> Result<(), String> {
     std::fs::write(&path, data).map_err(|e| e.to_string())
 }
@@ -628,6 +652,8 @@ pub fn run() {
             list_system_printers,
             print_raw_cups,
             save_text_file,
+            backup_database,
+            restore_database,
             save_binary_file,
             open_html_preview,
             // branch server
@@ -668,6 +694,16 @@ pub fn run() {
                 .expect("failed to get app data dir");
             std::fs::create_dir_all(&data_dir)?;
             let db_path = data_dir.join("fazipos.db");
+            // A backup chosen under Settings is swapped in here, before the database is opened.
+            let staged = data_dir.join("fazipos.restore.db");
+            if staged.exists() {
+                if db_path.exists() {
+                    let _ = std::fs::rename(&db_path, data_dir.join("fazipos.before-restore.db"));
+                }
+                let _ = std::fs::remove_file(data_dir.join("fazipos.db-wal"));
+                let _ = std::fs::remove_file(data_dir.join("fazipos.db-shm"));
+                let _ = std::fs::rename(&staged, &db_path);
+            }
             let conn = rusqlite::Connection::open(&db_path)
                 .expect("failed to open SQLite database");
             db::init_db(&conn).expect("failed to initialize database schema");
