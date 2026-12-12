@@ -1,0 +1,12 @@
+{
+  "productName": "Fazistore POS Offline",
+  "identifier": "com.fazicore.pos.offline",
+  "bundle": {
+    "createUpdaterArtifacts": false
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": []
+    }
+  }
+}

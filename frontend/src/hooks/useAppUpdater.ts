@@ -1,3 +1,4 @@
+import { isLocalMode } from '@/lib/local-mode'
 import { useEffect, useState, useRef } from 'react'
 import { isTauri } from '@/hooks/useTauri'
 
@@ -27,7 +28,7 @@ export function useAppUpdater(): UpdaterState {
   const updateRef = useRef<import('@tauri-apps/plugin-updater').Update | null>(null)
 
   useEffect(() => {
-    if (!isTauri) return
+    if (!isTauri || isLocalMode) return // the offline edition never phones home
     // Delay check so the app finishes loading before making network requests
     const t = setTimeout(async () => {
       try {

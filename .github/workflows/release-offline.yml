@@ -1,0 +1,84 @@
+name: Release Offline Edition
+
+# The one-time-price edition: runs with no server and needs a licence from Fazilabs.
+#   git tag offline-v1.0.0 && git push origin offline-v1.0.0
+# Needs repository Variable VITE_LICENCE_PUBLIC_KEY (the PUBLIC key printed by
+# `python -m app.scripts.licence keygen`; never put the private key anywhere in GitHub).
+on:
+  push:
+    tags:
+      - 'offline-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-offline:
+    name: Build (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: frontend
+
+      # No VITE_API_URL on purpose: that is what switches the app to standalone mode.
+      - name: Write standalone .env
+        shell: bash
+        run: |
+          if [ -z "${{ vars.VITE_LICENCE_PUBLIC_KEY }}" ]; then
+            echo "Set the VITE_LICENCE_PUBLIC_KEY repository variable first." >&2
+            exit 1
+          fi
+          cat > frontend/.env.production << EOF
+          VITE_LOCAL_MODE=true
+          VITE_LICENCE_PUBLIC_KEY=${{ vars.VITE_LICENCE_PUBLIC_KEY }}
+          VITE_BUILD_DATE=$(date -u +%F)
+          EOF
+
+      - name: Fetch fixed WebView2 runtime
+        shell: pwsh
+        env:
+          WEBVIEW2_FIXED_URL: ${{ secrets.WEBVIEW2_FIXED_URL || vars.WEBVIEW2_FIXED_URL }}
+        run: |
+          $url = $env:WEBVIEW2_FIXED_URL
+          if ([string]::IsNullOrWhiteSpace($url)) { Write-Error "WEBVIEW2_FIXED_URL is not set."; exit 1 }
+          $dest = "frontend/src-tauri/webview2-runtime"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile webview2.cab
+          expand webview2.cab -F:* $dest | Out-Null
+          $inner = Get-ChildItem -Path $dest -Directory | Where-Object { $_.Name -like 'Microsoft.WebView2.FixedVersionRuntime*' } | Select-Object -First 1
+          if ($inner) {
+            Move-Item -Path (Join-Path $inner.FullName '*') -Destination $dest -Force
+            Remove-Item $inner.FullName -Recurse -Force
+          }
+          if (-not (Test-Path (Join-Path $dest 'msedgewebview2.exe'))) { Write-Error "msedgewebview2.exe not found."; exit 1 }
+
+      - name: Build & release (draft)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: frontend
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Fazistore POS Offline ${{ github.ref_name }}'
+          releaseBody: 'Offline edition. Needs a licence from Fazilabs. Does not auto-update.'
+          releaseDraft: true
+          prerelease: false
+          args: --config src-tauri/tauri.offline.conf.json

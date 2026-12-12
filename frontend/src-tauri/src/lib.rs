@@ -189,6 +189,46 @@ fn auto_backup(app: tauri::AppHandle, db: tauri::State<DbState>) -> Result<Strin
     Ok(dest.to_string_lossy().to_string())
 }
 
+/// A stable id for this computer, used (hashed) to tie an offline licence to it.
+#[tauri::command]
+fn machine_id() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let out = std::process::Command::new("reg")
+            .args(["query", r"HKLM\SOFTWARE\Microsoft\Cryptography", "/v", "MachineGuid"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        return text
+            .split_whitespace()
+            .last()
+            .map(|s| s.to_string())
+            .filter(|s| s.len() >= 8)
+            .ok_or_else(|| "Could not read this computer's id".to_string());
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        for p in ["/etc/machine-id", "/var/lib/dbus/machine-id"] {
+            if let Ok(t) = std::fs::read_to_string(p) {
+                let t = t.trim().to_string();
+                if t.len() >= 8 {
+                    return Ok(t);
+                }
+            }
+        }
+        let out = std::process::Command::new("ioreg")
+            .args(["-rd1", "-c", "IOPlatformExpertDevice"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        text.lines()
+            .find(|l| l.contains("IOPlatformUUID"))
+            .and_then(|l| l.split('"').nth(3))
+            .map(|s| s.to_string())
+            .ok_or_else(|| "Could not read this computer's id".to_string())
+    }
+}
+
 #[tauri::command]
 fn backup_database(db: tauri::State<DbState>, dest: String) -> Result<(), String> {
     // A consistent copy of everything on this computer, taken while the app is running.
@@ -679,6 +719,7 @@ pub fn run() {
             print_raw_cups,
             save_text_file,
             backup_database,
+            machine_id,
             auto_backup,
             restore_database,
             save_binary_file,
