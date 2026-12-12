@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { isLocalMode } from '@/lib/local-mode'
 import { isTauri } from '@/hooks/useTauri'
-import { orQueue, useOutboxStore } from '@/stores/outbox'
+import { orQueue, isNoResponse, useOutboxStore } from '@/stores/outbox'
+import { useOfflineShiftStore } from '@/stores/offlineShift'
 import { useSalesCache, cachedSales } from '@/stores/salesCache'
 
 // Read from local SQLite when standalone (isLocalMode) or when a Tauri build is
@@ -192,21 +193,64 @@ export function useVerifyPin() {
 
 // ── Attendance ────────────────────────────────────────────────────────────
 
+// A shift started with no internet gets a temporary negative id. At Clock Out the whole shift is
+// sent as one "attendance.shift" op. Clock Out for a shift the server already knows about, with no
+// internet, is sent as an op that updates that record.
+const offlineAttendance = (over: Partial<ApiAttendance>): ApiAttendance => ({
+  id: -1, user_id: 0, org_id: 0, branch_id: null, clock_in: new Date().toISOString(),
+  clock_out: null, date: '', user_name: null, opening_float: null, closing_cash: null,
+  shift_notes: null, ...over,
+})
+
 export function useClockIn() {
   return useMutation<ApiAttendance, Error>({
-    mutationFn: () => api.post('/attendance/clock-in').then((r) => r.data),
+    mutationFn: async () => {
+      const noNet = isTauri && typeof navigator !== 'undefined' && !navigator.onLine
+      try {
+        if (noNet) throw Object.assign(new Error('offline'), { noResponse: true })
+        return (await api.post('/attendance/clock-in')).data
+      } catch (e) {
+        if (isTauri && (noNet || isNoResponse(e))) {
+          const now = new Date().toISOString()
+          useOfflineShiftStore.getState().start(now)
+          return offlineAttendance({ clock_in: now })
+        }
+        throw e
+      }
+    },
   })
 }
 
 export function useClockOut() {
   return useMutation<ApiAttendance, Error, { attendance_id: number; closing_cash?: number }>({
-    mutationFn: (body) => api.post('/attendance/clock-out', body).then((r) => r.data),
+    mutationFn: async (body) => {
+      const out = new Date().toISOString()
+      if (body.attendance_id < 0) {
+        const sh = useOfflineShiftStore.getState()
+        useOutboxStore.getState().enqueue('attendance.shift', {
+          clock_in: sh.clockIn ?? out, clock_out: out,
+          opening_float: sh.openingFloat, closing_cash: body.closing_cash ?? null,
+        })
+        sh.clear()
+        return offlineAttendance({ clock_out: out })
+      }
+      const r = await orQueue('attendance.shift', {
+        attendance_id: body.attendance_id, clock_out: out, closing_cash: body.closing_cash ?? null,
+      }, () => api.post('/attendance/clock-out', body).then((x) => x.data))
+      return ('queued' in (r as object) ? offlineAttendance({ clock_out: out }) : r) as ApiAttendance
+    },
   })
 }
 
 export function useSetOpeningFloat() {
   return useMutation<ApiAttendance, Error, { opening_float: number }>({
-    mutationFn: (body) => api.post('/attendance/opening-float', body).then((r) => r.data),
+    mutationFn: async (body) => {
+      if ((useAuthStore.getState().attendanceId ?? 0) < 0) {
+        useOfflineShiftStore.getState().setFloat(body.opening_float)
+        return offlineAttendance({ opening_float: body.opening_float })
+      }
+      return api.post('/attendance/opening-float', body).then((r) => r.data)
+    },
   })
 }
 

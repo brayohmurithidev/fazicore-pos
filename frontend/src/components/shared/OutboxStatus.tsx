@@ -27,7 +27,7 @@ export function OutboxStatus() {
     const before = useOutboxStore.getState().ops.length
     await flushOutbox()
     if (useOutboxStore.getState().ops.length < before) {
-      for (const k of ['expenditures', 'inventory', 'products', 'orders', 'dashboard', 'stock-counts', 'offline-products-local'])
+      for (const k of ['expenditures', 'inventory', 'products', 'orders', 'dashboard', 'stock-counts', 'attendance', 'offline-products-local'])
         void qc.invalidateQueries({ queryKey: [k] })
     }
   }
