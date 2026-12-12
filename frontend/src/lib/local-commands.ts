@@ -163,16 +163,21 @@ export const localUpdateCustomer = (id: number, name: string, phone?: string | n
 export const localCommitOrder = (order: LocalOrder) =>
   invoke<void>('local_commit_order', { order })
 
+// Dates typed in the app are the shop's calendar days; orders are stored as UTC timestamps.
+// Turn "2026-12-12" into the exact start / end of that local day so a day filter matches the whole day.
+const dayStart = (d: string) => (d.length === 10 ? new Date(`${d}T00:00:00`).toISOString() : d)
+const dayEnd = (d: string) => (d.length === 10 ? new Date(`${d}T23:59:59.999`).toISOString() : d)
+
 export const localGetOrders = (
   limit = 100, offset = 0, fromDate?: string, toDate?: string
 ) => invoke<LocalOrder[]>('local_get_orders', {
   limit, offset,
-  fromDate: fromDate ?? null,
-  toDate: toDate ?? null,
+  fromDate: fromDate ? dayStart(fromDate) : null,
+  toDate: toDate ? dayEnd(toDate) : null,
 })
 
 export const localGetSalesReport = (fromDate: string, toDate: string) =>
-  invoke<LocalSalesReport>('local_get_sales_report', { fromDate, toDate })
+  invoke<LocalSalesReport>('local_get_sales_report', { fromDate: dayStart(fromDate), toDate: dayEnd(toDate) })
 
 // ── Expenses + shifts (standalone) ────────────────────────────────────────────
 
@@ -208,3 +213,6 @@ export const localReturnItems = (
 
 export const localGetSetting = (key: string) => invoke<string | null>('local_get_setting', { key })
 export const localSetSetting = (key: string, value: string) => invoke<void>('local_set_setting', { key, value })
+
+export const localUpdateCategory = (id: number, name: string) => invoke<void>('local_update_category', { id, name })
+export const localDeleteCategory = (id: number) => invoke<void>('local_delete_category', { id })

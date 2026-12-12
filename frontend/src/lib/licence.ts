@@ -67,3 +67,13 @@ export async function checkLicence(code: string): Promise<LicenceStatus> {
 
 export const saveLicence = (code: string) => localStorage.setItem(STORE_KEY, code.trim())
 export const savedLicence = () => localStorage.getItem(STORE_KEY) ?? ''
+
+/** Business name written in the saved licence (already checked at start-up), for receipts and headers. */
+export function licenceBusiness(): string | null {
+  try {
+    const body = savedLicence().split('.')[0]
+    return (JSON.parse(new TextDecoder().decode(b64d(body))) as { business?: string }).business ?? null
+  } catch {
+    return null
+  }
+}
