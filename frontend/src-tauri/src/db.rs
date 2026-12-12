@@ -613,6 +613,11 @@ pub fn create_local_category(conn: &Connection, name: &str) -> SqlResult<LocalCa
     Ok(LocalCategory { id, name: name.to_string() })
 }
 
+pub fn local_set_units(conn: &Connection, product_id: i64, units_json: &str) -> SqlResult<()> {
+    conn.execute("UPDATE products SET units_json=?2 WHERE id=?1", params![product_id, units_json])?;
+    Ok(())
+}
+
 pub fn update_local_category(conn: &Connection, id: i64, name: &str) -> SqlResult<()> {
     conn.execute("UPDATE local_categories SET name=?2 WHERE id=?1", params![id, name])?;
     conn.execute("UPDATE products SET category_name=?2 WHERE category_id=?1", params![id, name])?;
