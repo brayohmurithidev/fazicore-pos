@@ -732,7 +732,7 @@ function OnlineLoginPage() {
 
   // ── Branch or User selection ───────────────────────────────────────────
 
-  const showBranchScreen = isMultiBranch && !selectedBranch && !overrideMode
+  const showBranchScreen = false
 
   return (
     <div className={pageBase}>
@@ -843,6 +843,9 @@ function OnlineLoginPage() {
                       </Avatar>
                       <div className="flex-1 min-w-0">
                         <div className="font-semibold text-gray-900 text-[15px]">{u.name}</div>
+                        {isMultiBranch && (
+                          <div className="text-xs text-gray-500 mt-0.5">{u.branch_name ?? 'All branches'}</div>
+                        )}
                         {lastSeen && (
                           <div className="text-xs text-gray-400 mt-0.5">{lastSeen}</div>
                         )}

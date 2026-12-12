@@ -1,3 +1,4 @@
+import { useBranchStore } from '@/stores/branch'
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { Search, Trash2, Minus, Plus, Check, Receipt, SlidersHorizontal, BookmarkCheck, Bookmark, Keyboard, Building2, X as XIcon, ScanLine, WifiOff, UserCircle, Gift } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -637,11 +638,11 @@ export function POSPage() {
   // Admins in multi-branch shops can pick which branch they're selling at.
   // Auto-select when there is exactly one branch so single-location admins
   // are never asked to "pick" something with only one option.
-  const [adminBranchId, setAdminBranchId] = useState<number | undefined>(
-    () => apiBranches.length === 1 ? apiBranches[0]?.id : undefined
-  )
+  const storeBranchId = useBranchStore((s) => s.branchId)
+  const setStoreBranchId = useBranchStore((s) => s.setBranchId)
+  const adminBranchId: number | undefined = storeBranchId ?? (apiBranches.length === 1 ? apiBranches[0]?.id : undefined)
+  const setAdminBranchId = (id: number | undefined) => setStoreBranchId(id ?? null)
   useEffect(() => {
-    if (apiBranches.length === 1 && !adminBranchId) setAdminBranchId(apiBranches[0].id)
   }, [apiBranches])
   const effectiveBranchId = isAdmin && isMultiBranch ? adminBranchId : userBranchId
 

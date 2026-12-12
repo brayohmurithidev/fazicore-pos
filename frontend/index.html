@@ -7,7 +7,22 @@
     <title>Fazistore POS</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Splash: shown instantly while the app loads; React replaces it on mount -->
+      <div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#111827;font-family:system-ui,-apple-system,'Segoe UI',sans-serif">
+        <img src="/favicon.svg" alt="" width="72" height="72" style="border-radius:16px" />
+        <div style="text-align:center">
+          <div style="color:#fff;font-size:24px;font-weight:700;letter-spacing:.2px">Fazistore POS</div>
+          <div style="color:#9ca3af;font-size:12px;margin-top:4px">by Fazilabs Technologies</div>
+        </div>
+        <div class="fz-spin"></div>
+      </div>
+    </div>
+    <style>
+      html,body{margin:0;background:#111827}
+      .fz-spin{width:26px;height:26px;border:3px solid #374151;border-top-color:#f59e0b;border-radius:50%;animation:fzs .8s linear infinite}
+      @keyframes fzs{to{transform:rotate(360deg)}}
+    </style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -13,6 +13,7 @@ import { NotificationBell } from '@/components/shared/NotificationBell'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { useThemeStore } from '@/stores/theme'
+import { useBranchStore, useSeesAllBranches } from '@/stores/branch'
 import { usePlanStore } from '@/stores/plan'
 import { useBranches, useDashboard, useOrgInfo, useClockOut, useSetOpeningFloat } from '@/lib/queries'
 import { useQueryClient } from '@tanstack/react-query'
@@ -90,6 +91,10 @@ export function AppShell() {
   }, [profileOpen])
 
   const { data: liveBranches = [] } = useBranches()
+  const seesAll = useSeesAllBranches()
+  const activeBranchId = useBranchStore((s) => s.branchId)
+  const setActiveBranchId = useBranchStore((s) => s.setBranchId)
+  const switchableBranches = liveBranches.filter((b) => b.is_active !== false)
   const { data: dashData } = useDashboard()
   const { data: orgInfo } = useOrgInfo()
   const seedFromOrg = useSettingsStore((s) => s.seedFromOrg)
@@ -372,6 +377,27 @@ export function AppShell() {
           >
             <Menu size={17} />
           </button>
+
+          {/* Branch switcher — admins / head managers only */}
+          {seesAll && switchableBranches.length > 1 && (
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              <Building2 size={15} className="text-gray-400" />
+              <select
+                value={activeBranchId ?? ''}
+                onChange={(e) => {
+                  setActiveBranchId(e.target.value ? Number(e.target.value) : null)
+                  queryClient.invalidateQueries()
+                }}
+                className="h-8 max-w-[11rem] rounded-md border border-gray-200 bg-white px-2 text-sm font-medium text-gray-800 focus:outline-none focus:border-amber-400"
+                aria-label="Branch"
+              >
+                <option value="">All branches</option>
+                {switchableBranches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Global product search */}
           <form onSubmit={submitSearch} className={cn('hidden md:flex items-center relative flex-1 max-w-sm', location.pathname.startsWith('/pos') && '!hidden')}>
