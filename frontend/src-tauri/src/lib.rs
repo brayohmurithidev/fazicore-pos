@@ -163,6 +163,32 @@ fn save_text_file(path: String, content: String) -> Result<(), String> {
     std::fs::write(&path, content).map_err(|e| e.to_string())
 }
 
+/// A daily safety copy kept inside the app's own folder (the last 7 are kept). It protects against
+/// a damaged database or a bad restore; it does not protect against the disk itself failing.
+#[tauri::command]
+fn auto_backup(app: tauri::AppHandle, db: tauri::State<DbState>) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("backups");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_secs();
+    let dest = dir.join(format!("auto-{}.db", secs));
+    {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        conn.execute("VACUUM INTO ?1", rusqlite::params![dest.to_string_lossy().to_string()])
+            .map_err(|e| e.to_string())?;
+    }
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with("auto-"))
+        .map(|e| e.path())
+        .collect();
+    files.sort(); // names carry the time, so oldest first
+    while files.len() > 7 {
+        let _ = std::fs::remove_file(files.remove(0));
+    }
+    Ok(dest.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 fn backup_database(db: tauri::State<DbState>, dest: String) -> Result<(), String> {
     // A consistent copy of everything on this computer, taken while the app is running.
@@ -653,6 +679,7 @@ pub fn run() {
             print_raw_cups,
             save_text_file,
             backup_database,
+            auto_backup,
             restore_database,
             save_binary_file,
             open_html_preview,

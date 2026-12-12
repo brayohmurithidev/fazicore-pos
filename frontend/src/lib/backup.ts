@@ -40,3 +40,13 @@ export async function restoreFromBackup(): Promise<boolean> {
 }
 
 export const lastBackup = (): string | null => localStorage.getItem('fazi-last-backup')
+
+/** Once a day, keep a copy inside the app's own folder. Quiet: never bothers the person. */
+export async function autoBackupIfDue(): Promise<void> {
+  const last = Number(localStorage.getItem('fazi-last-auto-backup') ?? 0)
+  if (Date.now() - last < 20 * 3600 * 1000) return
+  try {
+    await invoke('auto_backup')
+    localStorage.setItem('fazi-last-auto-backup', String(Date.now()))
+  } catch { /* try again next time */ }
+}

@@ -22,6 +22,7 @@ import { useFeatureFlags } from '@/hooks/useFeature'
 import { useInactivityLogout } from '@/hooks/useInactivityLogout'
 import { useOfflineSync } from '@/hooks/useOfflineSync'
 import { isTauri } from '@/hooks/useTauri'
+import { autoBackupIfDue } from '@/lib/backup'
 import { useOfflineStore } from '@/stores/offline'
 import { TitleBar } from '@/components/layout/TitleBar'
 import { Button } from '@/components/ui/button'
@@ -111,6 +112,7 @@ export function AppShell() {
   const [floatAsked, setFloatAsked] = useState(false)
 
   useInactivityLogout(15 * 60 * 1000)
+  useEffect(() => { if (isTauri) autoBackupIfDue() }, [])
   useOfflineSync()
   const { isOnline, syncStatus, syncNow, isSyncing } = useOfflineStore()
 
