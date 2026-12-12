@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../core/qty.dart';
+import '../sync/outbox.dart';
 import 'stock_take_repository.dart';
 
 /// List of stock takes with a button to start one.
@@ -25,7 +26,10 @@ class _StockTakeScreenState extends ConsumerState<StockTakeScreen> {
       final id = await startStockCount(ref);
       if (mounted) context.push('/stock-take/$id');
     } catch (e) {
-      if (mounted) {
+      if (!mounted) return;
+      if (isNoConnection(e)) {
+        context.push('/stock-take/offline');
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiError(e))));
       }
     } finally {
@@ -45,7 +49,22 @@ class _StockTakeScreenState extends ConsumerState<StockTakeScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text(apiError(e), textAlign: TextAlign.center)),
+        error: (e, _) => isNoConnection(e)
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('No internet. You can still count stock on this phone.',
+                        textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => context.push('/stock-take/offline'),
+                      child: const Text('Count offline'),
+                    ),
+                  ]),
+                ),
+              )
+            : Center(child: Text(apiError(e), textAlign: TextAlign.center)),
         data: (counts) => counts.isEmpty
             ? const Center(
                 child: Padding(
