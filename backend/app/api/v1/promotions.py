@@ -35,6 +35,8 @@ class PromotionIn(BaseModel):
     starts_on: date | None = None
     ends_on: date | None = None
     days: list[int] = []
+    start_time: str | None = None
+    end_time: str | None = None
     is_active: bool = True
 
     @field_validator("name")
@@ -51,6 +53,20 @@ class PromotionIn(BaseModel):
         if any(d < 0 or d > 6 for d in v):
             raise ValueError("Days must be 0 (Sunday) to 6 (Saturday)")
         return sorted(set(v))
+
+    @field_validator("start_time", "end_time")
+    @classmethod
+    def _clock(cls, v: str | None) -> str | None:
+        if v is None or v == "":
+            return None
+        try:
+            h, m = v.split(":")
+            ok = 0 <= int(h) <= 23 and 0 <= int(m) <= 59 and len(m) == 2
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ValueError("Use a time like 17:00")
+        return f"{int(h):02d}:{m}"
 
     @model_validator(mode="after")
     def _check(self) -> "PromotionIn":
@@ -72,6 +88,8 @@ class PromotionIn(BaseModel):
                 raise ValueError("Enter how many to buy and how many are free")
         if t == "bundle_price" and (not self.buy_qty or self.buy_qty < 2):
             raise ValueError("A bundle needs at least 2 items")
+        if (self.start_time is None) != (self.end_time is None):
+            raise ValueError("Set both the start time and the end time, or neither")
         if self.starts_on and self.ends_on and self.ends_on < self.starts_on:
             raise ValueError("The end date is before the start date")
         return self
@@ -91,13 +109,15 @@ class PromotionOut(BaseModel):
     starts_on: date | None
     ends_on: date | None
     days: list[int]
+    start_time: str | None = None
+    end_time: str | None = None
     is_active: bool
 
     model_config = {"from_attributes": True}
 
 
 _FIELDS = ("name", "type", "scope", "category_ids", "product_ids", "value", "buy_qty", "get_qty",
-           "min_spend", "starts_on", "ends_on", "days", "is_active")
+           "min_spend", "starts_on", "ends_on", "days", "start_time", "end_time", "is_active")
 
 
 async def _get(session: AsyncSession, promo_id: int, user: User) -> Promotion:

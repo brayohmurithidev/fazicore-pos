@@ -72,3 +72,12 @@ async def test_update_and_delete_are_scoped_to_the_shop(session, shop):
 def test_bad_offers_are_rejected(kw):
     with pytest.raises(ValidationError):
         _promo(**kw)
+
+
+async def test_happy_hour_times_saved_and_must_come_as_a_pair(session, shop):
+    p = await create_promotion(_promo(start_time="17:00", end_time="19:30"), session=session, current_user=_u(shop))
+    assert (p.start_time, p.end_time) == ("17:00", "19:30")
+    with pytest.raises(ValidationError):
+        _promo(start_time="17:00")
+    with pytest.raises(ValidationError):
+        _promo(start_time="5pm", end_time="19:00")

@@ -21,6 +21,8 @@ class Promotion {
   final String? startsOn; // yyyy-MM-dd
   final String? endsOn;
   final List<int> days; // 0 = Sunday … 6 = Saturday; empty = every day
+  final String? startTime; // happy hour 'HH:MM', with endTime
+  final String? endTime;
   final bool isActive;
 
   const Promotion({
@@ -37,6 +39,8 @@ class Promotion {
     this.startsOn,
     this.endsOn,
     this.days = const [],
+    this.startTime,
+    this.endTime,
     this.isActive = true,
   });
 
@@ -54,6 +58,8 @@ class Promotion {
         startsOn: j['starts_on'] as String?,
         endsOn: j['ends_on'] as String?,
         days: ((j['days'] ?? const []) as List).map((e) => (e as num).toInt()).toList(),
+        startTime: j['start_time'] as String?,
+        endTime: j['end_time'] as String?,
         isActive: (j['is_active'] ?? true) as bool,
       );
 
@@ -71,6 +77,8 @@ class Promotion {
         'starts_on': startsOn,
         'ends_on': endsOn,
         'days': days,
+        'start_time': startTime,
+        'end_time': endTime,
         'is_active': isActive,
       };
 
@@ -125,6 +133,14 @@ bool isLive(Promotion p, DateTime now) {
   if (p.endsOn != null && today.compareTo(p.endsOn!) > 0) return false;
   // Dart: Monday = 1 … Sunday = 7. The server counts Sunday = 0.
   if (p.days.isNotEmpty && !p.days.contains(now.weekday % 7)) return false;
+  final s = p.startTime, e = p.endTime;
+  if (s != null && e != null) {
+    final t = '${_pad(now.hour)}:${_pad(now.minute)}';
+    final inside = s.compareTo(e) <= 0
+        ? (t.compareTo(s) >= 0 && t.compareTo(e) < 0)
+        : (t.compareTo(s) >= 0 || t.compareTo(e) < 0); // runs past midnight
+    if (!inside) return false;
+  }
   return true;
 }
 

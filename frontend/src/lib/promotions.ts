@@ -24,6 +24,8 @@ export interface Promotion {
   starts_on: string | null // YYYY-MM-DD
   ends_on: string | null
   days: number[] // 0 = Sunday … 6 = Saturday; empty = every day
+  start_time?: string | null // happy hour 'HH:MM'; with end_time. Start after end runs past midnight
+  end_time?: string | null
   is_active: boolean
 }
 
@@ -56,6 +58,13 @@ export function isLive(p: Promotion, now: Date): boolean {
   if (p.starts_on && today < p.starts_on) return false
   if (p.ends_on && today > p.ends_on) return false
   if (p.days.length > 0 && !p.days.includes(now.getDay())) return false
+  if (p.start_time && p.end_time) {
+    const t = `${pad(now.getHours())}:${pad(now.getMinutes())}`
+    const inside = p.start_time <= p.end_time
+      ? t >= p.start_time && t < p.end_time
+      : t >= p.start_time || t < p.end_time // runs past midnight
+    if (!inside) return false
+  }
   return true
 }
 

@@ -40,7 +40,7 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
 
 const BLANK: PromotionInput = {
   name: '', type: 'percent_off', scope: 'all', category_ids: [], product_ids: [],
-  value: 10, buy_qty: null, get_qty: null, min_spend: null, starts_on: null, ends_on: null, days: [], is_active: true,
+  value: 10, buy_qty: null, get_qty: null, min_spend: null, starts_on: null, ends_on: null, days: [], start_time: null, end_time: null, is_active: true,
 }
 
 export function PromotionsTab() {
@@ -60,6 +60,7 @@ export function PromotionsTab() {
   const when = (p: Promotion) => {
     const parts: string[] = []
     if (p.days.length) parts.push(p.days.map((d) => DAYS[d]).join(', '))
+    if (p.start_time && p.end_time) parts.push(`${p.start_time}–${p.end_time}`)
     if (p.starts_on || p.ends_on) parts.push(`${p.starts_on ?? 'now'} to ${p.ends_on ?? 'no end'}`)
     return parts.length ? parts.join(' · ') : 'Every day'
   }
@@ -278,6 +279,17 @@ function OfferDialog({ initial, isEdit, isPending, onClose, onSave }: {
                   {d}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label className="mb-1 block text-xs text-gray-500">Happy hour from <span className="text-gray-400">(optional)</span></Label>
+              <Input type="time" value={f.start_time ?? ''} onChange={(e) => set('start_time', e.target.value || null)} />
+            </div>
+            <div>
+              <Label className="mb-1 block text-xs text-gray-500">Until <span className="text-gray-400">(leave both empty = all day)</span></Label>
+              <Input type="time" value={f.end_time ?? ''} onChange={(e) => set('end_time', e.target.value || null)} />
             </div>
           </div>
 

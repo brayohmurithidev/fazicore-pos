@@ -33,4 +33,7 @@ class Promotion(Base, TimestampMixin):
     ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     # JS weekday numbers (0 = Sunday ... 6 = Saturday). Empty means every day.
     days: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
+    # Happy hour: 'HH:MM' shop-local times. Both empty = all day. start > end means it runs past midnight.
+    start_time: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    end_time: Mapped[str | None] = mapped_column(String(5), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
