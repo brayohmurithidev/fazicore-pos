@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/format.dart';
@@ -53,7 +54,9 @@ class CustomerDetailScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
+            _ContactButtons(customer: c),
+            const SizedBox(height: 16),
             Row(
               children: [
                 _Stat(label: 'Total Spent', value: kes(c.totalSpent)),
@@ -250,6 +253,53 @@ class _CreditSection extends ConsumerWidget {
                     '${p.createdAt.day}/${p.createdAt.month}/${p.createdAt.year} · ${p.method == 'mpesa' ? 'M-Pesa' : 'Cash'}${p.ref != null ? ' · ${p.ref}' : ''}'),
               )),
         ],
+      ],
+    );
+  }
+}
+
+class _ContactButtons extends StatelessWidget {
+  final Customer customer;
+  const _ContactButtons({required this.customer});
+
+  Future<void> _open(BuildContext context, Uri uri) async {
+    final msg = ScaffoldMessenger.of(context);
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok) msg.showSnackBar(const SnackBar(content: Text('Could not open that app on this phone')));
+    } catch (_) {
+      msg.showSnackBar(const SnackBar(content: Text('Could not open that app on this phone')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = customer.phone;
+    final intl = intlPhone(phone);
+    if (phone == null || phone.trim().isEmpty) return const SizedBox.shrink();
+    final owes = customer.creditBalance > 0;
+    final text = owes
+        ? 'Hello ${customer.name}, a friendly reminder that you have an outstanding balance of ${kes(customer.creditBalance)}. Thank you.'
+        : 'Hello ${customer.name}';
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => _open(context, Uri(scheme: 'tel', path: phone.replaceAll(' ', ''))),
+            icon: const Icon(Icons.call_outlined, size: 18),
+            label: const Text('Call'),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: intl == null
+                ? null
+                : () => _open(context, Uri.https('wa.me', '/$intl', {'text': text})),
+            icon: const Icon(Icons.chat_outlined, size: 18),
+            label: Text(owes ? 'WhatsApp reminder' : 'WhatsApp'),
+          ),
+        ),
       ],
     );
   }
