@@ -34,6 +34,10 @@ class Receipt {
   final num change;
   final String? customerName;
 
+  /// What the customer still owes on this sale (a credit sale, or only part paid).
+  num get due => (total - amountPaid) > 0 ? total - amountPaid : 0;
+  bool get onCredit => paymentMethod == 'credit' || due > 0;
+
   const Receipt({
     required this.shopName,
     this.address = '',
@@ -114,7 +118,13 @@ Future<List<int>> buildReceiptBytes(Receipt r, {int paperMm = 80}) async {
   ]);
   bytes += g.hr();
 
-  bytes += g.text('Paid: ${_method(r.paymentMethod)}  KES ${_m(r.amountPaid)}');
+  if (r.onCredit) {
+    bytes += g.text('SOLD ON CREDIT', styles: const PosStyles(align: PosAlign.center, bold: true));
+    if (r.amountPaid > 0) bytes += g.text('Paid now: KES ${_m(r.amountPaid)}');
+    bytes += g.text('AMOUNT DUE: KES ${_m(r.due)}', styles: const PosStyles(bold: true));
+  } else {
+    bytes += g.text('Paid: ${_method(r.paymentMethod)}  KES ${_m(r.amountPaid)}');
+  }
   if (r.change > 0) bytes += g.text('Change: KES ${_m(r.change)}');
   if (r.customerName != null && r.customerName!.isNotEmpty) {
     bytes += g.text('Customer: ${r.customerName}');
@@ -157,7 +167,13 @@ String receiptToText(Receipt r) {
   b.writeln('—————————————');
   if (r.discount > 0) b.writeln('Discount: -KES ${_m(r.discount)}');
   b.writeln('TOTAL: KES ${_m(r.total)}');
-  b.writeln('Paid: ${_method(r.paymentMethod)}  KES ${_m(r.amountPaid)}');
+  if (r.onCredit) {
+    b.writeln('SOLD ON CREDIT');
+    if (r.amountPaid > 0) b.writeln('Paid now: KES ${_m(r.amountPaid)}');
+    b.writeln('AMOUNT DUE: KES ${_m(r.due)}');
+  } else {
+    b.writeln('Paid: ${_method(r.paymentMethod)}  KES ${_m(r.amountPaid)}');
+  }
   if (r.change > 0) b.writeln('Change: KES ${_m(r.change)}');
   if (r.customerName != null && r.customerName!.isNotEmpty) b.writeln('Customer: ${r.customerName}');
   if (r.footer.isNotEmpty) {
