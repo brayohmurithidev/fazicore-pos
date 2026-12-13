@@ -3929,6 +3929,8 @@ export function InventoryPage() {
   const branches = rawBranches.map((b) => ({ id: b.id, name: b.name }))
   const isMultiBranch = rawBranches.length > 1
   const activeProducts = products.filter((p) => p.is_active)
+  // Products as the owner thinks of them: a shirt with 6 sizes is one product, not seven
+  const productCount = activeProducts.filter((p) => !p.is_variant).length
   // Things that actually hold stock: a parent with variants is represented by its variants (same
   // numbers online and offline), everything else by itself.
   const stockables = activeProducts
@@ -3945,7 +3947,7 @@ export function InventoryPage() {
   const inventoryValue = stockables.reduce((s, p) => s + p.unitCost * p.qty, 0)
 
   const TABS: { id: Tab; label: string; count?: number }[] = [
-    { id: 'products', label: 'Products', count: activeProducts.length },
+    { id: 'products', label: 'Products', count: productCount },
     { id: 'categories', label: 'Categories', count: categories.length || undefined },
     ...(isManagerOrAbove && hasSupplierMgmt ? [{ id: 'orders' as Tab, label: 'Purchase Orders', count: pendingPOs || undefined }] : []),
     ...(isManagerOrAbove && isMultiBranch ? [{ id: 'transfers' as Tab, label: 'Transfers' }] : []),
@@ -4000,7 +4002,7 @@ export function InventoryPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5 mb-5 sm:mb-6">
-        <StatCard label="Total Products" value={activeProducts.length} icon={Package} accent="#3B82F6" />
+        <StatCard label="Total Products" value={productCount} icon={Package} accent="#3B82F6" />
         <StatCard label="Inventory Value" value={fmtKES(inventoryValue)} sub="at cost price" icon={BarChart3} accent="#8B5CF6" />
         <StatCard label="Low / Out of Stock" value={`${lowCount + criticalCount} / ${outCount}`} sub={criticalCount > 0 ? `${criticalCount} critical` : 'need attention'} icon={TrendingDown} accent="#EF4444" />
         <StatCard label="Pending Orders" value={pendingPOs} sub="purchase orders" icon={Truck} accent="#F59E0B" />
