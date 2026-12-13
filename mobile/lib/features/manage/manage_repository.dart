@@ -63,6 +63,16 @@ Future<void> createCustomer(WidgetRef ref,
   });
 }
 
+Future<void> updateCustomer(WidgetRef ref, int id,
+    {required String name, String? phone, String? email, String? address}) async {
+  await ref.read(apiClientProvider).dio.patch('/customers/$id', data: {
+    'name': name,
+    'phone': phone ?? '',
+    'email': email ?? '',
+    'address': address ?? '',
+  });
+}
+
 Future<void> createBranch(WidgetRef ref,
     {required String name, String? location, String? phone, String? managerName}) async {
   await ref.read(apiClientProvider).dio.post('/branches/', data: {

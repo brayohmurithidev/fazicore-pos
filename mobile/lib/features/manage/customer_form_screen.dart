@@ -7,7 +7,9 @@ import '../sell/catalog_providers.dart';
 import 'manage_repository.dart';
 
 class CustomerFormScreen extends ConsumerStatefulWidget {
-  const CustomerFormScreen({super.key});
+  /// Pass a customer to edit them instead of adding a new one.
+  final Customer? customer;
+  const CustomerFormScreen({super.key, this.customer});
 
   @override
   ConsumerState<CustomerFormScreen> createState() => _CustomerFormScreenState();
@@ -20,6 +22,18 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
   final _address = TextEditingController();
   bool _saving = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.customer;
+    if (c != null) {
+      _name.text = c.name;
+      _phone.text = c.phone ?? '';
+      _email.text = c.email ?? '';
+      _address.text = c.address ?? '';
+    }
+  }
 
   @override
   void dispose() {
@@ -38,15 +52,22 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     final nav = Navigator.of(context);
     final msg = ScaffoldMessenger.of(context);
     try {
-      await createCustomer(ref,
-          name: _name.text.trim(),
-          phone: _phone.text.trim(),
-          email: _email.text.trim(),
-          address: _address.text.trim());
+      final edit = widget.customer;
+      if (edit != null) {
+        await updateCustomer(ref, edit.id,
+            name: _name.text.trim(), phone: _phone.text.trim(), email: _email.text.trim(), address: _address.text.trim());
+        ref.invalidate(customerDetailProvider(edit.id));
+      } else {
+        await createCustomer(ref,
+            name: _name.text.trim(),
+            phone: _phone.text.trim(),
+            email: _email.text.trim(),
+            address: _address.text.trim());
+      }
       ref.invalidate(customersProvider);
       ref.invalidate(cachedCustomersProvider);
       nav.pop(true);
-      msg.showSnackBar(const SnackBar(content: Text('Customer added')));
+      msg.showSnackBar(SnackBar(content: Text(edit != null ? 'Customer saved' : 'Customer added')));
     } catch (e) {
       if (mounted) setState(() { _saving = false; _error = apiError(e); });
     }
@@ -55,7 +76,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add customer')),
+      appBar: AppBar(title: Text(widget.customer != null ? 'Edit customer' : 'Add customer')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -73,7 +94,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
             onPressed: _saving ? null : _save,
             child: _saving
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Text('Add customer'),
+                : Text(widget.customer != null ? 'Save changes' : 'Add customer'),
           ),
         ],
       ),
