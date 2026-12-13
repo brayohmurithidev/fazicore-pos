@@ -16,6 +16,8 @@ import {
 import { useFeature, useFeatureFlags } from '@/hooks/useFeature'
 import { UpgradeWall } from '@/components/shared/UpgradeWall'
 import { useAuthStore } from '@/stores/auth'
+import { isLocalMode } from '@/lib/local-mode'
+import { periodRange, productsReport, dayOf } from '@/lib/localReports'
 import { cn } from '@/lib/utils'
 
 const fmt = (n: number) => `KES ${n.toLocaleString('en-KE', { minimumFractionDigits: 0 })}`
@@ -24,7 +26,7 @@ const fmtTime = (iso: string | null | undefined) => {
   if (!iso) return '—'
   return new Date(iso).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' })
 }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => dayOf(new Date().toISOString())
 
 type Period = 'day' | 'week' | 'month'
 type ReportTab = 'sales' | 'daily' | 'shift' | 'inventory' | 'stock' | 'products' | 'credit' | 'voids' | 'mpesa'
@@ -478,7 +480,7 @@ interface AnalyticsProductItem {
 function useAnalyticsProducts(params: { period?: string; sort_by?: string }) {
   return useQuery<AnalyticsProductItem[]>({
     queryKey: ['analytics-products', params],
-    queryFn: () => api.get('/analytics/products', { params }).then(r => r.data),
+    queryFn: () => { if (isLocalMode) { const r = periodRange(params.period); return productsReport(r.from, r.to, params.sort_by) } return api.get('/analytics/products', { params }).then(r => r.data) },
     staleTime: 30_000,
   })
 }
@@ -542,7 +544,7 @@ function ProductsTab({ period }: { period: Period }) {
 function useCreditSummaryReport() {
   return useQuery({
     queryKey: ['credit-summary'],
-    queryFn: () => api.get('/customers/credit/summary').then(r => r.data),
+    queryFn: () => isLocalMode ? Promise.resolve([]) : api.get('/customers/credit/summary').then(r => r.data),
     staleTime: 30_000,
   })
 }
