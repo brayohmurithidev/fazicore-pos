@@ -221,4 +221,18 @@ export const localVoidOrder = (orderId: string, reason: string | null, voidedBy:
   invoke<void>('local_void_order', { orderId, reason, voidedBy })
 export const localGetVoids = () => invoke<[string, string | null][]>('local_get_voids')
 
+export interface LocalCreditInvoice { id: string; total: number; paid: number; outstanding: number; created_at: string }
+export interface LocalCreditPayment {
+  id: number; customer_id: number; order_id: string | null; amount: number; payment_method: string
+  mpesa_ref: string | null; notes: string | null; created_at: string
+}
+export const localGetCreditInvoices = (customerId: number) => invoke<LocalCreditInvoice[]>('local_get_credit_invoices', { customerId })
+export const localGetCreditPayments = (customerId: number) => invoke<LocalCreditPayment[]>('local_get_credit_payments', { customerId })
+export const localRecordCreditPayment = (a: {
+  customerId: number; amount: number; method: string; mpesaRef?: string | null
+  orderId?: string | null; notes?: string | null; receivedBy?: number | null
+}) => invoke<number>('local_record_credit_payment', {
+  customerId: a.customerId, amount: a.amount, method: a.method, mpesaRef: a.mpesaRef ?? null,
+  orderId: a.orderId ?? null, notes: a.notes ?? null, receivedBy: a.receivedBy ?? null,
+})
 export const localSetUnits = (productId: number, unitsJson: string) => invoke<void>('local_set_units', { productId, unitsJson })

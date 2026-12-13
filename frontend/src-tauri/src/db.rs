@@ -269,6 +269,19 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_local_returns_order ON local_returns(order_id);
 
+        CREATE TABLE IF NOT EXISTS local_credit_payments (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            customer_id    INTEGER NOT NULL,
+            order_id       TEXT,
+            amount         REAL NOT NULL,
+            payment_method TEXT NOT NULL DEFAULT 'cash',
+            mpesa_ref      TEXT,
+            notes          TEXT,
+            received_by    INTEGER,
+            created_at     TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_credit_pay_cust ON local_credit_payments(customer_id);
+
         CREATE TABLE IF NOT EXISTS local_shifts (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id       INTEGER NOT NULL,
@@ -787,6 +800,11 @@ pub fn commit_local_order(conn: &Connection, order: &LocalOrder) -> SqlResult<()
             ],
         )?;
     }
+    if order.payment_method == "credit" {
+        if let Some(cid) = order.customer_id {
+            recalc_credit_balance(conn, cid)?;
+        }
+    }
     Ok(())
 }
 
@@ -1171,7 +1189,7 @@ pub struct LocalShift {
     pub date: String,
     pub opening_float: Option<f64>,
     pub closing_cash: Option<f64>,
-    /// opening float + cash sales taken during the shift, less cash refunds and till expenses
+    /// opening float + cash sales and cash credit payments taken during the shift, less cash refunds and till expenses
     pub expected_cash: f64,
     /// expenses ticked "paid from the till" by this person on the shift's day
     pub till_expenses: f64,
@@ -1185,6 +1203,9 @@ const SHIFT_SELECT: &str = "SELECT s.id, s.user_id, s.user_name, s.clock_in, s.c
     - COALESCE((SELECT SUM(r.refund) FROM local_returns r JOIN local_orders o2 ON o2.id = r.order_id
         WHERE o2.payment_method = 'cash' AND r.returned_by = s.user_id AND o2.id NOT IN (SELECT order_id FROM local_voids)
         AND r.created_at >= s.clock_in AND (s.clock_out IS NULL OR r.created_at <= s.clock_out)), 0)
+    + COALESCE((SELECT SUM(p.amount) FROM local_credit_payments p
+        WHERE p.payment_method = 'cash' AND p.received_by = s.user_id
+        AND p.created_at >= s.clock_in AND (s.clock_out IS NULL OR p.created_at <= s.clock_out)), 0)
     - COALESCE((SELECT SUM(e.amount) FROM local_expenses e WHERE e.from_till = 1 AND e.recorded_by = s.user_id AND e.date = s.date), 0),
     COALESCE((SELECT SUM(e.amount) FROM local_expenses e WHERE e.from_till = 1 AND e.recorded_by = s.user_id AND e.date = s.date), 0)
     FROM local_shifts s";
@@ -1289,6 +1310,7 @@ pub fn local_return_items(
         total += refund;
     }
     tx.commit()?;
+    recalc_order_customer(conn, order_id)?;
     Ok(LocalReturnResult { refund_amount: total, refund_method: method })
 }
 
@@ -1324,13 +1346,179 @@ pub fn local_void_order(conn: &Connection, order_id: &str, reason: Option<&str>,
         "INSERT INTO local_voids (order_id, reason, voided_by, created_at) VALUES (?1,?2,?3,?4)",
         params![order_id, reason, by, Utc::now().to_rfc3339()],
     )?;
-    tx.commit()
+    tx.commit()?;
+    recalc_order_customer(conn, order_id)
 }
 
 pub fn local_get_voids(conn: &Connection) -> SqlResult<Vec<(String, Option<String>)>> {
     let mut st = conn.prepare("SELECT order_id, reason FROM local_voids")?;
     let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<SqlResult<Vec<_>>>()?;
     Ok(rows)
+}
+
+
+// ── Customer credit (standalone) ──────────────────────────────────────────────
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct LocalCreditInvoice {
+    pub id: String,
+    pub total: f64,
+    pub paid: f64,
+    pub outstanding: f64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct LocalCreditPayment {
+    pub id: i64,
+    pub customer_id: i64,
+    pub order_id: Option<String>,
+    pub amount: f64,
+    pub payment_method: String,
+    pub mpesa_ref: Option<String>,
+    pub notes: Option<String>,
+    pub created_at: String,
+}
+
+/// What each credit sale still owes, oldest first. A payment aimed at one sale goes there first;
+/// everything else is spread over the oldest unpaid sales. Voided sales drop out, returns reduce a sale.
+pub fn local_credit_invoices(conn: &Connection, customer_id: i64) -> SqlResult<Vec<LocalCreditInvoice>> {
+    let mut st = conn.prepare(
+        "SELECT o.id, o.total - COALESCE((SELECT SUM(r.refund) FROM local_returns r WHERE r.order_id = o.id), 0), o.created_at
+         FROM local_orders o
+         WHERE o.customer_id = ?1 AND o.payment_method = 'credit'
+           AND o.id NOT IN (SELECT order_id FROM local_voids)
+         ORDER BY o.created_at, o.id")?;
+    let mut list: Vec<LocalCreditInvoice> = st
+        .query_map(params![customer_id], |r| {
+            let net: f64 = r.get(1)?;
+            Ok(LocalCreditInvoice { id: r.get(0)?, total: net.max(0.0), paid: 0.0, outstanding: 0.0, created_at: r.get(2)? })
+        })?
+        .collect::<SqlResult<_>>()?;
+    let mut pay = conn.prepare("SELECT order_id, amount FROM local_credit_payments WHERE customer_id = ?1 ORDER BY id")?;
+    let pays: Vec<(Option<String>, f64)> = pay
+        .query_map(params![customer_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<SqlResult<_>>()?;
+    let mut loose = 0.0;
+    for (oid, amt) in pays {
+        match oid.and_then(|id| list.iter().position(|i| i.id == id)) {
+            Some(ix) => {
+                let room = list[ix].total - list[ix].paid;
+                let put = amt.min(room.max(0.0));
+                list[ix].paid += put;
+                loose += amt - put;
+            }
+            None => loose += amt,
+        }
+    }
+    for inv in list.iter_mut() {
+        if loose <= 0.0 { break; }
+        let put = loose.min(inv.total - inv.paid);
+        if put > 0.0 { inv.paid += put; loose -= put; }
+    }
+    for inv in list.iter_mut() {
+        inv.paid = (inv.paid * 100.0).round() / 100.0;
+        inv.outstanding = ((inv.total - inv.paid).max(0.0) * 100.0).round() / 100.0;
+    }
+    Ok(list)
+}
+
+/// Keep the customer's stored balance equal to what is still owed.
+pub fn recalc_credit_balance(conn: &Connection, customer_id: i64) -> SqlResult<f64> {
+    let owed: f64 = local_credit_invoices(conn, customer_id)?.iter().map(|i| i.outstanding).sum();
+    conn.execute("UPDATE customers SET credit_balance = ?2 WHERE id = ?1", params![customer_id, owed])?;
+    Ok(owed)
+}
+
+fn recalc_order_customer(conn: &Connection, order_id: &str) -> SqlResult<()> {
+    let cid: Option<i64> = conn
+        .query_row(
+            "SELECT customer_id FROM local_orders WHERE id = ?1 AND payment_method = 'credit'",
+            params![order_id], |r| r.get(0))
+        .ok()
+        .flatten();
+    if let Some(cid) = cid {
+        recalc_credit_balance(conn, cid)?;
+    }
+    Ok(())
+}
+
+pub fn local_record_credit_payment(
+    conn: &Connection, customer_id: i64, amount: f64, method: &str, mpesa_ref: Option<&str>,
+    order_id: Option<&str>, notes: Option<&str>, by: Option<i64>,
+) -> SqlResult<f64> {
+    if amount <= 0.0 {
+        return Err(rusqlite::Error::InvalidParameterName("Enter a valid amount".into()));
+    }
+    let owed: f64 = local_credit_invoices(conn, customer_id)?.iter().map(|i| i.outstanding).sum();
+    if amount > owed + 0.01 {
+        return Err(rusqlite::Error::InvalidParameterName("Amount is more than the customer owes".into()));
+    }
+    conn.execute(
+        "INSERT INTO local_credit_payments (customer_id, order_id, amount, payment_method, mpesa_ref, notes, received_by, created_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        params![customer_id, order_id, amount, method, mpesa_ref, notes, by, Utc::now().to_rfc3339()],
+    )?;
+    recalc_credit_balance(conn, customer_id)
+}
+
+pub fn local_credit_payments(conn: &Connection, customer_id: i64) -> SqlResult<Vec<LocalCreditPayment>> {
+    let mut st = conn.prepare(
+        "SELECT id, customer_id, order_id, amount, payment_method, mpesa_ref, notes, created_at
+         FROM local_credit_payments WHERE customer_id = ?1 ORDER BY id DESC")?;
+    let rows = st
+        .query_map(params![customer_id], |r| Ok(LocalCreditPayment {
+            id: r.get(0)?, customer_id: r.get(1)?, order_id: r.get(2)?, amount: r.get(3)?,
+            payment_method: r.get(4)?, mpesa_ref: r.get(5)?, notes: r.get(6)?, created_at: r.get(7)?,
+        }))?
+        .collect::<SqlResult<Vec<_>>>()?;
+    Ok(rows)
+}
+
+#[cfg(test)]
+mod credit_tests {
+    use super::*;
+
+    fn conn() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE customers (id INTEGER PRIMARY KEY, credit_balance REAL NOT NULL DEFAULT 0);
+             INSERT INTO customers VALUES (1, 0);
+             CREATE TABLE local_orders (id TEXT PRIMARY KEY, total REAL, payment_method TEXT, customer_id INTEGER, created_at TEXT);
+             CREATE TABLE local_voids (order_id TEXT PRIMARY KEY);
+             CREATE TABLE local_returns (order_id TEXT, refund REAL);
+             CREATE TABLE local_credit_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, order_id TEXT,
+               amount REAL NOT NULL, payment_method TEXT NOT NULL, mpesa_ref TEXT, notes TEXT, received_by INTEGER, created_at TEXT NOT NULL);
+             INSERT INTO local_orders VALUES ('a', 1000, 'credit', 1, '2026-01-01');
+             INSERT INTO local_orders VALUES ('b', 500, 'credit', 1, '2026-01-02');
+             INSERT INTO local_orders VALUES ('c', 700, 'cash', 1, '2026-01-03');",
+        ).unwrap();
+        c
+    }
+
+    #[test]
+    fn balance_payments_oldest_first_and_targeted() {
+        let c = conn();
+        assert_eq!(recalc_credit_balance(&c, 1).unwrap(), 1500.0);
+        assert_eq!(local_record_credit_payment(&c, 1, 400.0, "cash", None, None, None, None).unwrap(), 1100.0);
+        let inv = local_credit_invoices(&c, 1).unwrap();
+        assert_eq!((inv[0].outstanding, inv[1].outstanding), (600.0, 500.0));
+        // aim at the newer sale
+        local_record_credit_payment(&c, 1, 500.0, "cash", None, Some("b"), None, None).unwrap();
+        let inv = local_credit_invoices(&c, 1).unwrap();
+        assert_eq!((inv[0].outstanding, inv[1].outstanding), (600.0, 0.0));
+    }
+
+    #[test]
+    fn overpay_is_refused_and_void_or_return_lowers_what_is_owed() {
+        let c = conn();
+        recalc_credit_balance(&c, 1).unwrap();
+        assert!(local_record_credit_payment(&c, 1, 1600.0, "cash", None, None, None, None).is_err());
+        c.execute("INSERT INTO local_voids VALUES ('a')", []).unwrap();
+        assert_eq!(recalc_credit_balance(&c, 1).unwrap(), 500.0);
+        c.execute("INSERT INTO local_returns VALUES ('b', 200)", []).unwrap();
+        assert_eq!(recalc_credit_balance(&c, 1).unwrap(), 300.0);
+    }
 }
 
 #[cfg(test)]
@@ -1448,6 +1636,7 @@ mod local_expense_shift_tests {
              CREATE TABLE local_voids (order_id TEXT PRIMARY KEY, reason TEXT, voided_by INTEGER, created_at TEXT NOT NULL);
              CREATE TABLE local_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, amount REAL NOT NULL,
                description TEXT, date TEXT NOT NULL, recorded_by INTEGER, from_till INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+             CREATE TABLE local_credit_payments (customer_id INTEGER, amount REAL, payment_method TEXT, received_by INTEGER, created_at TEXT);
              CREATE TABLE local_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, user_name TEXT,
                clock_in TEXT NOT NULL, clock_out TEXT, date TEXT NOT NULL, opening_float REAL, closing_cash REAL);",
         ).unwrap();
