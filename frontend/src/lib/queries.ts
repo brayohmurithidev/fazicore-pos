@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { isLocalMode } from '@/lib/local-mode'
 import { licenceBusiness } from '@/lib/licence'
+import * as LR from '@/lib/localReports'
+import { periodRange, dailySeries } from '@/lib/localReports'
 import { isTauri } from '@/hooks/useTauri'
 import { orQueue, isNoResponse, useOutboxStore } from '@/stores/outbox'
 import { useOfflineShiftStore } from '@/stores/offlineShift'
@@ -32,7 +34,7 @@ import {
   localReturnItems, localVerifyPin, localGetSetting, localSetSetting,
   localClockIn, localSetOpeningFloat, localClockOut, localGetShifts,
   type LocalShift,
-  localGetUsers, localCreateUser, localGetSalesReport,
+  localGetUsers, localCreateUser,
   type LocalProduct, type LocalOrder, type LocalCategory, type LocalCustomer, type LocalUser,
 } from '@/lib/local-commands'
 
@@ -1481,16 +1483,8 @@ export function useAnalyticsSummary(params: {
     queryKey: ['analytics-summary', params],
     queryFn: async () => {
       if (isLocalMode) {
-        const now = new Date()
-        const from = params.date_from ?? new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-        const to = params.date_to ?? now.toISOString().slice(0, 10)
-        const report = await localGetSalesReport(from, to)
-        return report.daily_totals.map((d) => ({
-          date: d.date,
-          revenue: d.total,
-          transactions: d.orders,
-          discount_total: 0,
-        }))
+        const r = periodRange(params.period, params.date_from, params.date_to)
+        return dailySeries(r.from, r.to)
       }
       return api.get('/analytics/summary', { params }).then((r) => r.data)
     },
@@ -1501,7 +1495,7 @@ export function useAnalyticsSummary(params: {
 export function useAnalyticsByPayment(params: { period?: 'day' | 'week' | 'month'; date_from?: string; date_to?: string; branch_id?: number }) {
   return useQuery({
     queryKey: ['analytics-payment', params],
-    queryFn: () => api.get('/analytics/by-payment', { params }).then((r) => r.data),
+    queryFn: () => { if (isLocalMode) { const r = periodRange(params.period, params.date_from, params.date_to); return LR.byPayment(r.from, r.to) } return api.get('/analytics/by-payment', { params }).then((r) => r.data) },
     staleTime: 30_000,
   })
 }
@@ -1509,7 +1503,7 @@ export function useAnalyticsByPayment(params: { period?: 'day' | 'week' | 'month
 export function useAnalyticsByCashier(params: { period?: 'day' | 'week' | 'month'; date_from?: string; date_to?: string; branch_id?: number }) {
   return useQuery({
     queryKey: ['analytics-cashier', params],
-    queryFn: () => api.get('/analytics/by-cashier', { params }).then((r) => r.data),
+    queryFn: () => { if (isLocalMode) { const r = periodRange(params.period, params.date_from, params.date_to); return LR.byCashier(r.from, r.to) } return api.get('/analytics/by-cashier', { params }).then((r) => r.data) },
     staleTime: 30_000,
   })
 }
@@ -1519,7 +1513,7 @@ export function useAnalyticsByCashier(params: { period?: 'day' | 'week' | 'month
 export function useReorderSuggestions(days = 30, branchId?: number) {
   return useQuery<ReorderSuggestion[]>({
     queryKey: ['reorder-suggestions', days, branchId],
-    queryFn: () =>
+    queryFn: () => isLocalMode ? Promise.resolve([] as ReorderSuggestion[]) :
       api.get('/inventory/analytics/reorder-suggestions', {
         params: { days, branch_id: branchId ?? undefined },
       }).then((r) => r.data),
@@ -1530,7 +1524,7 @@ export function useReorderSuggestions(days = 30, branchId?: number) {
 export function useInventoryAging(branchId?: number) {
   return useQuery<AgingItem[]>({
     queryKey: ['inventory-aging', branchId],
-    queryFn: () =>
+    queryFn: () => isLocalMode ? Promise.resolve([] as AgingItem[]) :
       api.get('/inventory/analytics/aging', {
         params: { branch_id: branchId ?? undefined },
       }).then((r) => r.data),
@@ -1816,7 +1810,7 @@ export function useAttachMpesaTransaction() {
 export function useMpesaTransactionsByDate(dateFrom: string, dateTo: string) {
   return useQuery({
     queryKey: ['mpesa-transactions-range', dateFrom, dateTo],
-    queryFn: () =>
+    queryFn: () => isLocalMode ? Promise.resolve([] as MpesaTransactionItem[]) :
       api.get(`/mpesa/transactions?date_from=${dateFrom}&date_to=${dateTo}&limit=500`)
         .then((r) => r.data as MpesaTransactionItem[]),
     enabled: !!dateFrom && !!dateTo,
@@ -1942,7 +1936,7 @@ export function useRetryEtimsSubmission() {
 export function useDailySummary(params: { report_date?: string; branch_id?: number }) {
   return useQuery<ApiDailySummary>({
     queryKey: ['report-daily', params],
-    queryFn: () => api.get('/reports/daily', { params }).then((r) => r.data),
+    queryFn: () => isLocalMode ? LR.dailySummary(params.report_date ?? LR.today()) : api.get('/reports/daily', { params }).then((r) => r.data),
     staleTime: 60_000,
   })
 }
@@ -1950,7 +1944,7 @@ export function useDailySummary(params: { report_date?: string; branch_id?: numb
 export function useShiftReport(params: { report_date?: string; user_id?: number; branch_id?: number }) {
   return useQuery<ApiShiftReport[]>({
     queryKey: ['report-shift', params],
-    queryFn: () => api.get('/reports/shift', { params }).then((r) => r.data),
+    queryFn: () => isLocalMode ? LR.shiftReport(params.report_date ?? LR.today(), params.user_id) : api.get('/reports/shift', { params }).then((r) => r.data),
     staleTime: 60_000,
   })
 }
@@ -1958,7 +1952,7 @@ export function useShiftReport(params: { report_date?: string; user_id?: number;
 export function useStockLevels(params: { branch_id?: number; include_zero?: boolean }) {
   return useQuery<ApiStockLevel[]>({
     queryKey: ['report-stock-levels', params],
-    queryFn: () => api.get('/reports/stock-levels', { params }).then((r) => r.data),
+    queryFn: () => isLocalMode ? LR.stockLevels(params.include_zero) : api.get('/reports/stock-levels', { params }).then((r) => r.data),
     staleTime: 30_000,
   })
 }
@@ -1966,7 +1960,7 @@ export function useStockLevels(params: { branch_id?: number; include_zero?: bool
 export function useVoidLog(params: { date_from?: string; date_to?: string; branch_id?: number }) {
   return useQuery<ApiVoidLog[]>({
     queryKey: ['report-voids', params],
-    queryFn: () => api.get('/reports/voids', { params }).then((r) => r.data),
+    queryFn: () => { if (isLocalMode) { const r = periodRange(undefined, params.date_from, params.date_to); return LR.voidLog(r.from, r.to) } return api.get('/reports/voids', { params }).then((r) => r.data) },
     staleTime: 30_000,
   })
 }
