@@ -44,6 +44,17 @@ class Customer {
       );
 }
 
+/// Phone number in international form without "+" (Kenyan numbers: 0712... or 712... become 254712...).
+String? intlPhone(String? raw) {
+  if (raw == null) return null;
+  var d = raw.replaceAll(RegExp(r'[^0-9]'), '');
+  if (d.isEmpty) return null;
+  if (d.startsWith('00')) d = d.substring(2);
+  if (d.startsWith('0')) d = '254${d.substring(1)}';
+  if (d.length == 9 && (d.startsWith('7') || d.startsWith('1'))) d = '254$d';
+  return d.length >= 11 ? d : null;
+}
+
 final customerSearchProvider = StateProvider.autoDispose<String>((_) => '');
 
 /// GET /customers/?q=<term>
