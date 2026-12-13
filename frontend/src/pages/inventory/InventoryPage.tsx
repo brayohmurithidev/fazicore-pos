@@ -331,7 +331,7 @@ const BLANK_FORM = { name: '', category_id: '', price: '', cost: '', sku: '', ba
 function ProductFormModal({ open, onClose, initial, categories, allProducts, isPending, onSave, onSelectExisting, branches, defaultBranchId }: {
   open: boolean; onClose: () => void; initial: ApiProduct | null
   categories: ApiCategory[]; allProducts: ApiProduct[]; isPending: boolean
-  onSave: (data: Record<string, unknown>, initialStock: number, imageFile?: File, stockBranchId?: number) => Promise<void>
+  onSave: (data: Record<string, unknown>, initialStock: number, imageFile?: File, stockBranchId?: number, variantAttrs?: { name: string; values: string[] }[]) => Promise<void>
   onSelectExisting: (product: ApiProduct) => void
   branches?: { id: number; name: string }[]; defaultBranchId?: number
 }) {
@@ -344,6 +344,8 @@ function ProductFormModal({ open, onClose, initial, categories, allProducts, isP
   const [imageDragging, setImageDragging] = useState(false)
   const [imageUrlBroken, setImageUrlBroken] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [withVariants, setWithVariants] = useState(false)
+  const [variantRows, setVariantRows] = useState<{ name: string; values: string }[]>([{ name: 'Size', values: '' }])
   const imageInputRef = useRef<HTMLInputElement>(null)
   const createCat = useCreateCategory()
   const hasCustomUnits = useFeature('custom_units')
@@ -359,6 +361,7 @@ function ProductFormModal({ open, onClose, initial, categories, allProducts, isP
     setCreatingCat(false); setNewCatName('')
     setImageFile(null); setImagePreview(null); setImageUrlBroken(false)
     setStockBranch(defaultBranchId)
+    setWithVariants(false); setVariantRows([{ name: 'Size', values: '' }])
     if (initial) {
       setForm({
         name: initial.name,
@@ -420,6 +423,15 @@ function ProductFormModal({ open, onClose, initial, categories, allProducts, isP
     if (!form.name.trim() || !form.price) return
     if (needsBranchPicker && !stockBranch) { setSaveError('Select which branch the opening stock belongs to.'); return }
     setSaveError(null)
+    const variantAttrs = !initial && withVariants
+      ? variantRows
+          .filter((a) => a.name.trim() && a.values.trim())
+          .map((a) => ({ name: a.name.trim(), values: a.values.split(',').map((v) => v.trim()).filter(Boolean) }))
+      : []
+    if (!initial && withVariants && variantAttrs.length === 0) {
+      setSaveError('Type the options (for example S, M, L) or switch variants off.')
+      return
+    }
     try {
       await onSave({
         name: form.name.trim(), description: form.description || null,
@@ -428,7 +440,7 @@ function ProductFormModal({ open, onClose, initial, categories, allProducts, isP
         category_id: form.category_id ? Number(form.category_id) : null,
         unit: form.unit, vat_rate: parseFloat(form.vat_rate) || 0,
         min_stock: parseFloat(form.min_stock) || 0, expiry_date: form.expiry_date || null,
-      }, enteredStock, imageFile ?? undefined, stockBranch ?? defaultBranchId)
+      }, withVariants ? 0 : enteredStock, imageFile ?? undefined, stockBranch ?? defaultBranchId, variantAttrs)
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
@@ -593,6 +605,34 @@ function ProductFormModal({ open, onClose, initial, categories, allProducts, isP
             <Label className="mb-1.5 block text-xs text-gray-500">Expiry Date</Label>
             <Input type="date" value={form.expiry_date} onChange={(e) => set('expiry_date', e.target.value)} />
           </div>
+          {!initial && (
+            <div className="col-span-2 rounded-lg border border-gray-200 p-3">
+              <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
+                <input type="checkbox" checked={withVariants} onChange={(e) => setWithVariants(e.target.checked)} />
+                This product comes in sizes, colours or other options
+              </label>
+              {withVariants && (
+                <div className="mt-3 space-y-2">
+                  <p className="text-[11px] text-gray-500">Type the options, separated by commas. Add stock for each one after saving.</p>
+                  {variantRows.map((a, i) => (
+                    <div key={i} className="flex gap-2 items-center">
+                      <Input value={a.name} placeholder="e.g. Size" className="h-8 text-xs w-28 flex-shrink-0"
+                        onChange={(e) => setVariantRows((prev) => prev.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                      <Input value={a.values} placeholder="e.g. S, M, L, XL" className="h-8 text-xs flex-1"
+                        onChange={(e) => setVariantRows((prev) => prev.map((x, j) => (j === i ? { ...x, values: e.target.value } : x)))} />
+                      {variantRows.length > 1 && (
+                        <button type="button" onClick={() => setVariantRows((prev) => prev.filter((_, j) => j !== i))} className="text-gray-400 hover:text-red-500"><X size={14} /></button>
+                      )}
+                    </div>
+                  ))}
+                  <button type="button" onClick={() => setVariantRows((prev) => [...prev, { name: '', values: '' }])}
+                    className="text-[11px] text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1">
+                    <Plus size={11} />Add another option (for example Colour)
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {hasProductImages && <div className="col-span-2">
             <Label className="mb-1.5 block text-xs text-gray-500">Product Image</Label>
             <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="hidden" onChange={handleImageChange} />
@@ -1639,6 +1679,7 @@ function ProductsTab({ branchId }: { branchId?: number }) {
   const { data: products = [], isLoading } = useProducts(undefined, undefined, branchId)
   const { data: categories = [] } = useCategories()
   const createProduct = useCreateProduct()
+  const generateVariantsAtCreate = useGenerateVariants()
   const updateProduct = useUpdateProductById()
   const deleteProduct = useDeleteProduct()
   const adjustInventory = useAdjustInventory()
@@ -1813,7 +1854,7 @@ function ProductsTab({ branchId }: { branchId?: number }) {
 
   const uploadImage = useUploadProductImage()
 
-  const handleSave = async (data: Record<string, unknown>, initialStock: number, imageFile?: File, stockBranchId?: number) => {
+  const handleSave = async (data: Record<string, unknown>, initialStock: number, imageFile?: File, stockBranchId?: number, variantAttrs?: { name: string; values: string[] }[]) => {
     try {
       if (editProduct) {
         await updateProduct.mutateAsync({ id: editProduct.id, data })
@@ -1832,7 +1873,10 @@ function ProductsTab({ branchId }: { branchId?: number }) {
           await adjustInventory.mutateAsync({ product_id: created.id, branch_id: targetBranch, qty_change: initialStock, notes: 'Initial stock' })
         }
         if (imageFile) await uploadImage.mutateAsync({ productId: created.id, file: imageFile })
-        toast.success('Product created')
+        if (variantAttrs && variantAttrs.length > 0) {
+          await generateVariantsAtCreate.mutateAsync({ productId: created.id, attributes: variantAttrs })
+        }
+        toast.success(variantAttrs && variantAttrs.length > 0 ? 'Product created with its options. Open it to add stock for each.' : 'Product created')
       }
       setAddOpen(false); setEditProduct(null)
     } catch (err) {
