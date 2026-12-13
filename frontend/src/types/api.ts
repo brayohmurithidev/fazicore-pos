@@ -321,6 +321,7 @@ export interface ApiExpenditure {
   description: string | null
   date: string
   recorded_by: number | null
+  from_till?: boolean
   created_at: string
 }
 
@@ -511,6 +512,7 @@ export interface ApiShiftReport {
   cash_sales: number
   mpesa_sales: number
   cash_refunds?: number
+  till_expenses?: number
   expected_cash: number
   variance: number | null
 }

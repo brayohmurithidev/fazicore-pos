@@ -183,19 +183,19 @@ export const localGetSalesReport = (fromDate: string, toDate: string) =>
 
 export interface LocalExpense {
   id: number; category: string; amount: number; description: string | null
-  date: string; recorded_by: number | null; created_at: string
+  date: string; recorded_by: number | null; from_till: boolean; created_at: string
 }
 export interface LocalShift {
   id: number; user_id: number; user_name: string | null; clock_in: string; clock_out: string | null
-  date: string; opening_float: number | null; closing_cash: number | null; expected_cash: number
+  date: string; opening_float: number | null; closing_cash: number | null; expected_cash: number; till_expenses: number
 }
 
-export const localCreateExpense = (category: string, amount: number, description: string | null, date: string, recordedBy: number | null) =>
-  invoke<LocalExpense>('local_create_expense', { category, amount, description, date, recordedBy })
+export const localCreateExpense = (category: string, amount: number, description: string | null, date: string, recordedBy: number | null, fromTill = false) =>
+  invoke<LocalExpense>('local_create_expense', { category, amount, description, date, recordedBy, fromTill })
 export const localGetExpenses = (fromDate?: string, toDate?: string, category?: string) =>
   invoke<LocalExpense[]>('local_get_expenses', { fromDate: fromDate ?? null, toDate: toDate ?? null, category: category ?? null })
-export const localUpdateExpense = (id: number, f: { category?: string; amount?: number; description?: string; date?: string }) =>
-  invoke<void>('local_update_expense', { id, category: f.category ?? null, amount: f.amount ?? null, description: f.description ?? null, date: f.date ?? null })
+export const localUpdateExpense = (id: number, f: { category?: string; amount?: number; description?: string; date?: string; from_till?: boolean }) =>
+  invoke<void>('local_update_expense', { id, category: f.category ?? null, amount: f.amount ?? null, description: f.description ?? null, date: f.date ?? null, fromTill: f.from_till ?? null })
 export const localDeleteExpense = (id: number) => invoke<void>('local_delete_expense', { id })
 
 export const localClockIn = (userId: number, userName: string, clockIn: string, date: string) =>

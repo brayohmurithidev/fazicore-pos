@@ -17,6 +17,7 @@ from app.core.branch_scope import sees_all_branches
 from app.core.deps import get_current_active_user
 from app.models.attendance import Attendance
 from app.models.branch import Branch
+from app.models.expenditure import Expenditure
 from app.models.inventory import Inventory
 from app.models.order import Order, OrderItem, OrderReturn, OrderStatus, PaymentMethod
 from app.models.product import Product
@@ -205,6 +206,7 @@ class ShiftReportItem(BaseModel):
     cash_sales: float
     mpesa_sales: float
     cash_refunds: float = 0
+    till_expenses: float = 0
     expected_cash: float
     variance: float | None
 
@@ -285,7 +287,19 @@ async def shift_report(
             ret_stmt = ret_stmt.where(Order.branch_id == (branch_id or rec.branch_id))
         cash_refunds = float((await session.execute(ret_stmt)).scalar() or 0)
 
-        expected_cash = opening + cash_sales - cash_refunds
+        # Expenses the person ticked as paid from the till drawer that day (an expense saved offline
+        # reaches the server after the shift, so it is matched by day and person, not by time)
+        till_expenses = float(
+            (await session.execute(
+                select(func.coalesce(func.sum(Expenditure.amount), 0)).where(
+                    Expenditure.org_id == current_user.org_id,
+                    Expenditure.from_till.is_(True),
+                    Expenditure.recorded_by == rec.user_id,
+                    Expenditure.date == rec.date,
+                )
+            )).scalar() or 0
+        )
+        expected_cash = opening + cash_sales - cash_refunds - till_expenses
         closing = float(rec.closing_cash) if rec.closing_cash is not None else None
         variance = round(closing - expected_cash, 2) if closing is not None else None
 
@@ -303,6 +317,7 @@ async def shift_report(
             cash_sales=round(cash_sales, 2),
             mpesa_sales=round(mpesa_sales, 2),
             cash_refunds=round(cash_refunds, 2),
+            till_expenses=round(till_expenses, 2),
             expected_cash=round(expected_cash, 2),
             variance=variance,
         ))

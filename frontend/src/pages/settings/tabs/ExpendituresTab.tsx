@@ -65,6 +65,7 @@ function ExpenditureModal({
     date: initial?.date ?? todayISO(),
     branch_id: initial?.branch_id ? String(initial.branch_id) : '',
   })
+  const [fromTill, setFromTill] = useState(initial?.from_till ?? false)
   const [error, setError] = useState<string | null>(null)
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }))
@@ -80,6 +81,7 @@ function ExpenditureModal({
       description: form.description.trim() || undefined,
       date: form.date,
       branch_id: form.branch_id ? parseInt(form.branch_id) : undefined,
+      from_till: fromTill,
     }
     try {
       if (initial) {
@@ -134,6 +136,13 @@ function ExpenditureModal({
             <Label className="text-xs text-gray-500 mb-1.5 block">Description</Label>
             <Input placeholder="Optional notes" value={form.description} onChange={(e) => set('description', e.target.value)} />
           </div>
+          <label className="flex items-start gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm cursor-pointer">
+            <input type="checkbox" className="mt-0.5" checked={fromTill} onChange={(e) => setFromTill(e.target.checked)} />
+            <span>
+              <span className="font-medium text-gray-800">Paid from the till cash</span>
+              <span className="block text-xs text-gray-500">Tick this when the money came out of the cash drawer. It lowers the cash expected when you close the till.</span>
+            </span>
+          </label>
           {branches.length > 1 && (
             <div>
               <Label className="text-xs text-gray-500 mb-1.5 block">Branch</Label>
