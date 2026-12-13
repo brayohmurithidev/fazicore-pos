@@ -620,6 +620,12 @@ fn local_get_voids(db: tauri::State<DbState>) -> Result<Vec<(String, Option<Stri
     db::local_get_voids(&conn).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn local_set_units(db: tauri::State<DbState>, product_id: i64, units_json: String) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_set_units(&conn, product_id, &units_json).map_err(|e| e.to_string())
+}
+
 // ── Branch server commands ────────────────────────────────────────────────────
 
 fn local_ip() -> Option<String> {
@@ -875,6 +881,7 @@ pub fn run() {
             local_delete_category,
             local_void_order,
             local_get_voids,
+            local_set_units,
             local_set_setting,
         ])
         .setup(|app| {
