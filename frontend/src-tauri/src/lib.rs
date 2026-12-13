@@ -626,6 +626,32 @@ fn local_set_units(db: tauri::State<DbState>, product_id: i64, units_json: Strin
     db::local_set_units(&conn, product_id, &units_json).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn local_get_credit_invoices(db: tauri::State<DbState>, customer_id: i64) -> Result<Vec<db::LocalCreditInvoice>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_credit_invoices(&conn, customer_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_get_credit_payments(db: tauri::State<DbState>, customer_id: i64) -> Result<Vec<db::LocalCreditPayment>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_credit_payments(&conn, customer_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn local_record_credit_payment(
+    db: tauri::State<DbState>, customer_id: i64, amount: f64, method: String, mpesa_ref: Option<String>,
+    order_id: Option<String>, notes: Option<String>, received_by: Option<i64>,
+) -> Result<f64, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_record_credit_payment(&conn, customer_id, amount, &method, mpesa_ref.as_deref(), order_id.as_deref(), notes.as_deref(), received_by)
+        .map_err(|e| match e {
+            rusqlite::Error::InvalidParameterName(m) => m,
+            other => other.to_string(),
+        })
+}
+
 // ── Branch server commands ────────────────────────────────────────────────────
 
 fn local_ip() -> Option<String> {

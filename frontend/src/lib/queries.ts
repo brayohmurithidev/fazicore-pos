@@ -27,7 +27,7 @@ async function withOfflineFallback<T>(apiCall: () => Promise<T>, localCall: () =
 import {
   localGetProducts, localCreateProduct, localUpdateProduct, localDeleteProduct,
   localGetCategories, localCreateCategory,
-  localGetCustomers, localCreateCustomer, localUpdateCustomer,
+  localGetCustomers, localGetCreditInvoices, localGetCreditPayments, localRecordCreditPayment, localCreateCustomer, localUpdateCustomer,
   localGetOrders, localCommitOrder, localAdjustInventory,
   localCreateExpense, localGetExpenses, localUpdateExpense, localDeleteExpense,
   localUpdateCategory, localDeleteCategory, localVoidOrder, localGetVoids, localSetUnits,
@@ -752,6 +752,20 @@ export function useCreateOrder() {
           return u && u.conversion_factor > 0 ? u : null
         }
         const me = useAuthStore.getState().user
+        // A credit sale belongs to a customer: match by phone, else add them, so the balance can be tracked.
+        let creditCustomerId: number | null = null
+        let creditCustomerName: string | null = null
+        if (data.payment_method === 'credit') {
+          const name = String(data.credit_customer_name ?? '').trim()
+          const phone = String(data.credit_customer_phone ?? '').trim()
+          const digits = (v: string) => v.replace(/\D/g, '').slice(-9)
+          const all = await localGetCustomers()
+          const hit = all.find((c) => phone && c.phone && digits(c.phone) === digits(phone))
+            ?? all.find((c) => c.name.trim().toLowerCase() === name.toLowerCase())
+          const cust = hit ?? await localCreateCustomer(name || 'Customer', phone || null, null)
+          creditCustomerId = cust.id
+          creditCustomerName = cust.name
+        }
         const subtotal = apiItems.reduce(
           (s, it) => s + (it.unit_price as number) * (it.quantity as number) - ((it.discount_amount as number) ?? 0),
           0,
@@ -762,10 +776,10 @@ export function useCreateOrder() {
           id: crypto.randomUUID(),
           total, subtotal, tax: 0, discount,
           payment_method: (data.payment_method as string) ?? 'cash',
-          amount_tendered: (data.amount_paid as number) ?? total,
-          change_due: ((data.amount_paid as number) ?? total) - total,
-          customer_id: (data.customer_id as number) ?? null,
-          customer_name: null,
+          amount_tendered: creditCustomerId ? 0 : (data.amount_paid as number) ?? total,
+          change_due: creditCustomerId ? 0 : ((data.amount_paid as number) ?? total) - total,
+          customer_id: creditCustomerId ?? (data.customer_id as number) ?? null,
+          customer_name: creditCustomerName,
           cashier_id: Number(me?.id ?? 0) || null,
           cashier_name: me?.name ?? null,
           branch_id: (data.branch_id as number) ?? null,
@@ -799,6 +813,7 @@ export function useCreateOrder() {
       qc.invalidateQueries({ queryKey: ['dashboard'] })
       qc.invalidateQueries({ queryKey: ['products'] })
       qc.invalidateQueries({ queryKey: ['inventory'] })
+      qc.invalidateQueries({ queryKey: ['customers'] })
     },
   })
 }
@@ -1380,7 +1395,12 @@ export function useDeleteCustomer() {
 export function useCustomerInvoices(customerId: number) {
   return useQuery<ApiCreditInvoice[]>({
     queryKey: ['customer-invoices', customerId],
-    queryFn: () => api.get(`/customers/${customerId}/invoices`).then((r) => r.data),
+    queryFn: () => isLocalMode
+      ? localGetCreditInvoices(customerId).then((l) => l.map((i): ApiCreditInvoice => ({
+          id: hashUUID(i.id), order_number: i.id.slice(0, 8).toUpperCase(), total: i.total,
+          amount_paid: i.paid, outstanding: i.outstanding, created_at: i.created_at,
+        })))
+      : api.get(`/customers/${customerId}/invoices`).then((r) => r.data),
     enabled: customerId > 0,
     staleTime: 20_000,
   })
@@ -1389,7 +1409,12 @@ export function useCustomerInvoices(customerId: number) {
 export function useCustomerPayments(customerId: number) {
   return useQuery<ApiCreditPayment[]>({
     queryKey: ['customer-payments', customerId],
-    queryFn: () => api.get(`/customers/${customerId}/payments`).then((r) => r.data),
+    queryFn: () => isLocalMode
+      ? localGetCreditPayments(customerId).then((l) => l.map((p): ApiCreditPayment => ({
+          id: p.id, customer_id: p.customer_id, order_id: p.order_id ? hashUUID(p.order_id) : null, amount: p.amount,
+          payment_method: p.payment_method, mpesa_ref: p.mpesa_ref, notes: p.notes, created_at: p.created_at,
+        })))
+      : api.get(`/customers/${customerId}/payments`).then((r) => r.data),
     enabled: customerId > 0,
     staleTime: 20_000,
   })
@@ -1398,8 +1423,19 @@ export function useCustomerPayments(customerId: number) {
 export function useRecordCreditPayment() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ customerId, data }: { customerId: number; data: Record<string, unknown> }) =>
-      api.post(`/customers/${customerId}/payments`, data).then((r) => r.data),
+    mutationFn: async ({ customerId, data }: { customerId: number; data: Record<string, unknown> }) => {
+      if (isLocalMode) {
+        const wanted = data.order_id as number | null
+        const target = wanted ? (await localGetCreditInvoices(customerId)).find((i) => hashUUID(i.id) === wanted) : undefined
+        await localRecordCreditPayment({
+          customerId, amount: data.amount as number, method: (data.payment_method as string) ?? 'cash',
+          mpesaRef: (data.mpesa_ref as string | null) ?? null, orderId: target?.id ?? null,
+          notes: (data.notes as string | null) ?? null, receivedBy: Number(useAuthStore.getState().user?.id) || null,
+        })
+        return null
+      }
+      return api.post(`/customers/${customerId}/payments`, data).then((r) => r.data)
+    },
     onSuccess: (_, { customerId }) => {
       qc.invalidateQueries({ queryKey: ['customers'] })
       qc.invalidateQueries({ queryKey: ['customer-invoices', customerId] })
