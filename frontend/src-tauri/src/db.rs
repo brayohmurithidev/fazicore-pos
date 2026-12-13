@@ -243,6 +243,7 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
             description TEXT,
             date        TEXT NOT NULL,
             recorded_by INTEGER,
+            from_till   INTEGER NOT NULL DEFAULT 0,
             created_at  TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_local_expenses_date ON local_expenses(date);
@@ -292,6 +293,7 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
     if conn.execute_batch("ALTER TABLE products ADD COLUMN units_json TEXT").is_ok() {
         let _ = conn.execute_batch("DELETE FROM sync_meta WHERE key LIKE '%_cursor'");
     }
+    let _ = conn.execute_batch("ALTER TABLE local_expenses ADD COLUMN from_till INTEGER NOT NULL DEFAULT 0");
     let _ = conn.execute_batch("ALTER TABLE customers ADD COLUMN is_local INTEGER NOT NULL DEFAULT 0");
     // One-time: variant stock inside cached parents could be stale (a variant's stock change did not
     // refresh its parent). Forget the catalogue cursor once so the next sync pulls everything fresh.
@@ -1069,27 +1071,28 @@ pub struct LocalExpense {
     pub description: Option<String>,
     pub date: String,
     pub recorded_by: Option<i64>,
+    pub from_till: bool,
     pub created_at: String,
 }
 
 fn expense_row(r: &rusqlite::Row) -> SqlResult<LocalExpense> {
     Ok(LocalExpense {
         id: r.get(0)?, category: r.get(1)?, amount: r.get(2)?, description: r.get(3)?,
-        date: r.get(4)?, recorded_by: r.get(5)?, created_at: r.get(6)?,
+        date: r.get(4)?, recorded_by: r.get(5)?, from_till: r.get::<_, i64>(6)? != 0, created_at: r.get(7)?,
     })
 }
 
 pub fn local_create_expense(
-    conn: &Connection, category: &str, amount: f64, description: Option<&str>, date: &str, by: Option<i64>,
+    conn: &Connection, category: &str, amount: f64, description: Option<&str>, date: &str, by: Option<i64>, from_till: bool,
 ) -> SqlResult<LocalExpense> {
     conn.execute(
-        "INSERT INTO local_expenses (category, amount, description, date, recorded_by, created_at)
-         VALUES (?1,?2,?3,?4,?5,?6)",
-        params![category, amount, description, date, by, Utc::now().to_rfc3339()],
+        "INSERT INTO local_expenses (category, amount, description, date, recorded_by, from_till, created_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7)",
+        params![category, amount, description, date, by, from_till as i64, Utc::now().to_rfc3339()],
     )?;
     let id = conn.last_insert_rowid();
     conn.query_row(
-        "SELECT id, category, amount, description, date, recorded_by, created_at FROM local_expenses WHERE id=?1",
+        "SELECT id, category, amount, description, date, recorded_by, from_till, created_at FROM local_expenses WHERE id=?1",
         params![id], expense_row,
     )
 }
@@ -1098,7 +1101,7 @@ pub fn local_get_expenses(
     conn: &Connection, from: Option<&str>, to: Option<&str>, category: Option<&str>,
 ) -> SqlResult<Vec<LocalExpense>> {
     let mut stmt = conn.prepare(
-        "SELECT id, category, amount, description, date, recorded_by, created_at FROM local_expenses
+        "SELECT id, category, amount, description, date, recorded_by, from_till, created_at FROM local_expenses
          WHERE (?1 IS NULL OR date >= ?1) AND (?2 IS NULL OR date <= ?2) AND (?3 IS NULL OR category = ?3)
          ORDER BY date DESC, id DESC",
     )?;
@@ -1107,12 +1110,12 @@ pub fn local_get_expenses(
 }
 
 pub fn local_update_expense(
-    conn: &Connection, id: i64, category: Option<&str>, amount: Option<f64>, description: Option<&str>, date: Option<&str>,
+    conn: &Connection, id: i64, category: Option<&str>, amount: Option<f64>, description: Option<&str>, date: Option<&str>, from_till: Option<bool>,
 ) -> SqlResult<()> {
     conn.execute(
         "UPDATE local_expenses SET category = COALESCE(?2, category), amount = COALESCE(?3, amount),
-         description = COALESCE(?4, description), date = COALESCE(?5, date) WHERE id=?1",
-        params![id, category, amount, description, date],
+         description = COALESCE(?4, description), date = COALESCE(?5, date), from_till = COALESCE(?6, from_till) WHERE id=?1",
+        params![id, category, amount, description, date, from_till.map(|b| b as i64)],
     )?;
     Ok(())
 }
@@ -1132,8 +1135,10 @@ pub struct LocalShift {
     pub date: String,
     pub opening_float: Option<f64>,
     pub closing_cash: Option<f64>,
-    /// opening float + cash sales taken during the shift
+    /// opening float + cash sales taken during the shift, less cash refunds and till expenses
     pub expected_cash: f64,
+    /// expenses ticked "paid from the till" by this person on the shift's day
+    pub till_expenses: f64,
 }
 
 const SHIFT_SELECT: &str = "SELECT s.id, s.user_id, s.user_name, s.clock_in, s.clock_out, s.date, s.opening_float, s.closing_cash,
@@ -1144,12 +1149,14 @@ const SHIFT_SELECT: &str = "SELECT s.id, s.user_id, s.user_name, s.clock_in, s.c
     - COALESCE((SELECT SUM(r.refund) FROM local_returns r JOIN local_orders o2 ON o2.id = r.order_id
         WHERE o2.payment_method = 'cash' AND r.returned_by = s.user_id AND o2.id NOT IN (SELECT order_id FROM local_voids)
         AND r.created_at >= s.clock_in AND (s.clock_out IS NULL OR r.created_at <= s.clock_out)), 0)
+    - COALESCE((SELECT SUM(e.amount) FROM local_expenses e WHERE e.from_till = 1 AND e.recorded_by = s.user_id AND e.date = s.date), 0),
+    COALESCE((SELECT SUM(e.amount) FROM local_expenses e WHERE e.from_till = 1 AND e.recorded_by = s.user_id AND e.date = s.date), 0)
     FROM local_shifts s";
 
 fn shift_row(r: &rusqlite::Row) -> SqlResult<LocalShift> {
     Ok(LocalShift {
         id: r.get(0)?, user_id: r.get(1)?, user_name: r.get(2)?, clock_in: r.get(3)?, clock_out: r.get(4)?,
-        date: r.get(5)?, opening_float: r.get(6)?, closing_cash: r.get(7)?, expected_cash: r.get(8)?,
+        date: r.get(5)?, opening_float: r.get(6)?, closing_cash: r.get(7)?, expected_cash: r.get(8)?, till_expenses: r.get(9)?,
     })
 }
 
@@ -1363,7 +1370,7 @@ mod local_expense_shift_tests {
              CREATE TABLE local_returns (order_id TEXT, refund REAL, returned_by INTEGER, created_at TEXT);
              CREATE TABLE local_voids (order_id TEXT PRIMARY KEY, reason TEXT, voided_by INTEGER, created_at TEXT NOT NULL);
              CREATE TABLE local_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, amount REAL NOT NULL,
-               description TEXT, date TEXT NOT NULL, recorded_by INTEGER, created_at TEXT NOT NULL);
+               description TEXT, date TEXT NOT NULL, recorded_by INTEGER, from_till INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
              CREATE TABLE local_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, user_name TEXT,
                clock_in TEXT NOT NULL, clock_out TEXT, date TEXT NOT NULL, opening_float REAL, closing_cash REAL);",
         ).unwrap();
@@ -1373,12 +1380,12 @@ mod local_expense_shift_tests {
     #[test]
     fn expenses_filter_update_delete() {
         let c = conn();
-        let a = local_create_expense(&c, "Rent", 500.0, None, "2026-12-01", Some(1)).unwrap();
-        local_create_expense(&c, "Fuel", 100.0, Some("van"), "2026-12-05", None).unwrap();
+        let a = local_create_expense(&c, "Rent", 500.0, None, "2026-12-01", Some(1), false).unwrap();
+        local_create_expense(&c, "Fuel", 100.0, Some("van"), "2026-12-05", None, false).unwrap();
         assert_eq!(local_get_expenses(&c, None, None, None).unwrap().len(), 2);
         assert_eq!(local_get_expenses(&c, Some("2026-12-03"), None, None).unwrap().len(), 1);
         assert_eq!(local_get_expenses(&c, None, None, Some("Rent")).unwrap().len(), 1);
-        local_update_expense(&c, a.id, None, Some(600.0), None, None).unwrap();
+        local_update_expense(&c, a.id, None, Some(600.0), None, None, None).unwrap();
         assert_eq!(local_get_expenses(&c, None, None, Some("Rent")).unwrap()[0].amount, 600.0);
         local_delete_expense(&c, a.id).unwrap();
         assert_eq!(local_get_expenses(&c, None, None, None).unwrap().len(), 1);
@@ -1400,9 +1407,12 @@ mod local_expense_shift_tests {
                 params![id, total, m, who, at]).unwrap();
         }
         c.execute("INSERT INTO local_returns VALUES ('a', 40.0, 7, '2026-12-10T10:00:00Z')", []).unwrap();
-        let out = local_clock_out(&c, s.id, "2026-12-10T17:00:00Z", Some(1260.0)).unwrap();
-        assert_eq!(out.expected_cash, 1260.0);
-        assert_eq!(out.closing_cash, Some(1260.0));
+        local_create_expense(&c, "Fuel", 60.0, None, "2026-12-10", Some(7), true).unwrap(); // from the till
+        local_create_expense(&c, "Rent", 900.0, None, "2026-12-10", Some(7), false).unwrap(); // bank, not the till
+        let out = local_clock_out(&c, s.id, "2026-12-10T17:00:00Z", Some(1200.0)).unwrap();
+        assert_eq!(out.till_expenses, 60.0);
+        assert_eq!(out.expected_cash, 1200.0);
+        assert_eq!(out.closing_cash, Some(1200.0));
         // after clock-out a new clock-in makes a fresh shift
         assert_ne!(local_clock_in(&c, 7, "Amina", "2026-12-11T08:00:00Z", "2026-12-11").unwrap().id, s.id);
         assert_eq!(local_get_shifts(&c, Some("2026-12-10")).unwrap().len(), 1);

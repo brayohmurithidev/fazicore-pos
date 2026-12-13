@@ -40,3 +40,15 @@ def test_reports_carry_fractional_quantities():
         type="low_stock", product_id=1, product_name="Rice", current_stock=0.5, min_stock=2
     ).model_dump(mode="json")
     assert note["current_stock"] == 0.5
+
+
+def test_expense_from_till_defaults_off_and_round_trips():
+    from datetime import date
+
+    from app.api.v1.expenditures import ExpenditureCreate, ExpenditureUpdate
+
+    plain = ExpenditureCreate(category="rent", amount=500, date=date(2026, 12, 1))
+    assert plain.from_till is False
+    paid = ExpenditureCreate(category="fuel", amount=100, date=date(2026, 12, 1), from_till=True)
+    assert paid.model_dump()["from_till"] is True
+    assert ExpenditureUpdate().from_till is None

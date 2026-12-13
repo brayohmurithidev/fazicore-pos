@@ -518,9 +518,9 @@ fn local_get_sales_report(
 // Expenses + shifts (standalone mode)
 
 #[tauri::command]
-fn local_create_expense(db: tauri::State<DbState>, category: String, amount: f64, description: Option<String>, date: String, recorded_by: Option<i64>) -> Result<db::LocalExpense, String> {
+fn local_create_expense(db: tauri::State<DbState>, category: String, amount: f64, description: Option<String>, date: String, recorded_by: Option<i64>, from_till: Option<bool>) -> Result<db::LocalExpense, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_create_expense(&conn, &category, amount, description.as_deref(), &date, recorded_by).map_err(|e| e.to_string())
+    db::local_create_expense(&conn, &category, amount, description.as_deref(), &date, recorded_by, from_till.unwrap_or(false)).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -530,9 +530,9 @@ fn local_get_expenses(db: tauri::State<DbState>, from_date: Option<String>, to_d
 }
 
 #[tauri::command]
-fn local_update_expense(db: tauri::State<DbState>, id: i64, category: Option<String>, amount: Option<f64>, description: Option<String>, date: Option<String>) -> Result<(), String> {
+fn local_update_expense(db: tauri::State<DbState>, id: i64, category: Option<String>, amount: Option<f64>, description: Option<String>, date: Option<String>, from_till: Option<bool>) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_update_expense(&conn, id, category.as_deref(), amount, description.as_deref(), date.as_deref()).map_err(|e| e.to_string())
+    db::local_update_expense(&conn, id, category.as_deref(), amount, description.as_deref(), date.as_deref(), from_till).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

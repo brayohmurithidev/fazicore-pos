@@ -25,6 +25,7 @@ class ExpenditureCreate(BaseModel):
     description: str | None = None
     date: PyDate
     branch_id: int | None = None
+    from_till: bool = False
 
 
 class ExpenditureUpdate(BaseModel):
@@ -33,6 +34,7 @@ class ExpenditureUpdate(BaseModel):
     description: str | None = None
     date: PyDate | None = None
     branch_id: int | None = None
+    from_till: bool | None = None
 
 
 class ExpenditureOut(BaseModel):
@@ -44,6 +46,7 @@ class ExpenditureOut(BaseModel):
     description: str | None
     date: PyDate
     recorded_by: int | None
+    from_till: bool = False
     created_at: str
 
     model_config = {"from_attributes": True}
@@ -59,6 +62,7 @@ class ExpenditureOut(BaseModel):
             description=e.description,
             date=e.date,
             recorded_by=e.recorded_by,
+            from_till=bool(e.from_till),
             created_at=e.created_at.isoformat(),
         )
 
