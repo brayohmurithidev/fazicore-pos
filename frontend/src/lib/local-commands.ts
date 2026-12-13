@@ -221,4 +221,5 @@ export const localVoidOrder = (orderId: string, reason: string | null, voidedBy:
   invoke<void>('local_void_order', { orderId, reason, voidedBy })
 export const localGetVoids = () => invoke<[string, string | null][]>('local_get_voids')
 
+export const localSetVariants = (productId: number, variantsJson: string) => invoke<void>('local_set_variants', { productId, variantsJson })
 export const localSetUnits = (productId: number, unitsJson: string) => invoke<void>('local_set_units', { productId, unitsJson })

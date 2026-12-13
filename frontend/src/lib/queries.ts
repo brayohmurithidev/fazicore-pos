@@ -28,7 +28,7 @@ import {
   localGetCustomers, localCreateCustomer, localUpdateCustomer,
   localGetOrders, localCommitOrder, localAdjustInventory,
   localCreateExpense, localGetExpenses, localUpdateExpense, localDeleteExpense,
-  localUpdateCategory, localDeleteCategory, localVoidOrder, localGetVoids, localSetUnits,
+  localUpdateCategory, localDeleteCategory, localVoidOrder, localGetVoids, localSetUnits, localSetVariants,
   localReturnItems, localVerifyPin, localGetSetting, localSetSetting,
   localClockIn, localSetOpeningFloat, localClockOut, localGetShifts,
   type LocalShift,
@@ -461,10 +461,18 @@ export function useBulkCreateProducts() {
 
 // ── Product variants ──────────────────────────────────────────────────────
 
+// Standalone edition: variants live inside the parent row (variants_json), ids = parent*100000+n
+const LOCAL_VARIANT_BASE = 100_000
+async function readLocalVariants(productId: number): Promise<ApiProductVariant[]> {
+  const p = (await localGetProducts()).find((x) => x.id === productId)
+  try { return p?.variants_json ? (JSON.parse(p.variants_json) as ApiProductVariant[]) : [] } catch { return [] }
+}
+const writeLocalVariants = (productId: number, list: ApiProductVariant[]) => localSetVariants(productId, JSON.stringify(list))
+
 export function useProductVariants(productId: number) {
   return useQuery<ApiProductVariant[]>({
     queryKey: ['product-variants', productId],
-    queryFn: () => api.get(`/products/${productId}/variants`).then((r) => r.data),
+    queryFn: () => isLocalMode ? readLocalVariants(productId) : api.get(`/products/${productId}/variants`).then((r) => r.data),
     enabled: productId > 0,
   })
 }
@@ -472,8 +480,32 @@ export function useProductVariants(productId: number) {
 export function useGenerateVariants() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ productId, attributes }: { productId: number; attributes: { name: string; values: string[] }[] }) =>
-      api.post(`/products/${productId}/variants/generate`, { attributes }).then((r) => r.data),
+    mutationFn: async ({ productId, attributes }: { productId: number; attributes: { name: string; values: string[] }[] }) => {
+      if (isLocalMode) {
+        const parent = (await localGetProducts()).find((x) => x.id === productId)
+        if (!parent) throw new Error('Product not found')
+        const existing = await readLocalVariants(productId)
+        const seen = new Set(existing.map((v) => JSON.stringify(Object.entries(v.attributes ?? {}).sort())))
+        let combos: Record<string, string>[] = [{}]
+        for (const a of attributes) combos = combos.flatMap((c) => a.values.map((val) => ({ ...c, [a.name]: val })))
+        let n = existing.reduce((m, v) => Math.max(m, v.id % LOCAL_VARIANT_BASE), 0)
+        const added: ApiProductVariant[] = []
+        for (const attrs of combos) {
+          if (seen.has(JSON.stringify(Object.entries(attrs).sort()))) continue
+          const keys = Object.keys(attrs).sort()
+          n += 1
+          added.push({
+            id: productId * LOCAL_VARIANT_BASE + n,
+            name: `${parent.name} - ${keys.map((k) => attrs[k]).join(' / ')}`,
+            sku: parent.sku ? `${parent.sku}-${keys.map((k) => attrs[k].toUpperCase().replace(/ /g, '')).join('-')}` : null,
+            barcode: null, price: parent.price, cost: parent.cost, attributes: attrs, stock_quantity: 0, is_active: true,
+          })
+        }
+        await writeLocalVariants(productId, [...existing, ...added])
+        return added
+      }
+      return api.post(`/products/${productId}/variants/generate`, { attributes }).then((r) => r.data)
+    },
     onSuccess: (_d, { productId }) => {
       qc.invalidateQueries({ queryKey: ['product-variants', productId] })
       qc.invalidateQueries({ queryKey: ['products'] })
@@ -496,8 +528,13 @@ export function useCreateVariant() {
 export function useDeleteVariant() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ productId, variantId }: { productId: number; variantId: number }) =>
-      api.delete(`/products/${productId}/variants/${variantId}`).then((r) => r.data),
+    mutationFn: async ({ productId, variantId }: { productId: number; variantId: number }) => {
+      if (isLocalMode) {
+        await writeLocalVariants(productId, (await readLocalVariants(productId)).filter((v) => v.id !== variantId))
+        return null
+      }
+      return api.delete(`/products/${productId}/variants/${variantId}`).then((r) => r.data)
+    },
     onSuccess: (_d, { productId }) => {
       qc.invalidateQueries({ queryKey: ['product-variants', productId] })
       qc.invalidateQueries({ queryKey: ['products'] })
@@ -508,7 +545,7 @@ export function useDeleteVariant() {
 export function useBulkVariantStock() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       productId,
       entries,
       notes,
@@ -516,7 +553,18 @@ export function useBulkVariantStock() {
       productId: number
       entries: { variant_id: number; qty: number }[]
       notes?: string
-    }) => api.post(`/products/${productId}/variants/stock`, { entries, notes }).then((r) => r.data),
+    }) => {
+      if (isLocalMode) {
+        const list = await readLocalVariants(productId)
+        for (const e of entries) {
+          const v = list.find((x) => x.id === e.variant_id)
+          if (v) v.stock_quantity = Math.max(0, Math.round((v.stock_quantity + e.qty) * 1000) / 1000)
+        }
+        await writeLocalVariants(productId, list)
+        return null
+      }
+      return api.post(`/products/${productId}/variants/stock`, { entries, notes }).then((r) => r.data)
+    },
     onSuccess: (_d, { productId }) => {
       qc.invalidateQueries({ queryKey: ['product-variants', productId] })
       qc.invalidateQueries({ queryKey: ['products'] })

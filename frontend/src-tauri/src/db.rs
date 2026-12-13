@@ -654,6 +654,25 @@ pub fn local_set_units(conn: &Connection, product_id: i64, units_json: &str) -> 
     Ok(())
 }
 
+/// Replace a product's whole variant list. The parent's stock shows the sum of its active variants.
+pub fn local_set_variants(conn: &Connection, product_id: i64, variants_json: &str) -> SqlResult<()> {
+    let list: Vec<serde_json::Value> = serde_json::from_str(variants_json).unwrap_or_default();
+    if list.is_empty() {
+        conn.execute("UPDATE products SET variants_json=NULL, variant_count=0 WHERE id=?1", params![product_id])?;
+        return Ok(());
+    }
+    let total: f64 = list
+        .iter()
+        .filter(|v| v.get("is_active").and_then(|x| x.as_bool()).unwrap_or(true))
+        .map(|v| v.get("stock_quantity").and_then(|x| x.as_f64()).unwrap_or(0.0))
+        .sum();
+    conn.execute(
+        "UPDATE products SET variants_json=?2, variant_count=?3, stock_quantity=ROUND(?4,3) WHERE id=?1",
+        params![product_id, variants_json, list.len() as i64, total],
+    )?;
+    Ok(())
+}
+
 pub fn update_local_category(conn: &Connection, id: i64, name: &str) -> SqlResult<()> {
     conn.execute("UPDATE local_categories SET name=?2 WHERE id=?1", params![id, name])?;
     conn.execute("UPDATE products SET category_name=?2 WHERE category_id=?1", params![id, name])?;
@@ -1344,6 +1363,18 @@ mod variant_stock_tests {
         let j: String = c.query_row("SELECT variants_json FROM products WHERE id=7", [], |r| r.get(0)).unwrap();
         let v: Vec<serde_json::Value> = serde_json::from_str(&j).unwrap();
         v.iter().find(|x| x["id"] == vid).unwrap()["stock_quantity"].as_f64().unwrap()
+    }
+
+    #[test]
+    fn set_variants_sums_stock_and_clearing_resets_count() {
+        let c = conn();
+        c.execute_batch("ALTER TABLE products ADD COLUMN variant_count INTEGER NOT NULL DEFAULT 0").unwrap();
+        local_set_variants(&c, 7, r#"[{"id":700001,"stock_quantity":2,"is_active":true},{"id":700002,"stock_quantity":3,"is_active":true},{"id":700003,"stock_quantity":9,"is_active":false}]"#).unwrap();
+        let (n, st): (i64, f64) = c.query_row("SELECT variant_count, stock_quantity FROM products WHERE id=7", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!((n, st), (3, 5.0));
+        local_set_variants(&c, 7, "[]").unwrap();
+        let n: i64 = c.query_row("SELECT variant_count FROM products WHERE id=7", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 0);
     }
 
     #[test]
