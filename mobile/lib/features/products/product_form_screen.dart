@@ -41,6 +41,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       text: widget.product == null ? '' : parseQty(widget.product!.minStock).toString());
   late bool _trackStock = widget.product?.trackInventory ?? true;
   final List<_UnitDraft> _units = [];
+  bool _withVariants = false;
+  final List<_VariantDraft> _variantRows = [_VariantDraft(name: 'Size')];
   final List<int> _removedUnitIds = [];
   late int? _categoryId = widget.product?.categoryId;
   XFile? _pickedImage; // newly chosen photo, uploaded on save
@@ -173,6 +175,18 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         return;
       }
     }
+    final variantAttrs = <Map<String, dynamic>>[];
+    if (!_isEdit && _withVariants) {
+      for (final r in _variantRows) {
+        final n = r.name.text.trim();
+        final vals = r.values.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+        if (n.isNotEmpty && vals.isNotEmpty) variantAttrs.add({'name': n, 'values': vals});
+      }
+      if (variantAttrs.isEmpty) {
+        setState(() => _error = 'Type the options (for example S, M, L) or switch variants off');
+        return;
+      }
+    }
     setState(() { _saving = true; _error = null; });
 
     final data = <String, dynamic>{
@@ -196,6 +210,13 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         await _saveUnits(id);
       } catch (e) {
         messenger.showSnackBar(SnackBar(content: Text('Product saved, but its units were not: ${apiError(e)}')));
+      }
+      if (variantAttrs.isNotEmpty) {
+        try {
+          await generateVariants(ref, productId: id, attributes: variantAttrs);
+        } catch (e) {
+          messenger.showSnackBar(SnackBar(content: Text('Product saved, but its options were not: ${apiError(e)}')));
+        }
       }
       // Upload the photo (if any) once we have a product id.
       if (_pickedImage != null) {
@@ -357,9 +378,52 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                 openManageVariants(navigator.context, product);
               },
             )
-          else
-            Text('Save the product first, then come back here to add sizes, colours and other variants.',
-                style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+          else ...[
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Comes in sizes, colours or other options'),
+              subtitle: const Text('You add stock for each option after saving'),
+              value: _withVariants,
+              onChanged: (v) => setState(() => _withVariants = v),
+            ),
+            if (_withVariants) ...[
+              for (var i = 0; i < _variantRows.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 110,
+                        child: TextField(
+                          controller: _variantRows[i].name,
+                          decoration: const InputDecoration(labelText: 'Option', hintText: 'Size', isDense: true, border: OutlineInputBorder()),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _variantRows[i].values,
+                          decoration: const InputDecoration(labelText: 'Values, separated by commas', hintText: 'S, M, L, XL', isDense: true, border: OutlineInputBorder()),
+                        ),
+                      ),
+                      if (_variantRows.length > 1)
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => setState(() => _variantRows.removeAt(i)),
+                        ),
+                    ],
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add another option (Colour…)'),
+                  onPressed: () => setState(() => _variantRows.add(_VariantDraft())),
+                ),
+              ),
+            ],
+          ],
           if (_error != null) ...[
             const SizedBox(height: 8),
             Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
@@ -464,6 +528,14 @@ class _PhotoPicker extends StatelessWidget {
   }
 
   Widget _placeholder() => Icon(Icons.add_a_photo_outlined, color: Colors.grey.shade400, size: 36);
+}
+
+class _VariantDraft {
+  final TextEditingController name;
+  final TextEditingController values;
+  _VariantDraft({String name = ''})
+      : name = TextEditingController(text: name),
+        values = TextEditingController();
 }
 
 class _UnitDraft {

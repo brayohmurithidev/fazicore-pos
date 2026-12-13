@@ -370,6 +370,34 @@ class _VariantPricesSheetState extends ConsumerState<_VariantPricesSheet> {
     }
   }
 
+  Future<void> _deleteVariant(ProductVariant v) async {
+    final label = v.attributes.values.join(' / ');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Remove this variant?'),
+        content: Text('Remove "${label.isEmpty ? v.name : label}"? Its stock goes with it.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await deleteProductVariant(ref, widget.product.id, v.id);
+      ref.invalidate(productsProvider);
+      ref.read(syncControllerProvider.notifier).syncNow();
+      if (!mounted) return;
+      setState(() {
+        _variants = (_variants ?? []).where((x) => x.id != v.id).toList();
+        _controllers.remove(v.id)?.dispose();
+      });
+    } catch (e) {
+      if (mounted) setState(() => _saveError = apiError(e));
+    }
+  }
+
   Future<void> _save() async {
     final variants = _variants ?? [];
     final changed = variants.where((v) {
@@ -458,6 +486,11 @@ class _VariantPricesSheetState extends ConsumerState<_VariantPricesSheet> {
                                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                                         ),
                                       ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Remove variant',
+                                      icon: Icon(Icons.delete_outline, color: Colors.red.shade400),
+                                      onPressed: _saving ? null : () => _deleteVariant(v),
                                     ),
                                   ],
                                 ),

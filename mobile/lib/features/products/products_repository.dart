@@ -183,6 +183,11 @@ Future<int> generateVariants(
   return (res.data as List).length;
 }
 
+/// DELETE /products/{id}/variants/{variantId} — remove one variant.
+Future<void> deleteProductVariant(WidgetRef ref, int productId, int variantId) async {
+  await ref.read(apiClientProvider).dio.delete('/products/$productId/variants/$variantId');
+}
+
 /// POST /products/{id}/variants/stock — add stock to multiple variants at once.
 Future<void> bulkVariantStock(
   WidgetRef ref, {
