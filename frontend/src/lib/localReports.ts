@@ -121,6 +121,7 @@ export async function shiftReport(day: string, userId?: number): Promise<ApiShif
       sales_count: mine.length, sales_total: mine.reduce((t, o) => t + o.total, 0), cash_sales: cashSales,
       mpesa_sales: mine.filter((o) => o.payment_method === 'mpesa').reduce((t, o) => t + o.total, 0),
       expected_cash: s.expected_cash,
+      till_expenses: s.till_expenses,
       variance: s.closing_cash != null ? s.closing_cash - s.expected_cash : null,
     }
   })
