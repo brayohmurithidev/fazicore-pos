@@ -1,3 +1,4 @@
+import { useActiveBranchId } from '@/stores/branch'
 import { useState } from 'react'
 import {
   BarChart3, TrendingUp, Package, CreditCard, Download, Loader2,
@@ -477,7 +478,9 @@ interface AnalyticsProductItem {
   profit_margin: number
 }
 
-function useAnalyticsProducts(params: { period?: string; sort_by?: string }) {
+function useAnalyticsProducts(rawParams: { period?: string; sort_by?: string }) {
+  const active = useActiveBranchId()
+  const params = active != null ? { ...rawParams, branch_id: active } : rawParams
   return useQuery<AnalyticsProductItem[]>({
     queryKey: ['analytics-products', params],
     queryFn: () => { if (isLocalMode) { const r = periodRange(params.period); return productsReport(r.from, r.to, params.sort_by) } return api.get('/analytics/products', { params }).then(r => r.data) },
