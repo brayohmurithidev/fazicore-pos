@@ -502,12 +502,52 @@ pub fn update_product_local_image(conn: &Connection, id: i64, path: &str) -> Sql
     Ok(())
 }
 
-pub fn decrement_stock(conn: &Connection, product_id: i64, qty: f64) -> SqlResult<()> {
+/// Standalone variants get ids of `parent_id * VARIANT_BASE + n`, so they can never collide with a product id.
+pub const VARIANT_BASE: i64 = 100_000;
+
+/// Add `delta` (negative to take stock out) to a product's stock, or to a variant's stock inside its
+/// parent. Never goes below zero. The parent's own number is kept equal to the sum of its variants.
+pub fn bump_stock(conn: &Connection, id: i64, delta: f64) -> SqlResult<()> {
+    let n = conn.execute(
+        "UPDATE products SET stock_quantity = MAX(0, ROUND(stock_quantity + ?1, 3)) WHERE id = ?2",
+        params![delta, id],
+    )?;
+    if n > 0 || id < VARIANT_BASE {
+        return Ok(());
+    }
+    let parent = id / VARIANT_BASE;
+    let json: Option<String> = conn
+        .query_row("SELECT variants_json FROM products WHERE id = ?1", params![parent], |r| r.get(0))
+        .ok()
+        .flatten();
+    let Some(json) = json else { return Ok(()) };
+    let Ok(mut variants) = serde_json::from_str::<Vec<serde_json::Value>>(&json) else { return Ok(()) };
+    let mut hit = false;
+    for v in variants.iter_mut() {
+        if v.get("id").and_then(|x| x.as_i64()) == Some(id) {
+            let old = v.get("stock_quantity").and_then(|x| x.as_f64()).unwrap_or(0.0);
+            let next = ((old + delta) * 1000.0).round() / 1000.0;
+            v["stock_quantity"] = serde_json::json!(next.max(0.0));
+            hit = true;
+        }
+    }
+    if !hit {
+        return Ok(());
+    }
+    let total: f64 = variants
+        .iter()
+        .filter(|v| v.get("is_active").and_then(|x| x.as_bool()).unwrap_or(true))
+        .map(|v| v.get("stock_quantity").and_then(|x| x.as_f64()).unwrap_or(0.0))
+        .sum();
     conn.execute(
-        "UPDATE products SET stock_quantity = MAX(0, ROUND(stock_quantity - ?1, 3)) WHERE id = ?2",
-        params![qty, product_id],
+        "UPDATE products SET variants_json = ?2, stock_quantity = ROUND(?3, 3) WHERE id = ?1",
+        params![parent, serde_json::to_string(&variants).unwrap_or(json), total],
     )?;
     Ok(())
+}
+
+pub fn decrement_stock(conn: &Connection, product_id: i64, qty: f64) -> SqlResult<()> {
+    bump_stock(conn, product_id, -qty)
 }
 
 pub fn local_create_product(
@@ -584,11 +624,7 @@ pub fn local_delete_product(conn: &Connection, id: i64) -> SqlResult<()> {
 }
 
 pub fn local_adjust_inventory(conn: &Connection, product_id: i64, qty_change: f64) -> SqlResult<()> {
-    conn.execute(
-        "UPDATE products SET stock_quantity = MAX(0, ROUND(stock_quantity + ?1, 3)) WHERE id = ?2",
-        params![qty_change, product_id],
-    )?;
-    Ok(())
+    bump_stock(conn, product_id, qty_change)
 }
 
 // ── Categories ────────────────────────────────────────────────────────────────
@@ -1248,10 +1284,7 @@ pub fn local_return_items(
             params![order_id, item_id, product_id, l.qty, refund, restock as i64, reason, by, Utc::now().to_rfc3339()],
         )?;
         if restock {
-            tx.execute(
-                "UPDATE products SET stock_quantity = ROUND(stock_quantity + ?1, 3) WHERE id=?2",
-                params![l.qty, product_id],
-            )?;
+            bump_stock(&tx, product_id, l.qty)?;
         }
         total += refund;
     }
@@ -1284,7 +1317,7 @@ pub fn local_void_order(conn: &Connection, order_id: &str, reason: Option<&str>,
     drop(st);
     for (pid, qty) in back {
         if qty > 0.0 {
-            tx.execute("UPDATE products SET stock_quantity = ROUND(stock_quantity + ?1, 3) WHERE id=?2", params![qty, pid])?;
+            bump_stock(&tx, pid, qty)?;
         }
     }
     tx.execute(
@@ -1298,6 +1331,50 @@ pub fn local_get_voids(conn: &Connection) -> SqlResult<Vec<(String, Option<Strin
     let mut st = conn.prepare("SELECT order_id, reason FROM local_voids")?;
     let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<SqlResult<Vec<_>>>()?;
     Ok(rows)
+}
+
+#[cfg(test)]
+mod variant_stock_tests {
+    use super::*;
+
+    fn conn() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE products (id INTEGER PRIMARY KEY, stock_quantity REAL NOT NULL DEFAULT 0, variants_json TEXT);
+             INSERT INTO products VALUES (7, 0, '[{\"id\":700001,\"name\":\"S\",\"stock_quantity\":4,\"is_active\":true},{\"id\":700002,\"name\":\"M\",\"stock_quantity\":6,\"is_active\":true}]');
+             INSERT INTO products VALUES (8, 5, NULL);",
+        ).unwrap();
+        c
+    }
+
+    fn stock_of(c: &Connection, vid: i64) -> f64 {
+        let j: String = c.query_row("SELECT variants_json FROM products WHERE id=7", [], |r| r.get(0)).unwrap();
+        let v: Vec<serde_json::Value> = serde_json::from_str(&j).unwrap();
+        v.iter().find(|x| x["id"] == vid).unwrap()["stock_quantity"].as_f64().unwrap()
+    }
+
+    #[test]
+    fn variant_stock_moves_and_parent_shows_the_sum() {
+        let c = conn();
+        decrement_stock(&c, 700001, 3.0).unwrap();
+        assert_eq!(stock_of(&c, 700001), 1.0);
+        assert_eq!(stock_of(&c, 700002), 6.0);
+        let parent: f64 = c.query_row("SELECT stock_quantity FROM products WHERE id=7", [], |r| r.get(0)).unwrap();
+        assert_eq!(parent, 7.0);
+        local_adjust_inventory(&c, 700002, 4.0).unwrap();
+        assert_eq!(stock_of(&c, 700002), 10.0);
+    }
+
+    #[test]
+    fn never_below_zero_and_plain_products_and_unknown_ids_still_work() {
+        let c = conn();
+        decrement_stock(&c, 700001, 99.0).unwrap();
+        assert_eq!(stock_of(&c, 700001), 0.0);
+        decrement_stock(&c, 8, 2.0).unwrap();
+        let p: f64 = c.query_row("SELECT stock_quantity FROM products WHERE id=8", [], |r| r.get(0)).unwrap();
+        assert_eq!(p, 3.0);
+        decrement_stock(&c, 900009, 1.0).unwrap(); // no such variant: ignored, as before
+    }
 }
 
 #[cfg(test)]
