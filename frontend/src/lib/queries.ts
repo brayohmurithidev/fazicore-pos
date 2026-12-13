@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { isLocalMode } from '@/lib/local-mode'
+import { useActiveBranchId } from '@/stores/branch'
 import { licenceBusiness } from '@/lib/licence'
 import * as LR from '@/lib/localReports'
 import { periodRange, dailySeries } from '@/lib/localReports'
@@ -1509,12 +1510,19 @@ export function useAuditLogs(filters?: { action?: string; entity_type?: string; 
 
 // ── Analytics (for reports) ───────────────────────────────────────────────
 
-export function useAnalyticsSummary(params: {
+/** Reports follow the branch switcher: a head user sees the picked branch, everyone else is pinned by the server. */
+function withActiveBranch<T extends { branch_id?: number }>(params: T): T {
+  const active = useActiveBranchId()
+  return params.branch_id != null || active == null ? params : { ...params, branch_id: active }
+}
+
+export function useAnalyticsSummary(rawParams: {
   period?: 'day' | 'week' | 'month'
   date_from?: string
   date_to?: string
   branch_id?: number
 }) {
+  const params = withActiveBranch(rawParams)
   return useQuery<ApiAnalyticsDailyItem[]>({
     queryKey: ['analytics-summary', params],
     queryFn: async () => {
@@ -1528,7 +1536,8 @@ export function useAnalyticsSummary(params: {
   })
 }
 
-export function useAnalyticsByPayment(params: { period?: 'day' | 'week' | 'month'; date_from?: string; date_to?: string; branch_id?: number }) {
+export function useAnalyticsByPayment(rawParams: { period?: 'day' | 'week' | 'month'; date_from?: string; date_to?: string; branch_id?: number }) {
+  const params = withActiveBranch(rawParams)
   return useQuery({
     queryKey: ['analytics-payment', params],
     queryFn: () => { if (isLocalMode) { const r = periodRange(params.period, params.date_from, params.date_to); return LR.byPayment(r.from, r.to) } return api.get('/analytics/by-payment', { params }).then((r) => r.data) },
@@ -1536,7 +1545,8 @@ export function useAnalyticsByPayment(params: { period?: 'day' | 'week' | 'month
   })
 }
 
-export function useAnalyticsByCashier(params: { period?: 'day' | 'week' | 'month'; date_from?: string; date_to?: string; branch_id?: number }) {
+export function useAnalyticsByCashier(rawParams: { period?: 'day' | 'week' | 'month'; date_from?: string; date_to?: string; branch_id?: number }) {
+  const params = withActiveBranch(rawParams)
   return useQuery({
     queryKey: ['analytics-cashier', params],
     queryFn: () => { if (isLocalMode) { const r = periodRange(params.period, params.date_from, params.date_to); return LR.byCashier(r.from, r.to) } return api.get('/analytics/by-cashier', { params }).then((r) => r.data) },
@@ -1546,7 +1556,9 @@ export function useAnalyticsByCashier(params: { period?: 'day' | 'week' | 'month
 
 // ── Analytics ─────────────────────────────────────────────────────────────
 
-export function useReorderSuggestions(days = 30, branchId?: number) {
+export function useReorderSuggestions(days = 30, branchIdArg?: number) {
+  const active = useActiveBranchId()
+  const branchId = branchIdArg ?? active
   return useQuery<ReorderSuggestion[]>({
     queryKey: ['reorder-suggestions', days, branchId],
     queryFn: () => isLocalMode ? Promise.resolve([] as ReorderSuggestion[]) :
@@ -1557,7 +1569,9 @@ export function useReorderSuggestions(days = 30, branchId?: number) {
   })
 }
 
-export function useInventoryAging(branchId?: number) {
+export function useInventoryAging(branchIdArg?: number) {
+  const active = useActiveBranchId()
+  const branchId = branchIdArg ?? active
   return useQuery<AgingItem[]>({
     queryKey: ['inventory-aging', branchId],
     queryFn: () => isLocalMode ? Promise.resolve([] as AgingItem[]) :
@@ -1969,7 +1983,8 @@ export function useRetryEtimsSubmission() {
 
 // ── Reports ───────────────────────────────────────────────────────────────────
 
-export function useDailySummary(params: { report_date?: string; branch_id?: number }) {
+export function useDailySummary(rawParams: { report_date?: string; branch_id?: number }) {
+  const params = withActiveBranch(rawParams)
   return useQuery<ApiDailySummary>({
     queryKey: ['report-daily', params],
     queryFn: () => isLocalMode ? LR.dailySummary(params.report_date ?? LR.today()) : api.get('/reports/daily', { params }).then((r) => r.data),
@@ -1977,7 +1992,8 @@ export function useDailySummary(params: { report_date?: string; branch_id?: numb
   })
 }
 
-export function useShiftReport(params: { report_date?: string; user_id?: number; branch_id?: number }) {
+export function useShiftReport(rawParams: { report_date?: string; user_id?: number; branch_id?: number }) {
+  const params = withActiveBranch(rawParams)
   return useQuery<ApiShiftReport[]>({
     queryKey: ['report-shift', params],
     queryFn: () => isLocalMode ? LR.shiftReport(params.report_date ?? LR.today(), params.user_id) : api.get('/reports/shift', { params }).then((r) => r.data),
@@ -1985,7 +2001,8 @@ export function useShiftReport(params: { report_date?: string; user_id?: number;
   })
 }
 
-export function useStockLevels(params: { branch_id?: number; include_zero?: boolean }) {
+export function useStockLevels(rawParams: { branch_id?: number; include_zero?: boolean }) {
+  const params = withActiveBranch(rawParams)
   return useQuery<ApiStockLevel[]>({
     queryKey: ['report-stock-levels', params],
     queryFn: () => isLocalMode ? LR.stockLevels(params.include_zero) : api.get('/reports/stock-levels', { params }).then((r) => r.data),
@@ -1993,7 +2010,8 @@ export function useStockLevels(params: { branch_id?: number; include_zero?: bool
   })
 }
 
-export function useVoidLog(params: { date_from?: string; date_to?: string; branch_id?: number }) {
+export function useVoidLog(rawParams: { date_from?: string; date_to?: string; branch_id?: number }) {
+  const params = withActiveBranch(rawParams)
   return useQuery<ApiVoidLog[]>({
     queryKey: ['report-voids', params],
     queryFn: () => { if (isLocalMode) { const r = periodRange(undefined, params.date_from, params.date_to); return LR.voidLog(r.from, r.to) } return api.get('/reports/voids', { params }).then((r) => r.data) },
