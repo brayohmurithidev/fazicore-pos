@@ -247,6 +247,13 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_local_expenses_date ON local_expenses(date);
 
+        CREATE TABLE IF NOT EXISTS local_voids (
+            order_id   TEXT PRIMARY KEY,
+            reason     TEXT,
+            voided_by  INTEGER,
+            created_at TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS local_returns (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
             order_id      TEXT NOT NULL,
@@ -606,6 +613,24 @@ pub fn create_local_category(conn: &Connection, name: &str) -> SqlResult<LocalCa
     Ok(LocalCategory { id, name: name.to_string() })
 }
 
+pub fn local_set_units(conn: &Connection, product_id: i64, units_json: &str) -> SqlResult<()> {
+    conn.execute("UPDATE products SET units_json=?2 WHERE id=?1", params![product_id, units_json])?;
+    Ok(())
+}
+
+pub fn update_local_category(conn: &Connection, id: i64, name: &str) -> SqlResult<()> {
+    conn.execute("UPDATE local_categories SET name=?2 WHERE id=?1", params![id, name])?;
+    conn.execute("UPDATE products SET category_name=?2 WHERE category_id=?1", params![id, name])?;
+    Ok(())
+}
+
+/// Products in a deleted category stay, they just become uncategorised.
+pub fn delete_local_category(conn: &Connection, id: i64) -> SqlResult<()> {
+    conn.execute("UPDATE products SET category_id=NULL, category_name=NULL WHERE category_id=?1", params![id])?;
+    conn.execute("DELETE FROM local_categories WHERE id=?1", params![id])?;
+    Ok(())
+}
+
 // ── Customers ─────────────────────────────────────────────────────────────────
 
 pub fn upsert_customers(conn: &Connection, customers: &[LocalCustomer]) -> SqlResult<()> {
@@ -813,7 +838,8 @@ pub fn get_local_sales_report(
     let (total_sales, total_orders, total_tax, total_discount): (f64, i64, f64, f64) =
         conn.query_row(
             "SELECT COALESCE(SUM(total),0), COUNT(*), COALESCE(SUM(tax),0), COALESCE(SUM(discount),0)
-             FROM local_orders WHERE created_at >= ?1 AND created_at <= ?2",
+             FROM local_orders WHERE created_at >= ?1 AND created_at <= ?2
+               AND id NOT IN (SELECT order_id FROM local_voids)",
             params![from_date, to_date],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
@@ -822,7 +848,7 @@ pub fn get_local_sales_report(
         "SELECT i.product_id, i.name, SUM(i.qty) as qty, SUM(i.subtotal) as rev
          FROM local_order_items i
          JOIN local_orders o ON o.id = i.order_id
-         WHERE o.created_at >= ?1 AND o.created_at <= ?2
+         WHERE o.created_at >= ?1 AND o.created_at <= ?2 AND o.id NOT IN (SELECT order_id FROM local_voids)
          GROUP BY i.product_id, i.name ORDER BY rev DESC LIMIT 10",
     )?;
     let top_products = top_stmt
@@ -838,7 +864,7 @@ pub fn get_local_sales_report(
 
     let mut daily_stmt = conn.prepare(
         "SELECT substr(created_at,1,10) as day, SUM(total), COUNT(*)
-         FROM local_orders WHERE created_at >= ?1 AND created_at <= ?2
+         FROM local_orders WHERE created_at >= ?1 AND created_at <= ?2 AND id NOT IN (SELECT order_id FROM local_voids)
          GROUP BY day ORDER BY day",
     )?;
     let daily_totals = daily_stmt
@@ -1113,9 +1139,10 @@ pub struct LocalShift {
 const SHIFT_SELECT: &str = "SELECT s.id, s.user_id, s.user_name, s.clock_in, s.clock_out, s.date, s.opening_float, s.closing_cash,
     COALESCE(s.opening_float, 0) + COALESCE((SELECT SUM(o.total)
         FROM local_orders o WHERE o.payment_method = 'cash' AND o.cashier_id = s.user_id
+        AND o.id NOT IN (SELECT order_id FROM local_voids)
         AND o.created_at >= s.clock_in AND (s.clock_out IS NULL OR o.created_at <= s.clock_out)), 0)
     - COALESCE((SELECT SUM(r.refund) FROM local_returns r JOIN local_orders o2 ON o2.id = r.order_id
-        WHERE o2.payment_method = 'cash' AND r.returned_by = s.user_id
+        WHERE o2.payment_method = 'cash' AND r.returned_by = s.user_id AND o2.id NOT IN (SELECT order_id FROM local_voids)
         AND r.created_at >= s.clock_in AND (s.clock_out IS NULL OR r.created_at <= s.clock_out)), 0)
     FROM local_shifts s";
 
@@ -1234,6 +1261,38 @@ pub fn local_returned_qty(conn: &Connection, order_id: &str) -> SqlResult<Vec<(i
     Ok(rows.into_iter().enumerate().map(|(i, q)| (i as i64 + 1, q)).collect())
 }
 
+/// Void a whole sale: put back what is still out (items not already returned with restock), and
+/// take it out of reports and the till. Returns the stock changes' count; errors if already voided.
+pub fn local_void_order(conn: &Connection, order_id: &str, reason: Option<&str>, by: Option<i64>) -> SqlResult<()> {
+    let already: i64 = conn.query_row("SELECT COUNT(*) FROM local_voids WHERE order_id=?1", params![order_id], |r| r.get(0))?;
+    if already > 0 {
+        return Err(rusqlite::Error::InvalidParameterName("This sale is already voided".into()));
+    }
+    let tx = conn.unchecked_transaction()?;
+    let mut st = tx.prepare(
+        "SELECT i.product_id, i.qty - COALESCE((SELECT SUM(r.qty) FROM local_returns r
+            WHERE r.order_id=i.order_id AND r.item_id=i.id AND r.restocked=1), 0)
+         FROM local_order_items i WHERE i.order_id=?1")?;
+    let back: Vec<(i64, f64)> = st.query_map(params![order_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<SqlResult<_>>()?;
+    drop(st);
+    for (pid, qty) in back {
+        if qty > 0.0 {
+            tx.execute("UPDATE products SET stock_quantity = ROUND(stock_quantity + ?1, 3) WHERE id=?2", params![qty, pid])?;
+        }
+    }
+    tx.execute(
+        "INSERT INTO local_voids (order_id, reason, voided_by, created_at) VALUES (?1,?2,?3,?4)",
+        params![order_id, reason, by, Utc::now().to_rfc3339()],
+    )?;
+    tx.commit()
+}
+
+pub fn local_get_voids(conn: &Connection) -> SqlResult<Vec<(String, Option<String>)>> {
+    let mut st = conn.prepare("SELECT order_id, reason FROM local_voids")?;
+    let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<SqlResult<Vec<_>>>()?;
+    Ok(rows)
+}
+
 #[cfg(test)]
 mod local_return_tests {
     use super::*;
@@ -1248,6 +1307,7 @@ mod local_return_tests {
              CREATE TABLE local_returns (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL, item_id INTEGER NOT NULL,
                product_id INTEGER NOT NULL, qty REAL NOT NULL, refund REAL NOT NULL, restocked INTEGER NOT NULL DEFAULT 0,
                reason TEXT, returned_by INTEGER, created_at TEXT NOT NULL);
+             CREATE TABLE local_voids (order_id TEXT PRIMARY KEY, reason TEXT, voided_by INTEGER, created_at TEXT NOT NULL);
              INSERT INTO products VALUES (1, 10), (2, 5);
              INSERT INTO local_orders VALUES ('o1', 280, 'cash');
              INSERT INTO local_order_items (order_id, product_id, qty, subtotal) VALUES ('o1',1,4,200), ('o1',2,2,80);",
@@ -1263,6 +1323,18 @@ mod local_return_tests {
         assert_eq!(r.refund_method, "cash");
         let st: f64 = c.query_row("SELECT stock_quantity FROM products WHERE id=1", [], |r| r.get(0)).unwrap();
         assert_eq!(st, 11.0);
+    }
+
+    #[test]
+    fn void_restocks_what_is_still_out_and_only_once() {
+        let c = conn();
+        local_return_items(&c, "o1", &[LocalReturnLine { item_index: 1, qty: 1.0 }], None, true, None).unwrap(); // stock 10 -> 11
+        local_void_order(&c, "o1", Some("mistake"), Some(1)).unwrap(); // puts back 3 of item 1 and 2 of item 2
+        let s1: f64 = c.query_row("SELECT stock_quantity FROM products WHERE id=1", [], |r| r.get(0)).unwrap();
+        let s2: f64 = c.query_row("SELECT stock_quantity FROM products WHERE id=2", [], |r| r.get(0)).unwrap();
+        assert_eq!((s1, s2), (14.0, 7.0));
+        assert!(local_void_order(&c, "o1", None, None).is_err());
+        assert_eq!(local_get_voids(&c).unwrap().len(), 1);
     }
 
     #[test]
@@ -1289,6 +1361,7 @@ mod local_expense_shift_tests {
             "CREATE TABLE local_orders (id TEXT PRIMARY KEY, total REAL NOT NULL, payment_method TEXT NOT NULL,
                change_due REAL, cashier_id INTEGER, created_at TEXT NOT NULL);
              CREATE TABLE local_returns (order_id TEXT, refund REAL, returned_by INTEGER, created_at TEXT);
+             CREATE TABLE local_voids (order_id TEXT PRIMARY KEY, reason TEXT, voided_by INTEGER, created_at TEXT NOT NULL);
              CREATE TABLE local_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, amount REAL NOT NULL,
                description TEXT, date TEXT NOT NULL, recorded_by INTEGER, created_at TEXT NOT NULL);
              CREATE TABLE local_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, user_name TEXT,

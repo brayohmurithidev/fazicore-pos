@@ -699,6 +699,7 @@ export function SalesPage() {
         },
         onError: (err: unknown) => {
           const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+            ?? (err instanceof Error ? err.message : typeof err === 'string' ? err : undefined)
           toast.error(msg ?? 'Failed to void receipt')
         },
       },

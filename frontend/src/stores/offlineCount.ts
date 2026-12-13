@@ -3,7 +3,8 @@ import { persist } from 'zustand/middleware'
 import { api } from '@/lib/api'
 import { orQueue } from '@/stores/outbox'
 import { useAuthStore } from '@/stores/auth'
-import { localGetProducts } from '@/lib/local-commands'
+import { localGetProducts, localAdjustInventory } from '@/lib/local-commands'
+import { isLocalMode } from '@/lib/local-mode'
 import type { ApiStockCount, ApiStockCountLine } from '@/lib/queries'
 
 // A stock take done on a device with no connection. The shelf numbers come from this device's own
@@ -60,6 +61,15 @@ export const useOfflineCount = create<Store>()(
           lines: c.lines
             .filter((l) => l.counted_qty != null)
             .map((l) => ({ product_id: l.product_id, expected_qty: l.expected_qty, counted_qty: l.counted_qty })),
+        }
+        // Standalone edition: there is no server, so the correction is applied right here
+        if (isLocalMode) {
+          for (const l of payload.lines) {
+            const diff = Math.round(((l.counted_qty as number) - l.expected_qty) * 1000) / 1000
+            if (diff !== 0) await localAdjustInventory(l.product_id, diff)
+          }
+          set({ count: null })
+          return
         }
         // Normally goes straight to the queue; if the connection came back it is sent right away
         await orQueue('stock.count', payload, () => api.post('/sync/ops', { ops: [{ op_id: crypto.randomUUID(), type: 'stock.count', payload }] }).then((r) => {

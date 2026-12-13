@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { isLocalMode } from '@/lib/local-mode'
+import { licenceBusiness } from '@/lib/licence'
 import { isTauri } from '@/hooks/useTauri'
 import { orQueue, isNoResponse, useOutboxStore } from '@/stores/outbox'
 import { useOfflineShiftStore } from '@/stores/offlineShift'
@@ -27,7 +28,8 @@ import {
   localGetCustomers, localCreateCustomer, localUpdateCustomer,
   localGetOrders, localCommitOrder, localAdjustInventory,
   localCreateExpense, localGetExpenses, localUpdateExpense, localDeleteExpense,
-  localReturnItems, localVerifyPin,
+  localUpdateCategory, localDeleteCategory, localVoidOrder, localGetVoids, localSetUnits,
+  localReturnItems, localVerifyPin, localGetSetting, localSetSetting,
   localClockIn, localSetOpeningFloat, localClockOut, localGetShifts,
   type LocalShift,
   localGetUsers, localCreateUser, localGetSalesReport,
@@ -122,19 +124,20 @@ function localCustomerToApi(c: LocalCustomer): ApiCustomer {
   }
 }
 
-function localOrderToApi(o: LocalOrder): ApiOrder {
+function localOrderToApi(o: LocalOrder, voids?: Map<string, string | null>): ApiOrder {
+  const voided = voids?.has(o.id) ?? false
   return {
     id: hashUUID(o.id), org_id: 0, branch_id: o.branch_id,
     order_number: o.id.slice(0, 8).toUpperCase(),
     customer_id: o.customer_id, cashier_id: o.cashier_id ?? 0, cashier_name: o.cashier_name,
-    status: 'completed', payment_method: o.payment_method as ApiOrder['payment_method'],
+    status: voided ? 'voided' : 'completed', payment_method: o.payment_method as ApiOrder['payment_method'],
     payment_status: 'paid', subtotal: o.subtotal, tax_amount: o.tax,
     discount_amount: o.discount, total: o.total,
     amount_paid: o.amount_tendered ?? o.total, change_given: o.change_due ?? 0,
     mpesa_ref: null, mpesa_amount: 0,
     cash_amount: o.payment_method === 'cash' ? (o.amount_tendered ?? o.total) : 0,
     credit_customer_name: null, credit_customer_phone: null,
-    notes: o.notes, voided_by: null, voided_at: null, void_reason: null,
+    notes: o.notes, voided_by: null, voided_at: voided ? o.created_at : null, void_reason: voids?.get(o.id) ?? null,
     edited_by: null, edited_at: null,
     items: o.items.map((it, idx) => ({
       id: idx + 1, product_id: it.product_id, product_name: it.name, product_sku: it.sku,
@@ -294,7 +297,13 @@ export function useAttendanceList(forDate?: string) {
 export function useOrgInfo() {
   return useQuery<ApiOrgInfo>({
     queryKey: ['org-info'],
-    queryFn: () => api.get('/org/info').then((r) => r.data),
+    queryFn: async () => isLocalMode
+      ? ({
+          name: licenceBusiness() ?? 'Fazistore POS', slug: 'local', status: 'active', email: null, phone: null, country: 'KE',
+          max_branches: 1, max_users: 999, max_products: 999999, branch_count: 1, user_count: 1, active_product_count: 0,
+          currency: 'KES', custom_units: null,
+        } as ApiOrgInfo)
+      : api.get('/org/info').then((r) => r.data),
     staleTime: 30_000,
   })
 }
@@ -320,11 +329,36 @@ export function useOrgFeatures() {
 export function useDashboard(branchId?: number) {
   return useQuery<DashboardData>({
     queryKey: ['dashboard', branchId],
-    queryFn: () =>
-      api
+    queryFn: async () => {
+      if (isLocalMode) {
+        const today = localDate()
+        const [all, products, voidList] = await Promise.all([localGetOrders(5000, 0, today, today), localGetProducts(), localGetVoids()])
+        const gone = new Set(voidList.map(([id]) => id))
+        const orders = all.filter((o) => !gone.has(o.id))
+        const pay: DashboardData['payment_breakdown'] = {}
+        const sold = new Map<number, { product_id: number; product_name: string; qty_sold: number; revenue: number }>()
+        for (const o of orders) {
+          const b = (pay[o.payment_method] ??= { count: 0, total: 0 })
+          b.count += 1; b.total += o.total
+          for (const it of o.items) {
+            const t = sold.get(it.product_id) ?? { product_id: it.product_id, product_name: it.name, qty_sold: 0, revenue: 0 }
+            t.qty_sold += it.qty; t.revenue += it.subtotal
+            sold.set(it.product_id, t)
+          }
+        }
+        return {
+          today_revenue: orders.reduce((s, o) => s + o.total, 0),
+          today_transactions: orders.length,
+          payment_breakdown: pay,
+          low_stock_count: products.filter((p) => p.is_active && p.track_inventory && p.stock_quantity <= p.min_stock).length,
+          top_products: [...sold.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 5),
+        } as DashboardData
+      }
+      return api
         .get('/dashboard/', { params: branchId ? { branch_id: branchId } : {} })
-        .then((r) => r.data),
-    refetchInterval: 60_000,
+        .then((r) => r.data)
+    },
+    refetchInterval: isLocalMode ? false : 60_000,
   })
 }
 
@@ -524,7 +558,9 @@ export function useUpdateCategory() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: { name?: string; color?: string } }) =>
-      api.patch(`/categories/${id}`, data).then((r) => r.data),
+      isLocalMode
+        ? localUpdateCategory(id, data.name ?? '').then(() => ({ id, ...data }))
+        : api.patch(`/categories/${id}`, data).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['categories'] }),
   })
 }
@@ -532,7 +568,7 @@ export function useUpdateCategory() {
 export function useDeleteCategory() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api.delete(`/categories/${id}`).then((r) => r.data),
+    mutationFn: (id: number) => isLocalMode ? localDeleteCategory(id) : api.delete(`/categories/${id}`).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['categories'] })
       qc.invalidateQueries({ queryKey: ['products'] })
@@ -679,7 +715,8 @@ export function useOrders(filters: OrderFilters | number = {}) {
       }),
       async () => {
         const saved = cachedSales()
-        const local = (await localGetOrders(params.limit, 0, params.date_from, params.date_to)).map(localOrderToApi)
+        const voids = new Map(await localGetVoids())
+        const local = (await localGetOrders(params.limit, 0, params.date_from, params.date_to)).map((o) => localOrderToApi(o, voids))
         const q = params.search?.trim().toLowerCase()
         const day = (o: ApiOrder) => o.created_at.slice(0, 10)
         const fromCache = saved.filter((o) =>
@@ -703,6 +740,16 @@ export function useCreateOrder() {
     mutationFn: async (data) => {
       if (isLocalMode) {
         const apiItems = (data.items as Array<Record<string, unknown>>) ?? []
+        // A crate / pack line is stored in the product's own unit (24 bottles at the per-bottle price),
+        // so stock, returns, voids and reports all agree. The line name says how it was sold.
+        const catalogue = await localGetProducts()
+        const sellUnit = (it: Record<string, unknown>) => {
+          const u = (catalogue.find((p) => p.id === it.product_id)?.units_json
+            ? (JSON.parse(catalogue.find((p) => p.id === it.product_id)?.units_json as string) as ApiProductUnit[])
+            : []).find((x) => x.id === it.unit_id)
+          return u && u.conversion_factor > 0 ? u : null
+        }
+        const me = useAuthStore.getState().user
         const subtotal = apiItems.reduce(
           (s, it) => s + (it.unit_price as number) * (it.quantity as number) - ((it.discount_amount as number) ?? 0),
           0,
@@ -717,20 +764,27 @@ export function useCreateOrder() {
           change_due: ((data.amount_paid as number) ?? total) - total,
           customer_id: (data.customer_id as number) ?? null,
           customer_name: null,
-          cashier_id: null,
-          cashier_name: null,
+          cashier_id: Number(me?.id ?? 0) || null,
+          cashier_name: me?.name ?? null,
           branch_id: (data.branch_id as number) ?? null,
           notes: (data.notes as string) ?? null,
-          items: apiItems.map((it) => ({
-            product_id: (it.product_id as number) ?? 0,
-            name: (it.product_name as string) ?? '',
-            sku: (it.product_sku as string) ?? null,
-            qty: (it.quantity as number) ?? 1,
-            price: (it.unit_price as number) ?? 0,
-            cost: null,
-            vat_rate: 0,
-            subtotal: ((it.unit_price as number) ?? 0) * ((it.quantity as number) ?? 1) - ((it.discount_amount as number) ?? 0),
-          })),
+          items: apiItems.map((it) => {
+            const unit = sellUnit(it)
+            const f = unit?.conversion_factor ?? 1
+            const qty = ((it.quantity as number) ?? 1) * f
+            const lineTotal = ((it.unit_price as number) ?? 0) * ((it.quantity as number) ?? 1) - ((it.discount_amount as number) ?? 0)
+            const baseName = (it.product_name as string) ?? ''
+            return {
+              product_id: (it.product_id as number) ?? 0,
+              name: unit && f !== 1 ? `${baseName} (${unit.name})` : baseName,
+              sku: (it.product_sku as string) ?? null,
+              qty,
+              price: qty > 0 ? Math.round((lineTotal / qty) * 10000) / 10000 : 0,
+              cost: null,
+              vat_rate: 0,
+              subtotal: lineTotal,
+            }
+          }),
           created_at: new Date().toISOString(),
         }
         await localCommitOrder(order)
@@ -773,8 +827,22 @@ function invalidateOrderRelated(qc: ReturnType<typeof useQueryClient>) {
 export function useVoidOrder() {
   const qc = useQueryClient()
   return useMutation<ApiOrder, Error, { id: number; reason?: string; pin?: string }>({
-    mutationFn: ({ id, reason, pin }) =>
-      api.post(`/orders/${id}/void`, { reason, pin }).then((r) => r.data),
+    mutationFn: async ({ id, reason, pin }) => {
+      if (isLocalMode) {
+        const me = useAuthStore.getState().user
+        if (me?.role === 'cashier' || me?.role === 'stock') {
+          const bosses = (await localGetUsers()).filter((u) => u.is_active && (u.role === 'admin' || u.role === 'manager'))
+          let ok = false
+          for (const b of bosses) if (pin && await localVerifyPin(b.id, pin)) { ok = true; break }
+          if (!ok) throw new Error('Manager PIN is wrong')
+        }
+        const order = (await localGetOrders(5000, 0)).find((o) => hashUUID(o.id) === id)
+        if (!order) throw new Error('Sale not found')
+        await localVoidOrder(order.id, reason ?? null, Number(me?.id ?? 0) || null)
+        return localOrderToApi(order, new Map([[order.id, reason ?? null]]))
+      }
+      return api.post(`/orders/${id}/void`, { reason, pin }).then((r) => r.data)
+    },
     onSuccess: () => invalidateOrderRelated(qc),
   })
 }
@@ -829,11 +897,18 @@ export type PromotionInput = Omit<Promotion, 'id'>
 const promoCacheKey = (org: string) => `fazistore-promos:${org}`
 
 /** What the till applies. Cached on the device so offers still work offline. */
+// Standalone edition keeps its offers in the local database (inside backups)
+const LOCAL_PROMOS = 'promotions_v1'
+async function readLocalPromos(): Promise<Promotion[]> {
+  try { return JSON.parse((await localGetSetting(LOCAL_PROMOS)) ?? '[]') as Promotion[] } catch { return [] }
+}
+
 export function useCurrentPromotions(): Promotion[] {
   const orgSlug = useAuthStore((s) => s.orgSlug)
   const { data } = useQuery<Promotion[]>({
     queryKey: ['promotions', 'current', orgSlug],
     queryFn: async () => {
+      if (isLocalMode) return (await readLocalPromos()).filter((p) => p.is_active)
       const list: Promotion[] = await api.get('/promotions/current').then((r) => r.data)
       try { localStorage.setItem(promoCacheKey(orgSlug), JSON.stringify(list)) } catch { /* storage full or blocked */ }
       return list
@@ -851,15 +926,22 @@ export function useCurrentPromotions(): Promotion[] {
 export function usePromotions() {
   return useQuery<Promotion[]>({
     queryKey: ['promotions', 'all'],
-    queryFn: () => api.get('/promotions/').then((r) => r.data),
+    queryFn: () => isLocalMode ? readLocalPromos() : api.get('/promotions/').then((r) => r.data),
   })
 }
 
 export function useSavePromotion() {
   const qc = useQueryClient()
   return useMutation<Promotion, Error, { id?: number; body: PromotionInput }>({
-    mutationFn: ({ id, body }) =>
-      (id ? api.put(`/promotions/${id}`, body) : api.post('/promotions/', body)).then((r) => r.data),
+    mutationFn: async ({ id, body }) => {
+      if (isLocalMode) {
+        const all = await readLocalPromos()
+        const saved: Promotion = { ...body, id: id ?? (all.reduce((m, p) => Math.max(m, p.id), 0) + 1) }
+        await localSetSetting(LOCAL_PROMOS, JSON.stringify(id ? all.map((p) => (p.id === id ? saved : p)) : [...all, saved]))
+        return saved
+      }
+      return (id ? api.put(`/promotions/${id}`, body) : api.post('/promotions/', body)).then((r) => r.data)
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['promotions'] }),
   })
 }
@@ -867,7 +949,13 @@ export function useSavePromotion() {
 export function useDeletePromotion() {
   const qc = useQueryClient()
   return useMutation<void, Error, number>({
-    mutationFn: (id) => api.delete(`/promotions/${id}`).then(() => undefined),
+    mutationFn: async (id) => {
+      if (isLocalMode) {
+        await localSetSetting(LOCAL_PROMOS, JSON.stringify((await readLocalPromos()).filter((p) => p.id !== id)))
+        return
+      }
+      await api.delete(`/promotions/${id}`)
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['promotions'] }),
   })
 }
@@ -1165,10 +1253,17 @@ export function useAdjustPrice() {
 
 // ── Product Units ─────────────────────────────────────────────────────────
 
+// Standalone edition: a product's units live in its own row (units_json)
+async function readLocalUnits(productId: number): Promise<ApiProductUnit[]> {
+  const p = (await localGetProducts()).find((x) => x.id === productId)
+  try { return p?.units_json ? (JSON.parse(p.units_json) as ApiProductUnit[]) : [] } catch { return [] }
+}
+const writeLocalUnits = (productId: number, units: ApiProductUnit[]) => localSetUnits(productId, JSON.stringify(units))
+
 export function useProductUnits(productId: number | null) {
   return useQuery<ApiProductUnit[]>({
     queryKey: ['product-units', productId],
-    queryFn: () => api.get(`/products/${productId}/units`).then((r) => r.data),
+    queryFn: () => isLocalMode ? readLocalUnits(productId as number) : api.get(`/products/${productId}/units`).then((r) => r.data),
     enabled: productId !== null,
     staleTime: 30_000,
   })
@@ -1177,27 +1272,49 @@ export function useProductUnits(productId: number | null) {
 export function useCreateProductUnit() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ productId, data }: { productId: number; data: Partial<ApiProductUnit> }) =>
-      api.post(`/products/${productId}/units`, data).then((r) => r.data),
-    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ['product-units', v.productId] }),
+    mutationFn: async ({ productId, data }: { productId: number; data: Partial<ApiProductUnit> }) => {
+      if (isLocalMode) {
+        const all = await readLocalUnits(productId)
+        const unit = {
+          name: '', abbreviation: null, conversion_factor: 1, price: null, barcode: null, sku: null, is_default: false,
+          ...data, id: all.reduce((m, u) => Math.max(m, u.id), 0) + 1,
+        } as ApiProductUnit
+        await writeLocalUnits(productId, [...all, unit])
+        return unit
+      }
+      return api.post(`/products/${productId}/units`, data).then((r) => r.data)
+    },
+    onSuccess: (_d, v) => { qc.invalidateQueries({ queryKey: ['product-units', v.productId] }); qc.invalidateQueries({ queryKey: ['products'] }) },
   })
 }
 
 export function useUpdateProductUnit() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ productId, unitId, data }: { productId: number; unitId: number; data: Partial<ApiProductUnit> }) =>
-      api.patch(`/products/${productId}/units/${unitId}`, data).then((r) => r.data),
-    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ['product-units', v.productId] }),
+    mutationFn: async ({ productId, unitId, data }: { productId: number; unitId: number; data: Partial<ApiProductUnit> }) => {
+      if (isLocalMode) {
+        const all = await readLocalUnits(productId)
+        const next = all.map((u) => (u.id === unitId ? { ...u, ...data, id: unitId } : data.is_default ? { ...u, is_default: false } : u))
+        await writeLocalUnits(productId, next)
+        return next.find((u) => u.id === unitId)
+      }
+      return api.patch(`/products/${productId}/units/${unitId}`, data).then((r) => r.data)
+    },
+    onSuccess: (_d, v) => { qc.invalidateQueries({ queryKey: ['product-units', v.productId] }); qc.invalidateQueries({ queryKey: ['products'] }) },
   })
 }
 
 export function useDeleteProductUnit() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ productId, unitId }: { productId: number; unitId: number }) =>
-      api.delete(`/products/${productId}/units/${unitId}`).then((r) => r.data),
-    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ['product-units', v.productId] }),
+    mutationFn: async ({ productId, unitId }: { productId: number; unitId: number }) => {
+      if (isLocalMode) {
+        await writeLocalUnits(productId, (await readLocalUnits(productId)).filter((u) => u.id !== unitId))
+        return null
+      }
+      return api.delete(`/products/${productId}/units/${unitId}`).then((r) => r.data)
+    },
+    onSuccess: (_d, v) => { qc.invalidateQueries({ queryKey: ['product-units', v.productId] }); qc.invalidateQueries({ queryKey: ['products'] }) },
   })
 }
 
@@ -1324,8 +1441,18 @@ export function useNotifications(opts?: { branchId?: number; enabled?: boolean }
   const enabled = opts?.enabled ?? true
   return useQuery<ApiNotifications>({
     queryKey: ['notifications', branchId],
-    queryFn: () =>
-      api.get('/org/notifications', { params: branchId ? { branch_id: branchId } : {} }).then((r) => r.data),
+    queryFn: async () => {
+      if (isLocalMode) {
+        const items = (await localGetProducts()).filter((p) => p.is_active && p.track_inventory && p.stock_quantity <= p.min_stock)
+        const row = (p: (typeof items)[number], type: string) => ({
+          type, product_id: p.id, product_name: p.name, current_stock: p.stock_quantity, min_stock: p.min_stock, branch_id: null, branch_name: null,
+        })
+        const out = items.filter((p) => p.stock_quantity <= 0).map((p) => row(p, 'out_of_stock'))
+        const low = items.filter((p) => p.stock_quantity > 0).map((p) => row(p, 'low_stock'))
+        return { low_stock: low, out_of_stock: out, low_stock_count: low.length, out_of_stock_count: out.length } as ApiNotifications
+      }
+      return api.get('/org/notifications', { params: branchId ? { branch_id: branchId } : {} }).then((r) => r.data)
+    },
     refetchInterval: 120_000,
     staleTime: 60_000,
     enabled,

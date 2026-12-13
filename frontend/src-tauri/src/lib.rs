@@ -580,6 +580,52 @@ fn local_returned_qty(db: tauri::State<DbState>, order_id: String) -> Result<Vec
     db::local_returned_qty(&conn, &order_id).map_err(|e| e.to_string())
 }
 
+/// Small settings kept in the same database file, so a backup carries them (standalone mode: offers)
+#[tauri::command]
+fn local_get_setting(db: tauri::State<DbState>, key: String) -> Result<Option<String>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::get_meta(&conn, &format!("setting:{key}")).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_set_setting(db: tauri::State<DbState>, key: String, value: String) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::set_meta(&conn, &format!("setting:{key}"), &value).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_update_category(db: tauri::State<DbState>, id: i64, name: String) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::update_local_category(&conn, id, &name).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_delete_category(db: tauri::State<DbState>, id: i64) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::delete_local_category(&conn, id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_void_order(db: tauri::State<DbState>, order_id: String, reason: Option<String>, voided_by: Option<i64>) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_void_order(&conn, &order_id, reason.as_deref(), voided_by).map_err(|e| match e {
+        rusqlite::Error::InvalidParameterName(m) => m,
+        other => other.to_string(),
+    })
+}
+
+#[tauri::command]
+fn local_get_voids(db: tauri::State<DbState>) -> Result<Vec<(String, Option<String>)>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_get_voids(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_set_units(db: tauri::State<DbState>, product_id: i64, units_json: String) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_set_units(&conn, product_id, &units_json).map_err(|e| e.to_string())
+}
+
 // ── Branch server commands ────────────────────────────────────────────────────
 
 fn local_ip() -> Option<String> {
@@ -830,6 +876,13 @@ pub fn run() {
             local_get_shifts,
             local_return_items,
             local_returned_qty,
+            local_get_setting,
+            local_update_category,
+            local_delete_category,
+            local_void_order,
+            local_get_voids,
+            local_set_units,
+            local_set_setting,
         ])
         .setup(|app| {
             // ── Init SQLite ──
