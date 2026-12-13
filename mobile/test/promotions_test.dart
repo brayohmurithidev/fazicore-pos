@@ -18,6 +18,8 @@ Promotion _p({
   String? startsOn,
   String? endsOn,
   List<int> days = const [],
+  String? startTime,
+  String? endTime,
   bool isActive = true,
   int id = 1,
   String name = 'x',
@@ -25,7 +27,7 @@ Promotion _p({
     Promotion(
       id: id, name: name, type: type, scope: scope, categoryIds: categoryIds,
       productIds: productIds, value: value, buyQty: buyQty, getQty: getQty,
-      minSpend: minSpend, startsOn: startsOn, endsOn: endsOn, days: days, isActive: isActive,
+      minSpend: minSpend, startsOn: startsOn, endsOn: endsOn, days: days, startTime: startTime, endTime: endTime, isActive: isActive,
     );
 
 PromoLine _line({double qty = 3, double price = 100, num? net, bool manual = false}) => PromoLine(
@@ -71,6 +73,10 @@ void main() {
     });
     test('dates', () {
       expect(isLive(_p(startsOn: '2026-12-13'), _sat), isFalse);
+      // happy hour: _sat is 10:00
+      expect(isLive(_p(startTime: '09:00', endTime: '11:00'), _sat), isTrue);
+      expect(isLive(_p(startTime: '17:00', endTime: '19:00'), _sat), isFalse);
+      expect(isLive(_p(startTime: '22:00', endTime: '11:00'), _sat), isTrue); // runs past midnight
       expect(isLive(_p(endsOn: '2026-12-12'), _sat), isTrue);
       expect(isLive(_p(endsOn: '2026-12-11'), _sat), isFalse);
     });
