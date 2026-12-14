@@ -40,6 +40,8 @@ async def create_user(
             raise limit_error("users", user_count, org.max_users)
     user_data = data.model_dump(exclude={"pin"})
     user_data["org_id"] = current_user.org_id
+    if data.role == UserRole.ADMIN:
+        user_data["branch_id"] = None  # admins belong to the business, not a branch
     user_data["pin_hash"] = hash_password(data.pin)
     obj = User(**user_data)
     session.add(obj)
@@ -88,6 +90,8 @@ async def update_me(
             used = await seat_count(session, current_user.org_id)
             if used >= org.max_users:
                 raise limit_error("users", used, org.max_users)
+    if update_dict.get("role", user.role) == UserRole.ADMIN:
+        update_dict["branch_id"] = None
     if "pin" in update_dict:
         update_dict["pin_hash"] = hash_password(update_dict.pop("pin"))
     for field, value in update_dict.items():

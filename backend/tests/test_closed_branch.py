@@ -77,3 +77,14 @@ async def test_reopen_rechecks_branch_limit(db):
     with pytest.raises(HTTPException) as e:
         await branches_api.update_branch(kayole.id, BranchUpdate(is_active=True), s, admin)
     assert e.value.status_code == 402 and e.value.detail["resource"] == "branches"
+
+
+@pytest.mark.asyncio
+async def test_admin_is_never_blocked_by_a_closed_branch(db):
+    s, org, main, kayole, admin = db
+    admin.branch_id = main.id  # legacy data: owner was pinned to Main
+    main.is_active = False
+    await s.commit()
+    u = await _reload(s, admin.id)
+    assert u.branch_closed is False
+    assert await seat_count(s, org.id) == 3  # admin + the two cashiers at open Kayole

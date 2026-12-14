@@ -706,7 +706,7 @@ export function POSPage() {
   const adminBranchId: number | undefined = storeBranchId ?? (apiBranches.length === 1 ? apiBranches[0]?.id : undefined)
   useEffect(() => {
   }, [apiBranches])
-  const effectiveBranchId = isAdmin && isMultiBranch ? adminBranchId : userBranchId
+  const effectiveBranchId = isAdmin ? adminBranchId : userBranchId
 
   // Keep offline sync scoped to the admin's chosen branch so SQLite stock is accurate
   useEffect(() => {

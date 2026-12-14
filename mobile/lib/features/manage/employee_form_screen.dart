@@ -49,7 +49,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
           pin: _pin.text.trim(),
           role: _role,
           email: _email.text.trim(),
-          branchId: _branchId);
+          branchId: _role == 'admin' ? null : _branchId);
       ref.invalidate(orgUsersProvider);
       ref.invalidate(planProvider);
       nav.pop(true);
@@ -92,18 +92,23 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
             ],
             onChanged: (v) => setState(() => _role = v ?? 'cashier'),
           ),
-          const SizedBox(height: 12),
-          AppSelect<int>(
-            label: 'Branch (optional)',
-            hint: 'No branch',
-            value: _branchId,
-            searchable: branches.length > 8,
-            options: [
-              const SelectOption('No branch', null),
-              ...branches.map((b) => SelectOption(b.name, b.id)),
-            ],
-            onChanged: (v) => setState(() => _branchId = v),
-          ),
+          if (_role != 'admin') ...[
+            const SizedBox(height: 12),
+            AppSelect<int>(
+              label: 'Branch (optional)',
+              hint: 'No branch',
+              value: _branchId,
+              searchable: branches.length > 8,
+              options: [
+                const SelectOption('No branch', null),
+                ...branches.map((b) => SelectOption(b.name, b.id)),
+              ],
+              onChanged: (v) => setState(() => _branchId = v),
+            ),
+          ] else ...[
+            const SizedBox(height: 8),
+            const Text('Admins belong to the whole business, not one branch.'),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 8),
             Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),

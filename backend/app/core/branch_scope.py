@@ -40,7 +40,7 @@ async def seat_count(session: AsyncSession, org_id: int, extra_branch_id: int | 
         select(func.count(User.id))
         .select_from(User)
         .outerjoin(Branch, User.branch_id == Branch.id)
-        .where(User.org_id == org_id, User.is_active == True, or_(User.branch_id.is_(None), open_branch))  # noqa: E712
+        .where(User.org_id == org_id, User.is_active == True, or_(User.branch_id.is_(None), User.role == UserRole.ADMIN, open_branch))  # noqa: E712
     ) or 0
 
 
