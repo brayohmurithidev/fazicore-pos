@@ -342,7 +342,9 @@ fn local_create_user(
     role: String,
 ) -> Result<db::LocalUser, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::create_local_user(&conn, &name, &pin, &role).map_err(|e| e.to_string())
+    let u = db::create_local_user(&conn, &name, &pin, &role).map_err(|e| e.to_string())?;
+    db::audit_log(&conn, "user.created", "user", Some(u.id), Some(&name), serde_json::json!({ "role": role }));
+    Ok(u)
 }
 
 #[tauri::command]
@@ -356,7 +358,11 @@ fn local_update_user(
 ) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     db::update_local_user(&conn, id, &name, pin.as_deref(), &role, is_active)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // The PIN itself is never written down, only that it changed.
+    db::audit_log(&conn, "user.updated", "user", Some(id), Some(&name), serde_json::json!({
+        "role": role, "active": is_active, "pin": if pin.is_some() { "changed" } else { "unchanged" } }));
+    Ok(())
 }
 
 #[tauri::command]
@@ -388,11 +394,14 @@ fn local_create_product(
     track_inventory: bool,
 ) -> Result<db::LocalProduct, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_create_product(
+    let p = db::local_create_product(
         &conn, &name, price, cost, sku.as_deref(), barcode.as_deref(),
         &unit, category_id, category_name.as_deref(),
         stock_quantity, min_stock, vat_rate, track_inventory,
-    ).map_err(|e| e.to_string())
+    ).map_err(|e| e.to_string())?;
+    db::audit_log(&conn, "product.created", "product", Some(p.id), Some(&name),
+        serde_json::json!({ "price": price, "initial_stock": stock_quantity }));
+    Ok(p)
 }
 
 #[tauri::command]
@@ -413,7 +422,7 @@ fn local_update_product(
     track_inventory: bool,
 ) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_update_product(
+    db::local_update_product_audited(
         &conn, id, &name, price, cost, sku.as_deref(), barcode.as_deref(),
         &unit, category_id, category_name.as_deref(),
         min_stock, vat_rate, is_active, track_inventory,
@@ -423,7 +432,10 @@ fn local_update_product(
 #[tauri::command]
 fn local_delete_product(db: tauri::State<DbState>, id: i64) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_delete_product(&conn, id).map_err(|e| e.to_string())
+    let name = db::product_name(&conn, id);
+    db::local_delete_product(&conn, id).map_err(|e| e.to_string())?;
+    db::audit_log(&conn, "product.deleted", "product", Some(id), name.as_deref(), serde_json::json!({}));
+    Ok(())
 }
 
 #[tauri::command]
@@ -433,7 +445,10 @@ fn local_adjust_inventory(
     qty_change: f64,
 ) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_adjust_inventory(&conn, product_id, qty_change).map_err(|e| e.to_string())
+    db::local_adjust_inventory(&conn, product_id, qty_change).map_err(|e| e.to_string())?;
+    let name = db::product_name(&conn, product_id);
+    db::audit_log(&conn, "stock.adjusted", "product", Some(product_id), name.as_deref(), serde_json::json!({ "change": qty_change }));
+    Ok(())
 }
 
 // Categories
@@ -520,7 +535,9 @@ fn local_get_sales_report(
 #[tauri::command]
 fn local_create_expense(db: tauri::State<DbState>, category: String, amount: f64, description: Option<String>, date: String, recorded_by: Option<i64>, from_till: Option<bool>) -> Result<db::LocalExpense, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_create_expense(&conn, &category, amount, description.as_deref(), &date, recorded_by, from_till.unwrap_or(false)).map_err(|e| e.to_string())
+    let e = db::local_create_expense(&conn, &category, amount, description.as_deref(), &date, recorded_by, from_till.unwrap_or(false)).map_err(|e| e.to_string())?;
+    db::audit_log(&conn, "expense.created", "expenditure", Some(e.id), None, serde_json::json!({ "amount": amount, "category": category, "note": description }));
+    Ok(e)
 }
 
 #[tauri::command]
@@ -532,13 +549,17 @@ fn local_get_expenses(db: tauri::State<DbState>, from_date: Option<String>, to_d
 #[tauri::command]
 fn local_update_expense(db: tauri::State<DbState>, id: i64, category: Option<String>, amount: Option<f64>, description: Option<String>, date: Option<String>, from_till: Option<bool>) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_update_expense(&conn, id, category.as_deref(), amount, description.as_deref(), date.as_deref(), from_till).map_err(|e| e.to_string())
+    db::local_update_expense(&conn, id, category.as_deref(), amount, description.as_deref(), date.as_deref(), from_till).map_err(|e| e.to_string())?;
+    db::audit_log(&conn, "expense.updated", "expenditure", Some(id), None, serde_json::json!({ "amount": amount, "category": category, "note": description }));
+    Ok(())
 }
 
 #[tauri::command]
 fn local_delete_expense(db: tauri::State<DbState>, id: i64) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_delete_expense(&conn, id).map_err(|e| e.to_string())
+    db::local_delete_expense(&conn, id).map_err(|e| e.to_string())?;
+    db::audit_log(&conn, "expense.deleted", "expenditure", Some(id), None, serde_json::json!({}));
+    Ok(())
 }
 
 #[tauri::command]
@@ -550,13 +571,17 @@ fn local_clock_in(db: tauri::State<DbState>, user_id: i64, user_name: String, cl
 #[tauri::command]
 fn local_set_opening_float(db: tauri::State<DbState>, id: i64, amount: f64) -> Result<db::LocalShift, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_set_opening_float(&conn, id, amount).map_err(|e| e.to_string())
+    let r = db::local_set_opening_float(&conn, id, amount).map_err(|e| e.to_string())?;
+    db::audit_log(&conn, "shift.float_set", "attendance", Some(id), None, serde_json::json!({ "opening_float": amount }));
+    Ok(r)
 }
 
 #[tauri::command]
 fn local_clock_out(db: tauri::State<DbState>, id: i64, clock_out: String, closing_cash: Option<f64>) -> Result<db::LocalShift, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_clock_out(&conn, id, &clock_out, closing_cash).map_err(|e| e.to_string())
+    let r = db::local_clock_out(&conn, id, &clock_out, closing_cash).map_err(|e| e.to_string())?;
+    db::audit_log(&conn, "shift.closed", "attendance", Some(id), None, serde_json::json!({ "closing_cash": closing_cash }));
+    Ok(r)
 }
 
 #[tauri::command]
@@ -568,10 +593,12 @@ fn local_get_shifts(db: tauri::State<DbState>, for_date: Option<String>) -> Resu
 #[tauri::command]
 fn local_return_items(db: tauri::State<DbState>, order_id: String, lines: Vec<db::LocalReturnLine>, reason: Option<String>, restock: bool, returned_by: Option<i64>) -> Result<db::LocalReturnResult, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_return_items(&conn, &order_id, &lines, reason.as_deref(), restock, returned_by).map_err(|e| match e {
+    let r = db::local_return_items(&conn, &order_id, &lines, reason.as_deref(), restock, returned_by).map_err(|e| match e {
         rusqlite::Error::InvalidParameterName(m) => m,
         other => other.to_string(),
-    })
+    })?;
+    db::audit_log(&conn, "order.returned", "order", None, Some(&order_id), serde_json::json!({ "reason": reason, "restocked": restock }));
+    Ok(r)
 }
 
 #[tauri::command]
@@ -611,7 +638,15 @@ fn local_void_order(db: tauri::State<DbState>, order_id: String, reason: Option<
     db::local_void_order(&conn, &order_id, reason.as_deref(), voided_by).map_err(|e| match e {
         rusqlite::Error::InvalidParameterName(m) => m,
         other => other.to_string(),
-    })
+    })?;
+    db::audit_log(&conn, "order.voided", "order", None, Some(&order_id), serde_json::json!({ "reason": reason }));
+    Ok(())
+}
+
+#[tauri::command]
+fn local_get_audit(db: tauri::State<DbState>, action: Option<String>, user_id: Option<i64>, date_from: Option<String>, date_to: Option<String>, limit: Option<i64>) -> Result<Vec<db::LocalAuditEntry>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_get_audit(&conn, action.as_deref(), user_id, date_from.as_deref(), date_to.as_deref(), limit.unwrap_or(200).clamp(1, 500)).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -651,11 +686,13 @@ fn local_record_credit_payment(
     order_id: Option<String>, notes: Option<String>, received_by: Option<i64>,
 ) -> Result<f64, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::local_record_credit_payment(&conn, customer_id, amount, &method, mpesa_ref.as_deref(), order_id.as_deref(), notes.as_deref(), received_by)
+    let left = db::local_record_credit_payment(&conn, customer_id, amount, &method, mpesa_ref.as_deref(), order_id.as_deref(), notes.as_deref(), received_by)
         .map_err(|e| match e {
             rusqlite::Error::InvalidParameterName(m) => m,
             other => other.to_string(),
-        })
+        })?;
+    db::audit_log(&conn, "credit.payment_received", "customer", Some(customer_id), None, serde_json::json!({ "amount": amount, "method": method }));
+    Ok(left)
 }
 
 // ── Branch server commands ────────────────────────────────────────────────────
@@ -912,6 +949,7 @@ pub fn run() {
             local_update_category,
             local_delete_category,
             local_void_order,
+            local_get_audit,
             local_get_voids,
             local_set_units,
             local_set_variants,

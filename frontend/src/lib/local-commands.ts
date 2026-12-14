@@ -239,3 +239,18 @@ export const localRecordCreditPayment = (a: {
 })
 export const localSetVariants = (productId: number, variantsJson: string) => invoke<void>('local_set_variants', { productId, variantsJson })
 export const localSetUnits = (productId: number, unitsJson: string) => invoke<void>('local_set_units', { productId, unitsJson })
+
+export interface LocalAuditEntry {
+  id: number
+  user_id: number | null
+  user_name: string | null
+  action: string
+  entity_type: string | null
+  entity_id: number | null
+  entity_name: string | null
+  details: Record<string, unknown> | null
+  created_at: string
+}
+
+export const localGetAudit = (p: { action?: string; userId?: number; dateFrom?: string; dateTo?: string; limit?: number }) =>
+  invoke<LocalAuditEntry[]>('local_get_audit', { action: p.action ?? null, userId: p.userId ?? null, dateFrom: p.dateFrom ?? null, dateTo: p.dateTo ?? null, limit: p.limit ?? 200 })

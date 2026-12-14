@@ -252,6 +252,19 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_local_expenses_date ON local_expenses(date);
 
+        -- Standalone mode: who changed what (carried in backups with the rest of the file)
+        CREATE TABLE IF NOT EXISTS local_audit (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id     INTEGER,
+            user_name   TEXT,
+            action      TEXT NOT NULL,
+            entity_type TEXT,
+            entity_id   INTEGER,
+            entity_name TEXT,
+            details     TEXT,
+            created_at  TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS local_voids (
             order_id   TEXT PRIMARY KEY,
             reason     TEXT,
@@ -1871,5 +1884,133 @@ mod set_variants_tests {
         local_set_variants(&c, 7, "[]").unwrap();
         let n: i64 = c.query_row("SELECT variant_count FROM products WHERE id=7", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 0);
+    }
+}
+
+
+// ── Standalone mode: audit trail ──────────────────────────────────────────────
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct LocalAuditEntry {
+    pub id: i64,
+    pub user_id: Option<i64>,
+    pub user_name: Option<String>,
+    pub action: String,
+    pub entity_type: Option<String>,
+    pub entity_id: Option<i64>,
+    pub entity_name: Option<String>,
+    pub details: Option<serde_json::Value>,
+    pub created_at: String,
+}
+
+/// The signed-in person, set by the app at sign-in as "id|name" (kept in the same file as everything else).
+fn audit_actor(conn: &Connection) -> (Option<i64>, Option<String>) {
+    let raw = get_meta(conn, "setting:audit_actor").ok().flatten().unwrap_or_default();
+    match raw.split_once('|') {
+        Some((id, name)) => (id.parse().ok(), Some(name.to_string())),
+        None => (None, None),
+    }
+}
+
+/// Records one entry. Never fails the action it describes.
+pub fn audit_log(
+    conn: &Connection, action: &str, entity_type: &str, entity_id: Option<i64>, entity_name: Option<&str>,
+    details: serde_json::Value,
+) {
+    let (uid, uname) = audit_actor(conn);
+    let _ = conn.execute(
+        "INSERT INTO local_audit (user_id, user_name, action, entity_type, entity_id, entity_name, details, created_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        params![uid, uname, action, entity_type, entity_id, entity_name, details.to_string(), Utc::now().to_rfc3339()],
+    );
+}
+
+pub fn local_get_audit(
+    conn: &Connection, action_prefix: Option<&str>, user_id: Option<i64>, from: Option<&str>, to: Option<&str>, limit: i64,
+) -> SqlResult<Vec<LocalAuditEntry>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, user_id, user_name, action, entity_type, entity_id, entity_name, details, created_at FROM local_audit
+         WHERE (?1 IS NULL OR action LIKE ?1 || '%') AND (?2 IS NULL OR user_id = ?2)
+           AND (?3 IS NULL OR created_at >= ?3) AND (?4 IS NULL OR created_at < ?4)
+         ORDER BY id DESC LIMIT ?5",
+    )?;
+    let rows = stmt.query_map(params![action_prefix, user_id, from, to, limit], |r| {
+        let d: Option<String> = r.get(7)?;
+        Ok(LocalAuditEntry {
+            id: r.get(0)?, user_id: r.get(1)?, user_name: r.get(2)?, action: r.get(3)?, entity_type: r.get(4)?,
+            entity_id: r.get(5)?, entity_name: r.get(6)?,
+            details: d.and_then(|t| serde_json::from_str(&t).ok()), created_at: r.get(8)?,
+        })
+    })?;
+    rows.collect()
+}
+
+/// {field: [old, new]} for the values that differ
+fn changed(pairs: Vec<(&str, serde_json::Value, serde_json::Value)>) -> serde_json::Value {
+    let mut m = serde_json::Map::new();
+    for (k, old, new) in pairs {
+        if old != new {
+            m.insert(k.to_string(), serde_json::json!([old, new]));
+        }
+    }
+    serde_json::Value::Object(m)
+}
+
+/// Update a product and record what changed (name, price, cost, ...).
+#[allow(clippy::too_many_arguments)]
+pub fn local_update_product_audited(
+    conn: &Connection, id: i64, name: &str, price: f64, cost: Option<f64>, sku: Option<&str>, barcode: Option<&str>,
+    unit: &str, category_id: Option<i64>, category_name: Option<&str>, min_stock: f64, vat_rate: f64,
+    is_active: bool, track_inventory: bool,
+) -> SqlResult<()> {
+    use serde_json::json;
+    let old = conn.query_row(
+        "SELECT name, price, cost, min_stock, vat_rate, is_active FROM products WHERE id=?1", params![id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?, r.get::<_, Option<f64>>(2)?, r.get::<_, f64>(3)?, r.get::<_, f64>(4)?, r.get::<_, i64>(5)?)),
+    ).ok();
+    local_update_product(conn, id, name, price, cost, sku, barcode, unit, category_id, category_name, min_stock, vat_rate, is_active, track_inventory)?;
+    if let Some((on, op, oc, om, ov, oa)) = old {
+        let ch = changed(vec![
+            ("name", json!(on), json!(name)), ("price", json!(op), json!(price)), ("cost", json!(oc), json!(cost)),
+            ("min_stock", json!(om), json!(min_stock)), ("vat_rate", json!(ov), json!(vat_rate)),
+            ("is_active", json!(oa != 0), json!(is_active)),
+        ]);
+        if ch.as_object().map(|m| !m.is_empty()).unwrap_or(false) {
+            let action = if op != price { "product.price_changed" } else { "product.updated" };
+            audit_log(conn, action, "product", Some(id), Some(name), json!({ "changes": ch }));
+        }
+    }
+    Ok(())
+}
+
+pub fn product_name(conn: &Connection, id: i64) -> Option<String> {
+    conn.query_row("SELECT name FROM products WHERE id=?1", params![id], |r| r.get(0)).ok()
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    fn mem() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        init_db(&c).unwrap();
+        c
+    }
+
+    #[test]
+    fn price_change_is_recorded_with_old_and_new_and_who() {
+        let c = mem();
+        set_meta(&c, "setting:audit_actor", "7|Mary").unwrap();
+        let p = local_create_product(&c, "Soda", 60.0, Some(45.0), None, None, "piece", None, None, 10.0, 5.0, 0.16, true).unwrap();
+        local_update_product_audited(&c, p.id, "Soda", 70.0, Some(45.0), None, None, "piece", None, None, 5.0, 0.16, true, true).unwrap();
+        // nothing changed -> nothing recorded
+        local_update_product_audited(&c, p.id, "Soda", 70.0, Some(45.0), None, None, "piece", None, None, 5.0, 0.16, true, true).unwrap();
+        let log = local_get_audit(&c, None, None, None, None, 50).unwrap();
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].action, "product.price_changed");
+        assert_eq!(log[0].user_name.as_deref(), Some("Mary"));
+        assert_eq!(log[0].details.as_ref().unwrap()["changes"]["price"], serde_json::json!([60.0, 70.0]));
+        let by_prefix = local_get_audit(&c, Some("stock."), None, None, None, 50).unwrap();
+        assert!(by_prefix.is_empty());
     }
 }
