@@ -13,6 +13,7 @@ import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/app_select.dart';
 import '../../core/widgets/mpesa_logo.dart';
+import '../alerts/alerts.dart';
 import 'sales_repository.dart';
 
 class SalesScreen extends ConsumerStatefulWidget {
@@ -50,6 +51,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
       appBar: AppBar(
         title: const Text('Sales'),
         actions: [
+          const AlertsBell(),
           IconButton(
             tooltip: 'Filters',
             icon: Badge(

@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
-import '../attendance/attendance_screen.dart';
+import '../alerts/alerts.dart';
+import '../../core/qty.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,19 +25,13 @@ class DashboardScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dashboard'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Sign out',
-            onPressed: () => signOutWithShiftCheck(context, ref,
-          isAdmin: ref.read(authControllerProvider).user?.isAdmin ?? false,
-          logout: () => ref.read(authControllerProvider.notifier).logout()),
-          ),
-        ],
+        actions: const [AlertsBell()],
       ),
       body: RefreshIndicator(
         onRefresh: () {
+          ref.invalidate(salesTrendEndingProvider);
           ref.invalidate(salesTrendProvider);
+          ref.invalidate(alertsProvider);
           return ref.refresh(dashboardProvider.future);
         },
         child: async.when(
@@ -82,7 +77,7 @@ class DashboardScreen extends ConsumerWidget {
                       child: ListTile(
                         dense: true,
                         title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        subtitle: Text('${p.qtySold} sold'),
+                        subtitle: Text('${fmtQty(p.qtySold)} sold'),
                         trailing: Text(kes(p.revenue), style: const TextStyle(fontWeight: FontWeight.w600)),
                       ),
                     )),
@@ -228,9 +223,9 @@ class _LowStockTile extends StatelessWidget {
     return Card(
       child: ListTile(
         onTap: () => context.push('/inventory'),
-        leading: Icon(Icons.warning_amber_rounded, color: has ? AppColors.warning : Colors.grey),
+        leading: Icon(has ? Icons.warning_amber_rounded : Icons.check_circle_outline, color: has ? AppColors.warning : Colors.green),
         title: Text(has ? '$count item${count == 1 ? '' : 's'} low on stock' : 'Stock levels healthy'),
-        subtitle: const Text('Tap to view inventory'),
+        subtitle: const Text('Tap to view stock'),
         trailing: const Icon(Icons.chevron_right),
       ),
     );
@@ -289,7 +284,7 @@ class _DashTrend extends ConsumerWidget {
                   for (var i = 0; i < points.length; i++)
                     FlSpot(i.toDouble(), points[i].revenue.toDouble()),
                 ],
-                isCurved: true,
+                isCurved: false,
                 color: AppColors.brand,
                 barWidth: 3,
                 dotData: const FlDotData(show: true),

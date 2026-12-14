@@ -7,6 +7,7 @@ import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/mpesa_logo.dart';
+import '../alerts/alerts.dart';
 import 'reports_repository.dart';
 import '../../core/qty.dart';
 
@@ -17,10 +18,11 @@ class ReportsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final daily = ref.watch(dailyReportProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Reports')),
+      appBar: AppBar(title: const Text('Reports'), actions: const [AlertsBell()]),
       body: RefreshIndicator(
         onRefresh: () {
-          ref.invalidate(salesTrendProvider);
+          ref.invalidate(salesTrendEndingProvider);
+          ref.invalidate(alertsProvider);
           return ref.refresh(dailyReportProvider.future);
         },
         child: ListView(
@@ -121,6 +123,11 @@ class _SummaryCard extends StatelessWidget {
       title: 'Summary',
       child: Column(
         children: [
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Sales, 7 days up to the day above', style: TextStyle(color: Colors.grey, fontSize: 12)),
+          ),
+          const SizedBox(height: 8),
           const SizedBox(height: 150, child: _Trend()),
           const SizedBox(height: 16),
           Row(
@@ -163,7 +170,9 @@ class _Trend extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(salesTrendProvider);
+    // follows the date picked above: the 7 days ending on that day
+    final picked = ref.watch(reportDateProvider);
+    final async = ref.watch(salesTrendEndingProvider(DateTime(picked.year, picked.month, picked.day)));
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text(apiError(e), style: const TextStyle(fontSize: 12, color: Colors.grey))),
@@ -198,7 +207,7 @@ class _Trend extends ConsumerWidget {
             lineBarsData: [
               LineChartBarData(
                 spots: [for (var i = 0; i < points.length; i++) FlSpot(i.toDouble(), points[i].revenue.toDouble())],
-                isCurved: true,
+                isCurved: false,
                 color: AppColors.brand,
                 barWidth: 3,
                 dotData: const FlDotData(show: false),
