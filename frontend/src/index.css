@@ -153,3 +153,7 @@
   --sidebar-border: oklch(0.91 0 0);
   --sidebar-ring: oklch(0.67 0.175 60);
 }
+
+/* Desktop app: no rubber-band / pull-to-refresh feel when a list is scrolled to its end. */
+html, body { overscroll-behavior: none; }
+* { overscroll-behavior: contain; }

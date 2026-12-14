@@ -6,7 +6,6 @@ import { useSettingsStore } from '@/stores/settings'
 import { printReceipt } from '@/lib/print'
 import { printESCPOS } from '@/lib/escpos'
 import { isTauri } from '@/hooks/useTauri'
-import { toast } from '@/lib/toast'
 import type { SaleInfo } from '@/types'
 import { fmtQty, lineAmount } from '@/lib/qty'
 
@@ -33,10 +32,9 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
           // print twice here (A4 preview and thermal); now it falls back to the preview only
           // when there is no printer.
           const ok = await printESCPOS(sale, settings)
-          if (!ok) {
-            if (sale.payment === 'credit') printReceipt(sale, settings)
-            else toast.error('No printer connected. Check Settings → Printer.')
-          }
+          // No thermal printer: open the normal Windows print window instead of doing nothing,
+          // so any printer (or Save as PDF) can be used.
+          if (!ok) printReceipt(sale, settings)
         }
       } else {
         const ok = await printESCPOS(sale, settings)
