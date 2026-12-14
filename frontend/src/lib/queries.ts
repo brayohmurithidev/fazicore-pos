@@ -1821,10 +1821,10 @@ export function useNotifications(opts?: { branchId?: number; enabled?: boolean }
 
 // ── Audit Logs ────────────────────────────────────────────────────────────
 
-export function useAuditLogs(filters?: { action?: string; entity_type?: string; user_id?: number }) {
+export function useAuditLogs(filters?: { action?: string; entity_type?: string; user_id?: number; date_from?: string; date_to?: string }) {
   return useQuery<ApiAuditLog[]>({
     queryKey: ['audit-logs', filters],
-    queryFn: () => api.get('/audit/', { params: { ...filters, limit: 100 } }).then((r) => r.data),
+    queryFn: () => api.get('/audit/', { params: { ...filters, limit: 200 } }).then((r) => r.data),
     staleTime: 20_000,
   })
 }
