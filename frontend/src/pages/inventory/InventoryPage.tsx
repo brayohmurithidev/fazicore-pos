@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { ImportPreview, parseUnits, type DraftRow } from './ImportPreview'
 import { LimitReachedDialog, parseLimitError, type LimitError } from '@/components/shared/LimitReachedDialog'
 import {
   useProducts, useCategories, useCreateCategory, useUpdateCategory, useDeleteCategory,
@@ -1685,6 +1686,8 @@ function ProductsTab({ branchId }: { branchId?: number }) {
   const deleteProduct = useDeleteProduct()
   const adjustInventory = useAdjustInventory()
   const importProducts = useImportProducts()
+  const createCategory = useCreateCategory()
+  const [draft, setDraft] = useState<DraftRow[] | null>(null)
   const hasProductImages = useFeature('product_images')
   const importRef = useRef<HTMLInputElement>(null)
 
@@ -1740,54 +1743,70 @@ function ProductsTab({ branchId }: { branchId?: number }) {
     }
 
     const col = (cols: string[], key: string) => { const i = headers.indexOf(key); return i === -1 ? '' : cols[i]?.trim() ?? '' }
-    const num = (v: string, fallback: number | null) => { const n = parseFloat(v); return Number.isNaN(n) ? fallback : n }
-    const rows: ImportRow[] = []
-    const bad: string[] = []
+    const drafts: DraftRow[] = []
     for (const cols of dataRows) {
-      const name = col(cols, 'name')
-      const price = parseFloat(col(cols, 'price'))
-      if (!name) continue
-      if (isNaN(price)) { bad.push(name); continue }
-      const catName = col(cols, 'category')
-      const cat = categories.find((c) => c.name.toLowerCase() === catName.toLowerCase())
-      const units = col(cols, 'units').split(';').map((u) => u.trim()).filter(Boolean).flatMap((u) => {
-        const [uname, factor, uprice] = u.split(':').map((x) => x.trim())
-        const f = parseFloat(factor)
-        if (!uname || !(f > 0)) { bad.push(`${name}: unit "${u}"`); return [] }
-        return [{ name: uname, conversion_factor: f, price: num(uprice ?? '', null) }]
-      })
-      rows.push({
-        name,
-        price,
-        description: col(cols, 'description') || null,
-        sku: col(cols, 'sku') || null,
-        barcode: col(cols, 'barcode') || null,
-        category_id: cat?.id ?? null,
-        category_name: cat?.name ?? null,
-        cost: num(col(cols, 'cost'), null),
-        unit: col(cols, 'unit') || 'piece',
-        vat_rate: num(col(cols, 'vat_rate'), 0.16) as number,
-        min_stock: num(col(cols, 'min_stock'), 10) as number,
-        initial_stock: num(col(cols, 'stock_quantity'), 0) as number,
-        units,
-        variant_of: col(cols, 'variant_of') || null,
+      if (!col(cols, 'name') && !col(cols, 'price')) continue
+      drafts.push({
+        key: drafts.length + 1,
+        name: col(cols, 'name'), price: col(cols, 'price'), category: col(cols, 'category'), cost: col(cols, 'cost'),
+        stock: col(cols, 'stock_quantity'), unit: col(cols, 'unit'), sku: col(cols, 'sku'), barcode: col(cols, 'barcode'),
+        vat: col(cols, 'vat_rate'), minStock: col(cols, 'min_stock'), units: col(cols, 'units'),
+        variantOf: col(cols, 'variant_of'), description: col(cols, 'description'),
       })
     }
-    if (rows.length === 0) { toast.error('No valid rows found in file'); return }
-    importProducts.mutate({ rows, existing: products }, {
-      onSuccess: (res) => {
-        const parts = [`Imported ${res.created} product${res.created !== 1 ? 's' : ''}`]
-        if (res.variants) parts.push(`${res.variants} variant${res.variants !== 1 ? 's' : ''}`)
+    if (drafts.length === 0) { toast.error('No rows found in file'); return }
+    setDraft(drafts)
+  }
+
+  const confirmImport = async () => {
+    if (!draft) return
+    const num = (v: string, fallback: number | null) => { const n = parseFloat(v); return Number.isNaN(n) ? fallback : n }
+    try {
+      // Make any categories that do not exist yet, then point each row at its category
+      const byName = new Map(categories.map((c) => [c.name.toLowerCase(), c]))
+      for (const name of new Set(draft.map((r) => r.category.trim()).filter(Boolean))) {
+        if (!byName.has(name.toLowerCase())) {
+          const made = await createCategory.mutateAsync({ name }) as ApiCategory
+          byName.set(name.toLowerCase(), made)
+        }
+      }
+      const rows: ImportRow[] = draft.map((r) => {
+        const cat = r.category.trim() ? byName.get(r.category.trim().toLowerCase()) : undefined
+        return {
+          ref: r.key,
+          name: r.name.trim(),
+          price: Number(r.price),
+          description: r.description || null,
+          sku: r.sku.trim() || null,
+          barcode: r.barcode.trim() || null,
+          category_id: cat?.id ?? null,
+          category_name: cat?.name ?? null,
+          cost: num(r.cost, null),
+          unit: r.unit.trim() || 'piece',
+          vat_rate: num(r.vat, 0.16) as number,
+          min_stock: num(r.minStock, 10) as number,
+          initial_stock: num(r.stock, 0) as number,
+          units: parseUnits(r.units).map((u) => ({ name: u.name, conversion_factor: u.conversion_factor, price: u.price })),
+          variant_of: r.variantOf.trim() || null,
+        }
+      })
+      const res = await importProducts.mutateAsync({ rows, existing: products })
+      const parts = [`Imported ${res.created} product${res.created !== 1 ? 's' : ''}`]
+      if (res.variants) parts.push(`${res.variants} variant${res.variants !== 1 ? 's' : ''}`)
+      if (res.skipped.length === 0) {
         toast.success(parts.join(' and '))
-        const problems = [...res.skipped, ...bad]
-        if (problems.length) toast.error(`Not imported: ${problems.slice(0, 5).join(', ')}${problems.length > 5 ? ` and ${problems.length - 5} more` : ''}`)
-      },
-      onError: (err) => {
-        const limit = parseLimitError(err)
-        if (limit) setLimitError(limit)
-        else toast.error('Import failed — check file format')
-      },
-    })
+        setDraft(null)
+      } else {
+        // Keep only the rows that did not go in, marked, so they can be fixed and saved again
+        toast.success(`${parts.join(' and ')}. ${res.skipped.length} need attention.`)
+        const why = new Map(res.skipped.filter((f) => f.ref !== undefined).map((f) => [f.ref as number, f.reason]))
+        setDraft(draft.filter((r) => why.has(r.key)).map((r) => ({ ...r, failure: why.get(r.key) })))
+      }
+    } catch (err) {
+      const limit = parseLimitError(err)
+      if (limit) { setDraft(null); setLimitError(limit) }
+      else toast.error((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? 'Import failed. Your rows are still here, nothing was lost.')
+    }
   }
 
   // Sync selectedProduct with fresh data after mutations
@@ -2317,6 +2336,17 @@ function ProductsTab({ branchId }: { branchId?: number }) {
         defaultBranchId={branchId}
       />
       <LimitReachedDialog limit={limitError} onClose={() => setLimitError(null)} />
+      <ImportPreview
+        open={draft !== null}
+        rows={draft ?? []}
+        existing={products}
+        categories={categories.map((c) => c.name)}
+        saving={importProducts.isPending || createCategory.isPending}
+        onChange={(key, field, value) => setDraft((d) => d && d.map((r) => (r.key === key ? { ...r, [field]: value, failure: undefined } : r)))}
+        onRemove={(key) => setDraft((d) => { const n = d ? d.filter((r) => r.key !== key) : d; return n && n.length ? n : null })}
+        onClose={() => setDraft(null)}
+        onConfirm={() => void confirmImport()}
+      />
       <BarcodePrintModal products={products} open={barcodeModalOpen} onClose={() => setBarcodeModalOpen(false)} />
 
       {/* Delete confirm */}

@@ -471,15 +471,25 @@ export interface ImportRow {
   units?: { name: string; conversion_factor: number; price: number | null }[]
   /** Set on a variant row: the name of the product it belongs to */
   variant_of?: string | null
+  /** Lets the preview screen mark which row failed */
+  ref?: number
 }
-export interface ImportResult { created: number; variants: number; skipped: string[] }
+export interface ImportFailure { ref?: number; label: string; reason: string }
+export interface ImportResult { created: number; variants: number; skipped: ImportFailure[] }
+
+function errText(e: unknown): string {
+  const d = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+  if (typeof d === 'string') return d
+  if (typeof e === 'string') return e
+  return (e as Error)?.message || 'Could not be saved'
+}
 
 /** Spreadsheet import: plain products, products with selling units, and products with variants. Works offline too. */
 export function useImportProducts() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ rows, existing }: { rows: ImportRow[]; existing: ApiProduct[] }): Promise<ImportResult> => {
-      const skipped: string[] = []
+      const skipped: ImportFailure[] = []
       const key = (n: string) => n.trim().toLowerCase()
       const parents = rows.filter((r) => !r.variant_of)
       const kids = rows.filter((r) => !!r.variant_of)
@@ -504,7 +514,7 @@ export function useImportProducts() {
             if (isLocalMode) {
               const cur = await readLocalVariants(parent.id)
               const attrs = { Option: k.name }
-              if (cur.variants.some((v) => v.is_active && sameAttrs(v.attributes, attrs))) { skipped.push(`${parent.name} - ${k.name} (already there)`); continue }
+              if (cur.variants.some((v) => v.is_active && sameAttrs(v.attributes, attrs))) { skipped.push({ ref: k.ref, label: `${parent.name} - ${k.name}`, reason: 'That option already exists' }); continue }
               await writeLocalVariants(parent.id, [...cur.variants, {
                 id: nextVariantId(parent.id, cur.variants), name: variantLabel(parent.name, attrs),
                 sku: k.sku ?? null, barcode: k.barcode ?? null, price: k.price, cost: k.cost ?? null,
@@ -517,7 +527,7 @@ export function useImportProducts() {
               })
             }
             variantCount++
-          } catch { skipped.push(`${parent.name} - ${k.name}`) }
+          } catch (e) { skipped.push({ ref: k.ref, label: `${parent.name} - ${k.name}`, reason: errText(e) }) }
         }
       }
 
@@ -534,7 +544,7 @@ export function useImportProducts() {
               stockQuantity: r.initial_stock, minStock: r.min_stock, vatRate: r.vat_rate, trackInventory: true,
             })
             created++
-          } catch { skipped.push(r.name) }
+          } catch (e) { skipped.push({ ref: r.ref, label: r.name, reason: errText(e) }) }
         }
       } else if (plain.length) {
         const res = await api.post('/products/bulk', plain.map((r) => ({
@@ -574,7 +584,7 @@ export function useImportProducts() {
           }
           created++
           await attach({ id, name } as ApiProduct, mine)
-        } catch { skipped.push(r.name) }
+        } catch (e) { skipped.push({ ref: r.ref, label: r.name, reason: errText(e) }) }
       }
 
       // 3) variants of products that already exist in the shop
@@ -582,7 +592,7 @@ export function useImportProducts() {
       for (const k of orphanKids) byParent.set(key(k.variant_of as string), [...(byParent.get(key(k.variant_of as string)) ?? []), k])
       for (const [pk, list] of byParent) {
         const parent = existing.find((p) => key(p.name) === pk && !p.is_variant)
-        if (!parent) { for (const k of list) skipped.push(`${k.name} (no product called "${k.variant_of}")`); continue }
+        if (!parent) { for (const k of list) skipped.push({ ref: k.ref, label: k.name, reason: `No product called "${k.variant_of}"` }); continue }
         await attach(parent, list)
       }
       return { created, variants: variantCount, skipped }
