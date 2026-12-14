@@ -131,6 +131,8 @@ class OrderItem(Base, TimestampMixin):
     unit_id: Mapped[int | None] = mapped_column(ForeignKey("product_units.id", ondelete="SET NULL"), nullable=True)
     unit_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
     conversion_factor: Mapped[float] = mapped_column(Numeric(10, 4), default=1.0, nullable=False)
+    # Cost of one ordered unit when sold (null = unknown). Used for profit.
+    unit_cost: Mapped[float | None] = mapped_column(Numeric(12, 4), nullable=True)
     # How much of this line has been given back by customers (see OrderReturn).
     returned_quantity: Mapped[float] = mapped_column(QTY, default=0, server_default="0", nullable=False)
 

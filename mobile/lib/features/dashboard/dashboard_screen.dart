@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/api_client.dart';
+import '../../core/providers.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/mpesa_logo.dart';
@@ -32,6 +33,7 @@ class DashboardScreen extends ConsumerWidget {
           ref.invalidate(salesTrendEndingProvider);
           ref.invalidate(salesTrendProvider);
           ref.invalidate(alertsProvider);
+          ref.invalidate(_moneyTodayProvider);
           return ref.refresh(dashboardProvider.future);
         },
         child: async.when(
@@ -109,6 +111,62 @@ class _Greeting extends StatelessWidget {
   }
 }
 
+/// Profit and drawer cash for today, from the server (needs internet and the "view reports" permission).
+class _MoneyToday {
+  final num? profit;
+  final int profitSales;
+  final int totalSales;
+  final num cashInTill;
+  const _MoneyToday(this.profit, this.profitSales, this.totalSales, this.cashInTill);
+}
+
+final _moneyTodayProvider = FutureProvider.autoDispose<_MoneyToday?>((ref) async {
+  try {
+    final now = DateTime.now();
+    final res = await ref.read(apiClientProvider).dio.get('/reports/daily', queryParameters: {
+      'report_date': DateFormat('yyyy-MM-dd').format(now),
+      'tz_offset': now.timeZoneOffset.inMinutes,
+    });
+    final j = res.data as Map<String, dynamic>;
+    return _MoneyToday(j['gross_profit'] as num?, (j['profit_sales'] ?? 0) as int,
+        (j['total_orders'] ?? 0) as int, (j['cash_in_till'] ?? 0) as num);
+  } catch (_) {
+    return null; // offline or not allowed: just hide the row
+  }
+});
+
+class _MoneyRow extends ConsumerWidget {
+  const _MoneyRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final m = ref.watch(_moneyTodayProvider).valueOrNull;
+    if (m == null) return const SizedBox.shrink();
+    final partial = m.profit != null && m.profitSales < m.totalSales;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(children: [
+        Row(children: [
+          Expanded(
+            child: _MiniStat(
+              label: 'Profit today',
+              value: m.profit == null ? 'Add product costs' : kes(m.profit!),
+            ),
+          ),
+          Container(width: 1, height: 32, color: Colors.black.withValues(alpha: 0.08)),
+          Expanded(child: _MiniStat(label: 'Cash in till', value: kes(m.cashInTill))),
+        ]),
+        if (partial)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Profit counts ${m.profitSales} of ${m.totalSales} sales. The rest have no cost saved.',
+                style: const TextStyle(color: Colors.grey, fontSize: 11)),
+          ),
+      ]),
+    );
+  }
+}
+
 class _RevenueHero extends ConsumerWidget {
   final DashboardSummary d;
   const _RevenueHero({required this.d});
@@ -152,6 +210,7 @@ class _RevenueHero extends ConsumerWidget {
                 Expanded(child: _MiniStat(label: 'Avg sale', value: kes(d.avgSale))),
               ],
             ),
+            const _MoneyRow(),
           ],
         ),
       ),
