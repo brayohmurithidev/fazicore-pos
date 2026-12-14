@@ -15,6 +15,7 @@ import {
   useCustomerInvoices, useCustomerPayments, useRecordCreditPayment,
 } from '@/lib/queries'
 import { toast } from '@/lib/toast'
+import { normalisePhone } from '@/lib/phone'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useFeature } from '@/hooks/useFeature'
 import { UpgradeWall } from '@/components/shared/UpgradeWall'
@@ -23,18 +24,6 @@ import { cn } from '@/lib/utils'
 
 const fmt = (n: number) => `KES ${n.toLocaleString('en-KE', { minimumFractionDigits: 0 })}`
 
-// Kenyan numbers: 0712 345 678 / 712345678 / +254712345678 all become +254712345678.
-// Anything we cannot read as a Kenyan number is kept as typed.
-function normalisePhone(raw: string): string {
-  const d = raw.replace(/[^\d+]/g, '')
-  if (!d) return ''
-  const digits = d.replace(/\D/g, '')
-  if (d.startsWith('+254') && digits.length === 12) return `+${digits}`
-  if (digits.startsWith('254') && digits.length === 12) return `+${digits}`
-  if (digits.startsWith('0') && digits.length === 10) return `+254${digits.slice(1)}`
-  if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) return `+254${digits}`
-  return raw.trim()
-}
 const phoneLooksValid = (p: string) => /^\+\d{10,15}$/.test(p)
 const waLink = (phone: string, text?: string) =>
   `https://wa.me/${phone.replace(/\D/g, '')}${text ? `?text=${encodeURIComponent(text)}` : ''}`
