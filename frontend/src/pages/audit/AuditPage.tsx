@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Shield, Search, Loader2, ChevronDown, ChevronUp } from 'lucide-react'
+import { Shield, Loader2, ChevronDown, ChevronUp } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useAuditLogs } from '@/lib/queries'
+import { useAuditLogs, useUsers } from '@/lib/queries'
 import { useFeature } from '@/hooks/useFeature'
 import { UpgradeWall } from '@/components/shared/UpgradeWall'
 import type { ApiAuditLog } from '@/types/api'
@@ -22,6 +22,58 @@ function actionColor(action: string) {
   return ACTION_COLORS[prefix ?? ''] ?? 'bg-gray-100 text-gray-700'
 }
 
+const TITLES: Record<string, string> = {
+  'product.created': 'Added a product', 'product.updated': 'Edited a product', 'product.deleted': 'Deleted a product',
+  'product.price_changed': 'Changed a price', 'product.bulk_imported': 'Imported products',
+  'stock.adjusted': 'Adjusted stock', 'stock.counted': 'Finished a stock take',
+  'user.created': 'Added a staff member', 'user.updated': 'Edited a staff member', 'user.deleted': 'Removed a staff member',
+  'expense.created': 'Added an expense', 'expense.updated': 'Edited an expense', 'expense.deleted': 'Deleted an expense',
+  'credit.payment_received': 'Received credit payment', 'shift.closed': 'Closed a shift', 'shift.float_set': 'Set opening float',
+  'order.voided': 'Voided a sale', 'order.returned': 'Refunded items', 'order.edited': 'Edited a sale',
+  'org.profile_changed': 'Changed business details', 'permissions.changed': 'Changed role permissions',
+  'branch.created': 'Added a branch', 'branch.updated': 'Edited a branch', 'branch.closed': 'Closed a branch',
+  'branch.reopened': 'Reopened a branch', 'branch.deleted': 'Deleted a branch',
+  'offer.created': 'Added an offer', 'offer.updated': 'Edited an offer', 'offer.deleted': 'Deleted an offer',
+  'customer.deleted': 'Deleted a customer',
+}
+const title = (a: string) => TITLES[a] ?? a.replace(/[._]/g, ' ')
+const pretty = (k: string) => { const t = k.replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1) }
+function show(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—'
+  if (Array.isArray(v)) return v.map(show).join(', ')
+  if (typeof v === 'object') return Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k}: ${show(x)}`).join(', ')
+  return String(v)
+}
+
+function DetailLines({ details }: { details: Record<string, unknown> }) {
+  const rows: React.ReactNode[] = []
+  const add = (k: string, v: unknown) => {
+    if (Array.isArray(v) && v.length === 2) {
+      rows.push(
+        <div key={k} className="text-xs text-gray-700">
+          <span className="font-semibold">{pretty(k)}: </span>
+          <span className="text-gray-400 line-through">{show(v[0])}</span>
+          <span className="mx-1.5">→</span>
+          <span className="font-semibold">{show(v[1])}</span>
+        </div>,
+      )
+    } else {
+      rows.push(<div key={k} className="text-xs text-gray-700"><span className="font-semibold">{pretty(k)}: </span>{show(v)}</div>)
+    }
+  }
+  for (const [k, v] of Object.entries(details)) {
+    if (k === 'changes' && v && typeof v === 'object') Object.entries(v as Record<string, unknown>).forEach(([ck, cv]) => add(ck, cv))
+    else add(k, v)
+  }
+  return <div className="space-y-1 mt-2">{rows}</div>
+}
+
+const AREAS: [string, string][] = [
+  ['product.', 'Products'], ['stock.', 'Stock'], ['user.', 'Staff'], ['expense.', 'Expenses'], ['credit.', 'Credit'],
+  ['shift.', 'Shifts'], ['order.', 'Sales'], ['org.', 'Business'], ['permissions.', 'Permissions'],
+  ['branch.', 'Branches'], ['offer.', 'Offers'], ['customer.', 'Customers'],
+]
+
 function LogRow({ log }: { log: ApiAuditLog }) {
   const [expanded, setExpanded] = useState(false)
   const hasDetails = log.details && Object.keys(log.details).length > 0
@@ -35,7 +87,7 @@ function LogRow({ log }: { log: ApiAuditLog }) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className={cn('text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide', actionColor(log.action))}>
-              {log.action.replace(/_/g, ' ')}
+              {title(log.action)}
             </span>
             {log.entity_type && (
               <span className="text-xs text-gray-500">{log.entity_type}{log.entity_name ? `: ${log.entity_name}` : log.entity_id ? ` #${log.entity_id}` : ''}</span>
@@ -53,9 +105,7 @@ function LogRow({ log }: { log: ApiAuditLog }) {
       </button>
       {expanded && hasDetails && (
         <div className="px-4 pb-3 border-t border-gray-100 bg-gray-50">
-          <pre className="text-xs text-gray-600 mt-2 overflow-x-auto whitespace-pre-wrap">
-            {JSON.stringify(log.details, null, 2)}
-          </pre>
+          <DetailLines details={log.details as Record<string, unknown>} />
         </div>
       )}
     </div>
@@ -64,12 +114,18 @@ function LogRow({ log }: { log: ApiAuditLog }) {
 
 export function AuditPage() {
   const hasAuditLogs = useFeature('audit_logs')
-  const [actionFilter, setActionFilter] = useState('')
-  const [entityFilter, setEntityFilter] = useState('')
+  const [areaFilter, setAreaFilter] = useState('')
+  const [personFilter, setPersonFilter] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const { data: users = [] } = useUsers()
 
   const { data: logs = [], isLoading } = useAuditLogs({
-    action: actionFilter || undefined,
-    entity_type: entityFilter || undefined,
+    action: areaFilter || undefined,
+    user_id: personFilter ? Number(personFilter) : undefined,
+    // local start of the first day, and the start of the day after the last one
+    date_from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
+    date_to: to ? new Date(new Date(`${to}T00:00:00`).getTime() + 86_400_000).toISOString() : undefined,
   })
 
   if (!hasAuditLogs) {
@@ -89,22 +145,24 @@ export function AuditPage() {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2 sm:gap-3 mb-4">
-        <div className="relative flex-1 max-w-xs">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <Input value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="Filter by action…" className="pl-8 h-8 text-sm" />
-        </div>
-        <Select value={entityFilter} onValueChange={(v) => setEntityFilter(v ?? '')}>
-          <SelectTrigger className="w-40 h-8 text-sm"><SelectValue placeholder="All entities" /></SelectTrigger>
+        <Select value={areaFilter} onValueChange={(v) => setAreaFilter(v ?? '')}>
+          <SelectTrigger className="w-40 h-8 text-sm"><SelectValue placeholder="Everything" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">All entities</SelectItem>
-            <SelectItem value="product">Product</SelectItem>
-            <SelectItem value="order">Order</SelectItem>
-            <SelectItem value="user">User</SelectItem>
-            <SelectItem value="inventory">Inventory</SelectItem>
-            <SelectItem value="customer">Customer</SelectItem>
-            <SelectItem value="branch">Branch</SelectItem>
+            <SelectItem value="">Everything</SelectItem>
+            {AREAS.map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}
           </SelectContent>
         </Select>
+        <Select value={personFilter} onValueChange={(v) => setPersonFilter(v ?? '')}>
+          <SelectTrigger className="w-40 h-8 text-sm"><SelectValue placeholder="Everyone" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">Everyone</SelectItem>
+            {users.map((u) => <SelectItem key={u.id} value={String(u.id)}>{u.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <div className="flex items-center gap-1.5 text-xs text-gray-500">
+          From <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 w-36 text-sm" />
+          To <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-36 text-sm" />
+        </div>
       </div>
 
       {/* Logs */}

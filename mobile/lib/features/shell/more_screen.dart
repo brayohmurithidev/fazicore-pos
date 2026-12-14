@@ -91,6 +91,8 @@ class MoreScreen extends ConsumerWidget {
                           _div(),
                         ],
                         if (user?.isAdmin ?? false) ...[
+                          _tile(context, Icons.history, 'Audit log', '/audit'),
+                          _div(),
                           _tile(context, Icons.workspace_premium_outlined, 'Subscription', '/subscription'),
                           _div(),
                         ],
