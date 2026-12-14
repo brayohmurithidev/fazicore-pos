@@ -5,6 +5,10 @@ import type { ApiDailySummary, ApiShiftReport, ApiStockLevel, ApiVoidLog } from 
 
 export type ReportPeriod = 'day' | 'week' | 'month'
 
+/** Receipt number shown to the customer: 0001, 0002... (older sales keep their short code). */
+export const receiptNumber = (o: { id: string; receipt_no?: number | null }) =>
+  o.receipt_no ? String(o.receipt_no).padStart(4, '0') : o.id.slice(0, 8).toUpperCase()
+
 export const dayOf = (iso: string) => {
   const d = new Date(iso)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -142,7 +146,7 @@ export async function voidLog(from: string, to: string): Promise<ApiVoidLog[]> {
   const [orders, voidList] = await Promise.all([localGetOrders(100000, 0, from, to), localGetVoids()])
   const reasons = new Map(voidList)
   return orders.filter((o) => reasons.has(o.id)).map((o, i) => ({
-    order_id: -(i + 1), order_number: o.id.slice(0, 8).toUpperCase(), voided_at: o.created_at, voided_by_name: null,
+    order_id: -(i + 1), order_number: receiptNumber(o), voided_at: o.created_at, voided_by_name: null,
     void_reason: reasons.get(o.id) ?? null, cashier_name: o.cashier_name, branch_id: null, branch_name: null,
     total: o.total, payment_method: o.payment_method, items_count: o.items.length,
   }))

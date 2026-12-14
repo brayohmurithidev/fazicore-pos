@@ -25,14 +25,18 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
     setPrinting(true)
     try {
       if (isTauri) {
-        if (sale.payment === 'credit') {
-          // Invoice: show preview modal so user can download PDF
+        if (sale.payment === 'credit' && settings.receiptPaper === 'a4') {
+          // A4 paper chosen: the invoice is a full-page letterhead document
           printReceipt(sale, settings)
-          printESCPOS(sale, settings).catch(() => {})
         } else {
-          // Receipt: ESC/POS only — no preview modal needed
+          // Receipts and credit invoices go to the thermal printer. A credit invoice used to
+          // print twice here (A4 preview and thermal); now it falls back to the preview only
+          // when there is no printer.
           const ok = await printESCPOS(sale, settings)
-          if (!ok) toast.error('No printer connected. Check Settings → Printer.')
+          if (!ok) {
+            if (sale.payment === 'credit') printReceipt(sale, settings)
+            else toast.error('No printer connected. Check Settings → Printer.')
+          }
         }
       } else {
         const ok = await printESCPOS(sale, settings)
@@ -66,7 +70,11 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
   const showLogo = settings.showLogo
   const showSms = settings.smsReceipt
 
-  if (isCredit) return (
+  const discountAmt = Math.max(0, Math.round(sale.subtotal - sale.total))
+
+  // Full-page invoice preview only when A4 paper is chosen; otherwise the credit invoice
+  // prints on the thermal printer, so the preview below shows that layout.
+  if (isCredit && settings.receiptPaper === 'a4') return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>Invoice Preview</DialogTitle></DialogHeader>
@@ -163,7 +171,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-[400px] max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>Receipt Preview</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{isCredit ? 'Invoice Preview' : 'Receipt Preview'}</DialogTitle></DialogHeader>
         <div className="flex justify-center mb-4">
           <div style={{ ...rc, background: '#fff', border: '1px solid #ddd', padding: '20px 24px', width: 280, boxShadow: '2px 2px 8px rgba(0,0,0,0.08)' }} className="receipt-print">
             <div className="text-center mb-2.5" style={rc}>
@@ -181,11 +189,21 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
             </div>
             <div style={{ borderTop: '1px dashed #999', margin: '6px 0' }} />
             <div style={{ fontSize: 11, marginBottom: 6 }}>
+              {isCredit && <div style={{ fontWeight: 700 }}>INVOICE</div>}
               <div>Receipt: #{sale.id}</div>
               <div>Date: {dateStr} {timeStr}</div>
               <div>Cashier: {sale.cashier}</div>
-              {sale.branchName && <div>Branch: {sale.branchName}</div>}
             </div>
+            {isCredit && sale.creditName && (
+              <>
+                <div style={{ borderTop: '1px dashed #999', margin: '6px 0' }} />
+                <div style={{ fontSize: 11, marginBottom: 6 }}>
+                  <div style={{ fontWeight: 700 }}>Bill To:</div>
+                  <div>{sale.creditName}</div>
+                  {sale.creditPhone && <div>{sale.creditPhone}</div>}
+                </div>
+              </>
+            )}
             <div style={{ borderTop: '1px dashed #999', margin: '6px 0' }} />
             {sale.items.map((item, i) => (
               <div key={i} style={{ marginBottom: 3 }}>
@@ -198,6 +216,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
             ))}
             <div style={{ borderTop: '1px dashed #999', margin: '6px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>Subtotal</span><span>KES {sale.subtotal.toLocaleString()}</span></div>
+            {discountAmt > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>Discount</span><span>-KES {discountAmt.toLocaleString()}</span></div>}
             {showVat && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>{vatLabel}</span><span>KES {Math.round(vatTotal).toLocaleString()}</span></div>}
             <div style={{ borderTop: '1px dashed #999', margin: '6px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14 }}>
@@ -224,6 +243,9 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>Change</span><span>KES {((sale.cashTendered || 0) - sale.total).toLocaleString()}</span></div>
                 )}
               </>
+            )}
+            {isCredit && (
+              <div style={{ fontWeight: 700, fontSize: 12 }}>Amount Due: KES {sale.total.toLocaleString()}</div>
             )}
             {sale.notes && (
               <>

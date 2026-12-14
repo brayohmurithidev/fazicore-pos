@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { isLocalMode } from '@/lib/local-mode'
-import { dayOf as localDayOf } from '@/lib/localReports'
+import { dayOf as localDayOf, receiptNumber } from '@/lib/localReports'
 import { useActiveBranchId } from '@/stores/branch'
 import { licenceBusiness } from '@/lib/licence'
 import * as LR from '@/lib/localReports'
@@ -132,7 +132,7 @@ function localOrderToApi(o: LocalOrder, voids?: Map<string, string | null>): Api
   const voided = voids?.has(o.id) ?? false
   return {
     id: hashUUID(o.id), org_id: 0, branch_id: o.branch_id,
-    order_number: o.id.slice(0, 8).toUpperCase(),
+    order_number: receiptNumber(o),
     customer_id: o.customer_id, cashier_id: o.cashier_id ?? 0, cashier_name: o.cashier_name,
     status: voided ? 'voided' : 'completed', payment_method: o.payment_method as ApiOrder['payment_method'],
     payment_status: 'paid', subtotal: o.subtotal, tax_amount: o.tax,
@@ -840,7 +840,7 @@ export function useCreateOrder() {
           }),
           created_at: new Date().toISOString(),
         }
-        await localCommitOrder(order)
+        order.receipt_no = await localCommitOrder(order)
         return localOrderToApi(order)
       }
       return api.post('/orders/', data).then((r) => r.data)

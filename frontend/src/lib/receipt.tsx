@@ -19,6 +19,8 @@ function padRow(left: string, right: string, width = W): string {
 }
 
 export async function renderReceipt(sale: SaleInfo, settings: Settings): Promise<Uint8Array> {
+  // 58mm paper fits 32 characters, 80mm fits 48. (It was always 32, so 80mm receipts printed narrow.)
+  const W = settings.receiptPaper === '58mm' ? 32 : 48
   const cur = settings.currency?.split('—')[0]?.trim() || 'KES'
   const f   = (n: number) => fmt(n, cur)
 
