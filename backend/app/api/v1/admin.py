@@ -13,6 +13,7 @@ from app.core.security import create_access_token, decode_token, hash_password, 
 from app.models.branch import Branch
 from app.models.organization import Organization, OrgStatus, SubscriptionPlan
 from app.models.platform_admin import PlatformAdmin
+from app.models.order import Order
 from app.models.product import Product
 from app.models.subscription import BillingInterval, Plan, Subscription, SubscriptionStatus
 from app.models.user import User, UserRole
@@ -157,6 +158,14 @@ async def _org_out(org: Organization, session: AsyncSession) -> AdminOrgOut:
     active_product_count = await session.scalar(
         select(func.count(Product.id)).where(Product.org_id == org.id, Product.is_active == True)  # noqa: E712
     ) or 0
+    last_sale_at = await session.scalar(select(func.max(Order.created_at)).where(Order.org_id == org.id))
+    overdue_invoices = await session.scalar(
+        select(func.count(SubscriptionInvoice.id)).where(
+            SubscriptionInvoice.organization_id == org.id,
+            (SubscriptionInvoice.status == InvoiceStatus.OVERDUE)
+            | ((SubscriptionInvoice.status == InvoiceStatus.OPEN) & (SubscriptionInvoice.due_date < datetime.now(timezone.utc))),
+        )
+    ) or 0
     return AdminOrgOut(
         id=str(org.id),
         name=org.name,
@@ -174,6 +183,8 @@ async def _org_out(org: Organization, session: AsyncSession) -> AdminOrgOut:
         max_branches=org.max_branches,
         max_users=org.max_users,
         max_products=org.max_products,
+        last_sale_at=last_sale_at,
+        overdue_invoices=overdue_invoices,
     )
 
 
