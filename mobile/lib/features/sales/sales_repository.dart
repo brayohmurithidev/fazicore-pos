@@ -50,6 +50,8 @@ class Order {
   final num discountAmount;
   final num total;
   final String? cashierName;
+  final String? creditCustomerName;
+  final num amountPaid;
   final String? notes;
   final DateTime createdAt;
   final List<OrderItem> items;
@@ -65,10 +67,16 @@ class Order {
     required this.discountAmount,
     required this.total,
     this.cashierName,
+    this.creditCustomerName,
+    this.amountPaid = 0,
     this.notes,
     required this.createdAt,
     required this.items,
   });
+
+  /// Sold on credit and not fully paid yet.
+  bool get owesMoney => paymentMethod == 'credit' && !isVoided && amountPaid + 0.005 < total;
+  bool get hasReturns => items.any((i) => i.returnedQuantity > 0);
 
   bool get isVoided => status == 'voided' || status == 'cancelled' || status == 'refunded';
 
@@ -83,6 +91,8 @@ class Order {
         discountAmount: (j['discount_amount'] ?? 0) as num,
         total: (j['total'] ?? 0) as num,
         cashierName: j['cashier_name'] as String?,
+        creditCustomerName: j['credit_customer_name'] as String?,
+        amountPaid: (j['amount_paid'] ?? 0) as num,
         notes: j['notes'] as String?,
         createdAt: DateTime.parse(j['created_at'] as String).toLocal(),
         items: ((j['items'] ?? []) as List)

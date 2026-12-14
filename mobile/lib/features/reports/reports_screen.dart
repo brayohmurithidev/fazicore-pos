@@ -8,6 +8,7 @@ import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/mpesa_logo.dart';
 import '../alerts/alerts.dart';
+import '../auth/permissions.dart';
 import 'reports_repository.dart';
 import '../../core/qty.dart';
 
@@ -53,6 +54,11 @@ class ReportsScreen extends ConsumerWidget {
                   _BestSellingCard(products: d.topProducts),
                   const SizedBox(height: 16),
                   _PaymentCard(payments: d.payments),
+                  if (d.byHour.any((v) => v > 0)) ...[const SizedBox(height: 16), _HourCard(byHour: d.byHour)],
+                  if (ref.watch(capsProvider).canSeeManagerReports && d.byCashier.length > 1) ...[
+                    const SizedBox(height: 16),
+                    _CashierCard(rows: d.byCashier),
+                  ],
                 ],
               ),
             ),
@@ -142,6 +148,7 @@ class _SummaryCard extends StatelessWidget {
               _stat('Discount', kes(d.totalDiscount)),
               _stat('Voids', d.voidAmount > 0 ? kes(d.voidAmount) : '${d.totalVoids}',
                   warn: d.totalVoids > 0),
+              _stat('Refunded', kes(d.refundedAmount), warn: d.refundedAmount > 0),
             ],
           ),
         ],
@@ -277,6 +284,73 @@ class _BestSellingCard extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HourCard extends StatelessWidget {
+  final List<num> byHour;
+  const _HourCard({required this.byHour});
+
+  @override
+  Widget build(BuildContext context) {
+    final first = byHour.indexWhere((v) => v > 0);
+    final last = byHour.lastIndexWhere((v) => v > 0);
+    final from = first.clamp(0, 23);
+    final to = last.clamp(from, 23);
+    final maxV = byHour.fold<num>(0, (m, v) => v > m ? v : m);
+    String h(int i) => DateFormat('h a').format(DateTime(2000, 1, 1, i));
+    return _CardShell(
+      title: 'Sales by hour',
+      child: Column(
+        children: [
+          for (var i = from; i <= to; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                SizedBox(width: 48, child: Text(h(i), style: const TextStyle(color: Colors.grey, fontSize: 12))),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: maxV == 0 ? 0 : (byHour[i] / maxV).toDouble(),
+                      minHeight: 8,
+                      backgroundColor: Colors.grey.shade200,
+                      valueColor: const AlwaysStoppedAnimation(AppColors.brand),
+                    ),
+                  ),
+                ),
+                SizedBox(width: 80, child: Text(byHour[i] > 0 ? kes(byHour[i]) : '', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+              ]),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CashierCard extends StatelessWidget {
+  final List<({String name, int count, num total})> rows;
+  const _CashierCard({required this.rows});
+
+  @override
+  Widget build(BuildContext context) {
+    return _CardShell(
+      title: 'Sales by person',
+      child: Column(
+        children: [
+          for (final r in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(children: [
+                Expanded(child: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600))),
+                Text('${r.count} sale${r.count == 1 ? '' : 's'}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                const SizedBox(width: 12),
+                Text(kes(r.total), style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
             ),
         ],
       ),
