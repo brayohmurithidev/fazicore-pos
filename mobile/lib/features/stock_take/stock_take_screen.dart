@@ -8,6 +8,7 @@ import '../../core/format.dart';
 import '../../core/qty.dart';
 import '../sync/outbox.dart';
 import 'stock_take_repository.dart';
+import '../sync/sync_engine.dart';
 
 /// List of stock takes with a button to start one.
 class StockTakeScreen extends ConsumerStatefulWidget {
@@ -168,6 +169,7 @@ class _StockTakeDetailScreenState extends ConsumerState<StockTakeDetailScreen> {
     setState(() => _busy = false);
     if (ok) {
       ref.invalidate(stockCountsProvider);
+      ref.read(syncControllerProvider.notifier).syncNow(); // keep Sell and Products fresh
       context.pop();
     }
   }

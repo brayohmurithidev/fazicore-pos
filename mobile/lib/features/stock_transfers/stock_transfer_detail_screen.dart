@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/format.dart';
 import 'stock_transfers_repository.dart';
 import '../../core/qty.dart';
+import '../sync/sync_engine.dart';
 
 const _statusLabels = {
   'initiated': 'Initiated',
@@ -135,6 +136,7 @@ class _ActionButtonsState extends ConsumerState<_ActionButtons> {
     try {
       await transferAction(widget.ref, widget.transfer.id, action);
       widget.ref.invalidate(stockTransfersProvider);
+      widget.ref.read(syncControllerProvider.notifier).syncNow(); // keep Sell and Products fresh
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Transfer updated')));

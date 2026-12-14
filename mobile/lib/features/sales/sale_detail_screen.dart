@@ -8,6 +8,7 @@ import 'sales_repository.dart';
 import 'sales_screen.dart' show PaymentChip;
 import '../../core/qty.dart';
 import '../auth/auth_controller.dart';
+import '../sync/sync_engine.dart';
 
 class SaleDetailScreen extends ConsumerWidget {
   final int orderId;
@@ -187,6 +188,7 @@ class _ReturnSheetState extends ConsumerState<_ReturnSheet> {
         restock: _restock,
         pin: _pin.text.trim(),
       );
+      ref.read(syncControllerProvider.notifier).syncNow(); // restocked items show on Sell
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {

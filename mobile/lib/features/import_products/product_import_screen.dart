@@ -11,6 +11,7 @@ import '../../core/format.dart';
 import '../../core/providers.dart';
 import '../manage/manage_repository.dart';
 import '../products/products_repository.dart';
+import '../sync/sync_engine.dart';
 
 /// Columns (same file as the desktop import):
 /// name, price, description, sku, barcode, category, cost, unit, vat_rate, min_stock,
@@ -291,6 +292,7 @@ class _ProductImportScreenState extends ConsumerState<ProductImportScreen> {
     }
     ref.invalidate(productsProvider);
     ref.invalidate(categoriesProvider);
+    ref.read(syncControllerProvider.notifier).syncNow(); // keep Sell and Products fresh
     if (!mounted) return;
     setState(() => _busy = false);
     await showDialog<void>(

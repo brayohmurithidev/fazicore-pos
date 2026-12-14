@@ -111,8 +111,13 @@ class SyncController extends StateNotifier<SyncState> {
   }
 
   /// Push queued sales, then pull catalog + customers. Safe to call repeatedly.
+  bool _again = false;
+
   Future<void> syncNow() async {
-    if (state.isSyncing) return;
+    if (state.isSyncing) {
+      _again = true; // something changed while a sync was running: go once more when it ends
+      return;
+    }
     state = state.copyWith(isSyncing: true, clearError: true);
     String? error;
     try {
@@ -136,6 +141,10 @@ class SyncController extends StateNotifier<SyncState> {
     }
     await refreshStatus();
     state = state.copyWith(isSyncing: false, lastError: error);
+    if (_again) {
+      _again = false;
+      await syncNow();
+    }
   }
 
   // ── Push ──────────────────────────────────────────────────────────────────
