@@ -58,7 +58,7 @@ export function LicenceGate({ children }: { children: React.ReactNode }) {
               onChange={(e) => setCode(e.target.value)}
               rows={4}
               className="w-full text-xs font-mono border border-gray-200 rounded-md px-2 py-2"
-              placeholder="Paste the activation code here"
+              placeholder="Paste the activation code here (starts with FZ-)"
             />
           </div>
           {!status.ok && status.reason && <div className="text-sm text-red-600">{status.reason}</div>}

@@ -75,3 +75,45 @@ def test_cli_issue_and_verify(tmp_path, capsys):
     code = capsys.readouterr().out.strip()
     assert main(["verify", "--public", PUB, "--licence", code]) == 0
     assert main(["verify", "--public", PUB, "--licence", code + "x"]) == 1
+
+
+FP = "a1b2c3d4e5f60718293a"  # the 20-character fingerprint the apps produce
+
+
+def test_short_request_code_is_readable_and_round_trips():
+    code = make_request_code(FP, "windows")
+    assert code.startswith("FZW-") and len(code) == 4 + 16 + 3 and code == code.upper()
+    assert read_request_code(code)["fp"] == FP
+    # typed sloppily: lowercase, spaces instead of dashes, O for 0
+    sloppy = code.lower().replace("-", " ").replace("0", "o")
+    assert read_request_code(sloppy)["fp"] == FP
+    assert read_request_code(make_request_code(FP, "android"))["platform"] == "android"
+
+
+def test_compact_licence_round_trip_and_checks():
+    text = _lic(fingerprint=FP, business="Mama Njeri Shop")
+    assert text.startswith("FZ-") and text == text.upper() and "." not in text
+    lic = verify(PUB, text, fingerprint=FP, platform="windows")
+    assert (lic.business, lic.id, lic.updates_until, lic.issued) == ("Mama Njeri Shop", "FZ-0001", date(2027, 12, 1), date(2026, 12, 1))
+    # reading it back from a WhatsApp message: lowercase, line breaks, extra spaces
+    messy = " " + text.lower().replace("-", "\n") + " "
+    assert verify(PUB, messy, fingerprint=FP).business == "Mama Njeri Shop"
+    with pytest.raises(LicenceError, match="different computer"):
+        verify(PUB, text, fingerprint="0" * 20)
+    with pytest.raises(LicenceError):
+        verify(PUB, text[:20] + ("2" if text[20] != "2" else "3") + text[21:])
+    with pytest.raises(LicenceError, match="not issued"):
+        verify(generate_keypair()[1], text)
+
+
+def test_compact_licence_keeps_non_english_business_names():
+    lic = verify(PUB, _lic(fingerprint=FP, business="Café Ya Wanjiku"))
+    assert lic.business == "Café Ya Wanjiku"
+
+
+def test_cli_issue_accepts_the_short_request_code(tmp_path, capsys):
+    key = tmp_path / "k.txt"
+    key.write_text(PRIV)
+    assert main(["issue", "--key-file", str(key), "--business", "Shop", "--request", make_request_code(FP, "windows"), "--id", "L1"]) == 0
+    out = capsys.readouterr().out.strip()
+    assert verify(PUB, out, fingerprint=FP).business == "Shop"
