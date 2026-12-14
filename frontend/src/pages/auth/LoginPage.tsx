@@ -9,6 +9,8 @@ import { useOfflineAuthStore, type CachedRosterUser } from '@/stores/offlineAuth
 import { hashPin } from '@/lib/pinHash'
 import { useOrgUsers, usePinLogin, useClockIn } from '@/lib/queries'
 import { isLocalMode } from '@/lib/local-mode'
+import { LocalForgotPinDialog } from '@/components/auth/LocalForgotPinDialog'
+import { lockMinutesLeft, recordWrongPin, clearWrongPins } from '@/lib/pinLock'
 import { ForgotPinDialog } from '@/components/auth/ForgotPinDialog'
 import { localCountUsers, localGetUsers, localVerifyPin, localCreateUser, localSetSetting } from '@/lib/local-commands'
 import type { LocalUser } from '@/lib/local-commands'
@@ -161,6 +163,8 @@ function LocalLoginPage() {
   const [shakeKey, setShakeKey] = useState(0)
   const [error, setError] = useState('')
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null)
+  const [lockMsg, setLockMsg] = useState('')
+  const [forgotOpen, setForgotOpen] = useState(false)
   const { login, setClockedIn } = useAuthStore()
   const clockIn = useClockIn()
   const navigate = useNavigate()
@@ -185,8 +189,16 @@ function LocalLoginPage() {
     setPin(next)
     if (next.length < 4) return
 
+    const left = await lockMinutesLeft(selectedUser.id)
+    if (left > 0) {
+      setPin('')
+      setLockMsg(`Too many wrong PINs. Try again in ${left} minute${left === 1 ? '' : 's'}.`)
+      setPinLocked(true)
+      return
+    }
     const verified = await localVerifyPin(selectedUser.id, next)
     if (verified) {
+      void clearWrongPins(selectedUser.id).catch(() => {})
       // the audit trail names whoever is signed in
       void localSetSetting('audit_actor', `${verified.id}|${verified.name}`).catch(() => {})
       const user: User = {
@@ -206,17 +218,16 @@ function LocalLoginPage() {
         })
       }, 200)
     } else if (next.length >= 4) {
+      const rem = await recordWrongPin(selectedUser.id)
       setTimeout(() => {
         setPin('')
-        const attempts = pinAttempts + 1
-        setPinAttempts(attempts)
         setShakeKey((k) => k + 1)
-        if (attempts >= MAX_ATTEMPTS) {
+        if (rem === 0) {
+          setLockMsg('Too many wrong PINs. Try again in 15 minutes.')
           setPinLocked(true)
           setError('')
         } else {
-          const rem = MAX_ATTEMPTS - attempts
-          setError(`Incorrect PIN · ${rem} attempt${rem === 1 ? '' : 's'} remaining`)
+          setError(`Wrong PIN. ${rem} ${rem === 1 ? 'try' : 'tries'} left.`)
         }
       }, 300)
     }
@@ -266,10 +277,11 @@ function LocalLoginPage() {
                   <Lock size={24} className="text-red-500" />
                 </div>
                 <div className="font-bold text-lg text-gray-900 mb-2">Account Locked</div>
-                <div className="text-sm text-gray-500 mb-7">Too many failed attempts. Try again.</div>
-                <button onClick={() => { setPinAttempts(0); setPinLocked(false); setSelectedUser(null) }} className="w-full py-3 px-4 bg-amber-500 text-white text-sm font-semibold rounded-xl hover:bg-amber-600 transition-colors">
+                <div className="text-sm text-gray-500 mb-7">{lockMsg || 'Too many failed attempts. Try again later.'}</div>
+                <button onClick={() => { setPinAttempts(0); setPinLocked(false); setLockMsg(''); setSelectedUser(null) }} className="w-full py-3 px-4 bg-amber-500 text-white text-sm font-semibold rounded-xl hover:bg-amber-600 transition-colors">
                   Back to users
                 </button>
+                <button onClick={() => setForgotOpen(true)} className="block mx-auto mt-4 text-xs font-semibold text-amber-600 hover:text-amber-700">Forgot PIN?</button>
               </div>
             ) : (
               <>
@@ -302,11 +314,20 @@ function LocalLoginPage() {
                   )}
                 </div>
                 <p className="hidden md:block text-[12px] text-gray-400 text-center mt-3">Type your PIN using the keyboard</p>
+                <button onClick={() => setForgotOpen(true)} className="block mx-auto mt-3 text-xs font-semibold text-amber-600 hover:text-amber-700">Forgot PIN?</button>
               </>
             )}
           </div>
         </div>
         <p className="text-xs text-gray-300 mt-8">Standalone mode · No internet required</p>
+        {forgotOpen && (
+          <LocalForgotPinDialog
+            userId={Number(selectedUser.id)}
+            isAdmin={selectedUser.role === 'admin'}
+            onClose={() => setForgotOpen(false)}
+            onDone={() => { setForgotOpen(false); setPin(''); setError(''); setPinLocked(false); setLockMsg('') }}
+          />
+        )}
       </div>
     )
   }

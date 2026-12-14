@@ -3,13 +3,14 @@
   python -m app.scripts.licence keygen
   python -m app.scripts.licence issue --key-file priv.txt --business "Mama Njeri Shop" \\
       --request <code from the customer's device> --months 12 --id FZ-0001
+  python -m app.scripts.licence reset --key-file priv.txt --request <FZR code the owner shows you>
   python -m app.scripts.licence verify --public <pub> --licence <activation code>
 """
 import argparse
 import sys
 from datetime import date
 
-from app.licensing import LicenceError, generate_keypair, issue, read_request_code, verify
+from app.licensing import LicenceError, generate_keypair, issue, make_reset_code, read_request_code, verify
 
 
 def _add_months(d: date, months: int) -> date:
@@ -29,6 +30,9 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--request", required=True)
     i.add_argument("--months", type=int, default=12)
     i.add_argument("--id", required=True)
+    r = sub.add_parser("reset")
+    r.add_argument("--key-file", required=True)
+    r.add_argument("--request", required=True)
     v = sub.add_parser("verify")
     v.add_argument("--public", required=True)
     v.add_argument("--licence", required=True)
@@ -43,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
         priv = open(a.key_file).read().strip()
         print(issue(priv, business=a.business, fingerprint=req["fp"], platform=req["platform"],
                     updates_until=_add_months(date.today(), a.months), licence_id=a.id))
+    elif a.cmd == "reset":
+        print(make_reset_code(open(a.key_file).read().strip(), a.request))
     else:
         try:
             lic = verify(a.public, a.licence)

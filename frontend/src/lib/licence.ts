@@ -6,7 +6,7 @@ import { isCompactLicence, parseCompactLicence, shortRequestCode } from '@/lib/l
 // by Fazilabs with Ed25519 (see backend/app/licensing). The app holds only the public key, so a
 // licence can be checked with no internet. It is tied to this computer.
 
-const PUBLIC_KEY = (import.meta.env.VITE_LICENCE_PUBLIC_KEY as string | undefined) ?? ''
+export const LICENCE_PUBLIC_KEY = (import.meta.env.VITE_LICENCE_PUBLIC_KEY as string | undefined) ?? ''
 const BUILD_DATE = (import.meta.env.VITE_BUILD_DATE as string | undefined) ?? ''
 const STORE_KEY = 'fazi-licence'
 
@@ -32,7 +32,7 @@ export type LicenceStatus =
   | { ok: false; reason: string }
 
 export async function checkLicence(code: string): Promise<LicenceStatus> {
-  if (!PUBLIC_KEY) return { ok: false, reason: 'This build has no licence key set.' }
+  if (!LICENCE_PUBLIC_KEY) return { ok: false, reason: 'This build has no licence key set.' }
   let body: Uint8Array
   let sig: Uint8Array
   let compact: ReturnType<typeof parseCompactLicence> | null = null
@@ -51,7 +51,7 @@ export async function checkLicence(code: string): Promise<LicenceStatus> {
   }
   let valid = false
   try {
-    valid = await verifyAsync(sig, body, b64d(PUBLIC_KEY))
+    valid = await verifyAsync(sig, body, b64d(LICENCE_PUBLIC_KEY))
   } catch {
     valid = false
   }
