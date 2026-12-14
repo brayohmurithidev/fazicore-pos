@@ -32,5 +32,10 @@ class User(Base, TimestampMixin):
     branch: Mapped["Branch | None"] = relationship("Branch", back_populates="users")
 
     @property
+    def branch_closed(self) -> bool:
+        """True when this person works at a branch the owner has closed."""
+        return self.branch is not None and not self.branch.is_active
+
+    @property
     def branch_name(self) -> str | None:
         return self.branch.name if self.branch else None

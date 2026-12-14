@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_session
 from app.core.deps import get_current_active_user
+from app.core.branch_scope import seat_count
 from app.core.features import FEATURE_CATALOG, resolve_flags
 from app.models.branch import Branch
 from app.models.invoice import SubscriptionInvoice
@@ -89,9 +90,7 @@ async def get_org_info(
     if not org:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
 
-    user_count = await session.scalar(
-        select(func.count(User.id)).where(User.org_id == org.id, User.is_active == True)
-    ) or 0
+    user_count = await seat_count(session, org.id)
     branch_count = await session.scalar(
         select(func.count(Branch.id)).where(Branch.org_id == org.id, Branch.is_active == True)
     ) or 0
@@ -143,9 +142,7 @@ async def update_org_settings(
     await session.commit()
     await session.refresh(org)
 
-    user_count = await session.scalar(
-        select(func.count(User.id)).where(User.org_id == org.id, User.is_active == True)
-    ) or 0
+    user_count = await seat_count(session, org.id)
     branch_count = await session.scalar(
         select(func.count(Branch.id)).where(Branch.org_id == org.id, Branch.is_active == True)
     ) or 0
@@ -210,9 +207,7 @@ async def get_subscription(
     if not org:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
 
-    user_count = await session.scalar(
-        select(func.count(User.id)).where(User.org_id == org.id, User.is_active == True)
-    ) or 0
+    user_count = await seat_count(session, org.id)
     branch_count = await session.scalar(
         select(func.count(Branch.id)).where(Branch.org_id == org.id, Branch.is_active == True)
     ) or 0

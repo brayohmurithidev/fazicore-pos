@@ -4014,7 +4014,6 @@ export function InventoryPage() {
   const hasSupplierMgmt = useFeature('supplier_management')
   const [tab, setTab] = useState<Tab>('products')
   const selectedBranchId = useBranchStore((s) => s.branchId)
-  const setSelectedBranchId = useBranchStore((s) => s.setBranchId)
 
   // Admins can pick a branch or view all; others are server-scoped to their branch
   const effectiveBranchId = isAdmin ? (selectedBranchId ?? undefined) : undefined
@@ -4077,26 +4076,6 @@ export function InventoryPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          {isAdmin && rawBranches.length > 0 && (
-            <Select
-              value={selectedBranchId ? String(selectedBranchId) : '__all__'}
-              onValueChange={(v) => setSelectedBranchId(v === '__all__' ? null : Number(v))}
-            >
-              <SelectTrigger className="w-44 h-8 text-xs">
-                <span>
-                  {selectedBranchId
-                    ? (rawBranches.find((b) => b.id === selectedBranchId)?.name ?? String(selectedBranchId))
-                    : 'All branches'}
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All branches</SelectItem>
-                {rawBranches.map((b) => (
-                  <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
           {orgInfo && <span className="text-xs text-gray-400">{activeProducts.length}/{orgInfo.max_products === null ? '∞' : orgInfo.max_products} products</span>}
         </div>
       </div>

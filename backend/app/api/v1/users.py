@@ -3,9 +3,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
-from app.core.branch_scope import scoped_branch
+from app.core.branch_scope import limit_error, scoped_branch, seat_count
 from app.core.deps import get_current_active_user, require_roles
 from app.core.security import hash_password
+from app.models.branch import Branch
 from app.models.organization import Organization
 from app.models.user import User, UserRole
 from app.repositories.user import UserRepository
@@ -34,17 +35,9 @@ async def create_user(
     repo = UserRepository(session)
     org = await session.get(Organization, current_user.org_id)
     if org:
-        user_count = await session.scalar(
-            select(func.count(User.id)).where(
-                User.org_id == current_user.org_id, User.is_active == True  # noqa: E712
-            )
-        ) or 0
+        user_count = await seat_count(session, current_user.org_id)
         if org.max_users is not None and user_count >= org.max_users:
-            raise HTTPException(
-                status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail={"code": "limit_exceeded", "resource": "users",
-                        "current": user_count, "max": org.max_users},
-            )
+            raise limit_error("users", user_count, org.max_users)
     user_data = data.model_dump(exclude={"pin"})
     user_data["org_id"] = current_user.org_id
     user_data["pin_hash"] = hash_password(data.pin)
@@ -83,6 +76,18 @@ async def update_me(
 ) -> UserOut:
     repo = UserRepository(session)
     update_dict = data.model_dump(exclude_unset=True)
+    # Bringing someone back (or moving them to an open branch) takes a plan slot again.
+    if "is_active" in update_dict or "branch_id" in update_dict:
+        new_active = update_dict.get("is_active", user.is_active)
+        new_branch_id = update_dict.get("branch_id", user.branch_id)
+        new_branch = await session.get(Branch, new_branch_id) if new_branch_id else None
+        takes_seat = new_active and (new_branch is None or new_branch.is_active)
+        had_seat = user.is_active and not user.branch_closed
+        org = await session.get(Organization, current_user.org_id)
+        if takes_seat and not had_seat and org and org.max_users is not None:
+            used = await seat_count(session, current_user.org_id)
+            if used >= org.max_users:
+                raise limit_error("users", used, org.max_users)
     if "pin" in update_dict:
         update_dict["pin_hash"] = hash_password(update_dict.pop("pin"))
     for field, value in update_dict.items():
