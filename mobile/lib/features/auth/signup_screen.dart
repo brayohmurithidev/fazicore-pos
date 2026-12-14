@@ -193,6 +193,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           controller: _phone,
           autofocus: true,
           keyboardType: TextInputType.phone,
+          onChanged: (_) => setState(() {}), // enable Send code as soon as the number is long enough
           decoration: const InputDecoration(
               labelText: 'Phone number', hintText: '07XX XXX XXX', border: OutlineInputBorder()),
           onSubmitted: (_) => _phone.text.trim().length >= 9 && !_busy ? _sendCode() : null,
