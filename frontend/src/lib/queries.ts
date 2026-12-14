@@ -301,11 +301,12 @@ export function useSetOpeningFloat() {
 }
 
 export function useAttendanceList(forDate?: string) {
+  const branchId = useActiveBranchId()
   return useQuery<ApiAttendance[]>({
-    queryKey: ['attendance', forDate],
+    queryKey: ['attendance', forDate, branchId],
     queryFn: () => isLocalMode
       ? localGetShifts(forDate).then((l) => l.map(fromLocalShift))
-      : api.get('/attendance/', { params: forDate ? { for_date: forDate } : undefined }).then((r) => r.data),
+      : api.get('/attendance/', { params: { ...(forDate ? { for_date: forDate } : {}), ...(branchId ? { branch_id: branchId } : {}) } }).then((r) => r.data),
     staleTime: 30_000,
   })
 }
@@ -1905,7 +1906,8 @@ export function useInventoryAging(branchIdArg?: number) {
 
 const expCacheKey = () => `fazi-expenses-cache:${useAuthStore.getState().orgSlug ?? ''}`
 
-export function useExpenditures(params?: { date_from?: string; date_to?: string; category?: string; branch_id?: number }) {
+export function useExpenditures(rawParams?: { date_from?: string; date_to?: string; category?: string; branch_id?: number }) {
+  const params = withActiveBranch(rawParams ?? {})
   const pendingOps = useOutboxStore((st) => st.ops)
   const q = useQuery<ApiExpenditure[]>({
     queryKey: ['expenditures', params],
@@ -1947,7 +1949,8 @@ export function useExpenditures(params?: { date_from?: string; date_to?: string;
   return { ...q, data } as typeof q
 }
 
-export function useExpenditureSummary(params?: { date_from?: string; date_to?: string }) {
+export function useExpenditureSummary(rawParams?: { date_from?: string; date_to?: string; branch_id?: number }) {
+  const params = withActiveBranch(rawParams ?? {})
   return useQuery<ApiExpenditureSummary>({
     queryKey: ['expenditures-summary', params],
     queryFn: async () => {
@@ -1966,11 +1969,15 @@ export function useExpenditureSummary(params?: { date_from?: string; date_to?: s
 
 export function useCreateExpenditure() {
   const qc = useQueryClient()
+  const activeBranch = useActiveBranchId()
   return useMutation({
-    mutationFn: (data: { category: string; amount: number; description?: string; date: string; branch_id?: number; from_till?: boolean }) =>
-      isLocalMode
+    mutationFn: (input: { category: string; amount: number; description?: string; date: string; branch_id?: number; from_till?: boolean }) => {
+      // a new expense belongs to the branch picked in the top bar
+      const data = input.branch_id == null && activeBranch != null ? { ...input, branch_id: activeBranch } : input
+      return isLocalMode
         ? localCreateExpense(data.category, data.amount, data.description ?? null, data.date, Number(useAuthStore.getState().user?.id ?? 0) || null, data.from_till ?? false)
-        : orQueue('expense.create', data, () => api.post('/expenditures/', data).then((r) => r.data)),
+        : orQueue('expense.create', data, () => api.post('/expenditures/', data).then((r) => r.data))
+    },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['expenditures'] }); qc.invalidateQueries({ queryKey: ['expenditures-summary'] }); qc.invalidateQueries({ queryKey: ['report-shift'] }) },
   })
 }

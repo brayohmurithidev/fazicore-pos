@@ -91,9 +91,10 @@ async def get_status(
 @router.get("/", response_model=list[AttendanceOut])
 async def list_attendance(
     for_date: date | None = None,
+    branch_id: int | None = None,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> list[AttendanceOut]:
     repo = AttendanceRepository(session)
-    records = await repo.get_by_org(current_user.org_id, for_date, scoped_branch(current_user, None))
+    records = await repo.get_by_org(current_user.org_id, for_date, scoped_branch(current_user, branch_id))
     return [_out(r) for r in records]
