@@ -93,17 +93,23 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                   ],
                 ),
                 data: (records) {
-                  final active = records.where((r) => r.isActive).toList();
-                  final completed = records.where((r) => !r.isActive).toList();
-
-                  final totalDuration = completed.fold<Duration>(
+                  // one card per person, their shifts inside it
+                  final byUser = <int, List<AttendanceRecord>>{};
+                  for (final r in records) {
+                    byUser.putIfAbsent(r.userId, () => []).add(r);
+                  }
+                  final people = byUser.values.toList()
+                    ..sort((x, y) {
+                      final ax = x.any((r) => r.isActive) ? 0 : 1;
+                      final ay = y.any((r) => r.isActive) ? 0 : 1;
+                      if (ax != ay) return ax - ay;
+                      return (x.first.userName ?? '').compareTo(y.first.userName ?? '');
+                    });
+                  final activeCount = people.where((p) => p.any((r) => r.isActive)).length;
+                  final totalDuration = records.fold<Duration>(
                     Duration.zero,
                     (sum, r) => sum + (r.duration ?? Duration.zero),
                   );
-                  final avgDuration = completed.isEmpty
-                      ? null
-                      : Duration(
-                          milliseconds: totalDuration.inMilliseconds ~/ completed.length);
 
                   return ListView(
                     padding: const EdgeInsets.all(16),
@@ -115,18 +121,18 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                           child: Row(
                             children: [
                               _StatCell(
-                                label: 'Total shifts',
-                                value: records.length.toString(),
+                                label: 'People',
+                                value: people.length.toString(),
                               ),
                               _StatCell(
                                 label: 'Active now',
-                                value: active.length.toString(),
-                                highlight: active.isNotEmpty,
+                                value: activeCount.toString(),
+                                highlight: activeCount > 0,
                               ),
                               _StatCell(
-                                label: 'Avg duration',
-                                value: avgDuration != null
-                                    ? _formatDuration(avgDuration)
+                                label: 'Hours worked',
+                                value: totalDuration > Duration.zero
+                                    ? _formatDuration(totalDuration)
                                     : '—',
                               ),
                             ],
@@ -135,27 +141,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      if (active.isNotEmpty) ...[
-                        const Text('Active Shifts',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                                color: Colors.grey)),
-                        const SizedBox(height: 8),
-                        for (final r in active) _ShiftCard(record: r, isActive: true),
-                        const SizedBox(height: 16),
-                      ],
-
-                      if (completed.isNotEmpty) ...[
-                        const Text('Completed Shifts',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                                color: Colors.grey)),
-                        const SizedBox(height: 8),
-                        for (final r in completed)
-                          _ShiftCard(record: r, isActive: false),
-                      ],
+                      for (final shifts in people) _PersonCard(shifts: shifts),
 
                       if (records.isEmpty)
                         const Padding(
@@ -210,10 +196,55 @@ class _StatCell extends StatelessWidget {
   }
 }
 
+class _PersonCard extends StatelessWidget {
+  final List<AttendanceRecord> shifts;
+  const _PersonCard({required this.shifts});
+
+  @override
+  Widget build(BuildContext context) {
+    final sorted = [...shifts]..sort((a, b) => a.clockIn.compareTo(b.clockIn));
+    final name = sorted.first.userName ?? 'User #${sorted.first.userId}';
+    final active = sorted.any((r) => r.isActive);
+    final total = sorted.fold<Duration>(Duration.zero, (s, r) => s + (r.duration ?? Duration.zero));
+    final hrs = total.inHours;
+    final mins = total.inMinutes.remainder(60);
+    final worked = total == Duration.zero ? (active ? 'Active' : '0m') : (hrs == 0 ? '${mins}m' : '${hrs}h ${mins}m');
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        shape: const Border(),
+        collapsedShape: const Border(),
+        leading: CircleAvatar(
+          backgroundColor: active ? Colors.green.withValues(alpha: 0.15) : Colors.grey.withValues(alpha: 0.15),
+          child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
+              style: TextStyle(fontWeight: FontWeight.bold, color: active ? Colors.green : Colors.grey.shade700)),
+        ),
+        title: Row(
+          children: [
+            Flexible(child: Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15), overflow: TextOverflow.ellipsis)),
+            if (active) ...[
+              const SizedBox(width: 8),
+              const Text('Active', style: TextStyle(color: Colors.green, fontSize: 12, fontWeight: FontWeight.w600)),
+            ],
+          ],
+        ),
+        subtitle: Text('${sorted.length} ${sorted.length == 1 ? 'shift' : 'shifts'} · $worked',
+            style: const TextStyle(fontSize: 12, color: Colors.grey)),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+        children: [
+          for (final r in sorted) _ShiftCard(record: r, isActive: r.isActive, showName: false),
+        ],
+      ),
+    );
+  }
+}
+
 class _ShiftCard extends StatelessWidget {
   final AttendanceRecord record;
   final bool isActive;
-  const _ShiftCard({required this.record, required this.isActive});
+  final bool showName;
+  const _ShiftCard({required this.record, required this.isActive, this.showName = true});
 
   String _formatTime(DateTime dt) => DateFormat('h:mm a').format(dt);
 
@@ -246,12 +277,15 @@ class _ShiftCard extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                   ),
-                Expanded(
-                  child: Text(
-                    record.userName ?? 'User #${record.userId}',
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-                  ),
-                ),
+                if (showName)
+                  Expanded(
+                    child: Text(
+                      record.userName ?? 'User #${record.userId}',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                    ),
+                  )
+                else
+                  const Spacer(),
                 if (isActive)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

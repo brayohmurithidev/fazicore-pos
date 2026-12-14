@@ -37,14 +37,31 @@ function Row({ label, value, strong, tone }: { label: string; value: string; str
   )
 }
 
-function ShiftCard({ record, report }: { record: ApiAttendance; report?: ApiShiftReport }) {
+const shiftMins = (r: ApiAttendance) =>
+  r.clock_out ? Math.max(0, Math.round((new Date(r.clock_out).getTime() - new Date(r.clock_in).getTime()) / 60000)) : 0
+
+function fmtMins(mins: number): string {
+  if (mins < 60) return `${mins}m`
+  const h = Math.floor(mins / 60)
+  const m = mins % 60
+  return m > 0 ? `${h}h ${m}m` : `${h}h`
+}
+
+type PersonDay = { userId: number; name: string; shifts: ApiAttendance[]; active: boolean }
+
+/** One card per person for the day; their shifts sit inside it. */
+function PersonCard({ person, reports }: { person: PersonDay; reports: ApiShiftReport[] }) {
   const [open, setOpen] = useState(false)
-  const active = !record.clock_out
-  const duration = shiftDuration(record.clock_in, record.clock_out)
-  const float = report?.opening_float ?? record.opening_float
-  const counted = report?.closing_cash ?? record.closing_cash
-  const notes = report?.shift_notes ?? record.shift_notes
-  const variance = report?.variance
+  const shifts = [...person.shifts].sort((a, b) => a.clock_in.localeCompare(b.clock_in))
+  const mins = shifts.reduce((s, r) => s + shiftMins(r), 0)
+  const reportFor = (id: number) => reports.find((x) => x.attendance_id === id)
+  const mine = shifts.map((r) => reportFor(r.id)).filter((x): x is ApiShiftReport => !!x)
+  const salesCount = mine.reduce((s, r) => s + r.sales_count, 0)
+  const salesTotal = mine.reduce((s, r) => s + r.sales_total, 0)
+  const cash = mine.reduce((s, r) => s + r.cash_sales, 0)
+  const mpesa = mine.reduce((s, r) => s + r.mpesa_sales, 0)
+  const first = shifts[0]
+  const last = shifts[shifts.length - 1]
 
   return (
     <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
@@ -56,91 +73,92 @@ function ShiftCard({ record, report }: { record: ApiAttendance; report?: ApiShif
       >
         <div className={cn(
           'w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-sm font-bold',
-          active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
+          person.active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
         )}>
-          {record.user_name ? record.user_name.charAt(0).toUpperCase() : <User size={16} />}
+          {person.name ? person.name.charAt(0).toUpperCase() : <User size={16} />}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-sm text-gray-900 truncate">{record.user_name ?? `User #${record.user_id}`}</span>
-            {active && (
+            <span className="font-semibold text-sm text-gray-900 truncate">{person.name}</span>
+            {person.active && (
               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-green-700 bg-green-50 px-1.5 py-0.5 rounded-full shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />Clocked In
               </span>
             )}
           </div>
           <div className="text-xs text-gray-500 mt-0.5">
-            {fmtTime(record.clock_in)} – {record.clock_out ? fmtTime(record.clock_out) : 'now'}
+            {shifts.length} {shifts.length === 1 ? 'shift' : 'shifts'} · {fmtTime(first.clock_in)} – {last.clock_out ? fmtTime(last.clock_out) : 'now'}
+            {salesCount > 0 && <> · {salesCount} sales, {fmtKES(salesTotal)}</>}
           </div>
         </div>
         <div className="text-right shrink-0">
-          <div className={cn('text-base font-bold', active ? 'text-green-700' : 'text-gray-900')}>{duration}</div>
-          <div className="text-[10px] text-gray-400 uppercase tracking-wide">Duration</div>
+          <div className={cn('text-base font-bold', person.active ? 'text-green-700' : 'text-gray-900')}>
+            {mins > 0 ? fmtMins(mins) : person.active ? 'Active' : '0m'}
+          </div>
+          <div className="text-[10px] text-gray-400 uppercase tracking-wide">Time worked</div>
         </div>
         <ChevronDown size={16} className={cn('text-gray-400 shrink-0 transition-transform', open && 'rotate-180')} />
       </button>
 
       {open && (
-        <div className="px-4 pb-4 pt-3 border-t border-gray-100 grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Shift</div>
-            <Row label="Clocked in" value={fmtTime(record.clock_in)} />
-            <Row label="Clocked out" value={record.clock_out ? fmtTime(record.clock_out) : 'Still working'} />
-            <Row label="Time worked" value={duration === 'Active' ? 'In progress' : duration} />
-          </div>
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Sales during shift</div>
-            {report ? (
-              <>
-                <Row label="Sales" value={`${report.sales_count} · ${fmtKES(report.sales_total)}`} strong />
-                <Row label="Cash sales" value={fmtKES(report.cash_sales)} />
-                <Row label="M-Pesa sales" value={fmtKES(report.mpesa_sales)} />
-              </>
-            ) : (
-              <div className="text-xs text-gray-400">No sales details available.</div>
-            )}
-          </div>
-          <div className="space-y-1.5 sm:col-span-2 pt-3 border-t border-gray-100">
-            <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Till cash</div>
-            <Row label="Opening float" value={float != null ? fmtKES(float) : 'Not entered'} />
-            {report && (report.cash_refunds ?? 0) > 0 && <Row label="Cash refunds" value={`− ${fmtKES(report.cash_refunds ?? 0)}`} />}
-            {report && (report.till_expenses ?? 0) > 0 && <Row label="Paid out of till (expenses)" value={`− ${fmtKES(report.till_expenses ?? 0)}`} />}
-            {report && <Row label="Expected in drawer" value={fmtKES(report.expected_cash)} strong />}
-            <Row label="Counted at clock out" value={counted != null ? fmtKES(counted) : active ? 'Not yet' : 'Not entered'} />
-            {variance != null && (
-              <Row
-                label={variance === 0 ? 'Balanced' : variance > 0 ? 'Over' : 'Short'}
-                value={variance === 0 ? 'KES 0' : fmtKES(Math.abs(variance))}
-                strong
-                tone={variance === 0 ? 'good' : 'bad'}
-              />
-            )}
-            {notes && <div className="text-xs text-gray-500 italic pt-1">"{notes}"</div>}
-          </div>
+        <div className="px-4 pb-4 pt-3 border-t border-gray-100 space-y-4">
+          {mine.length > 0 && (
+            <div className="grid gap-1.5 sm:grid-cols-3">
+              <Row label="Sales" value={`${salesCount} · ${fmtKES(salesTotal)}`} strong />
+              <Row label="Cash sales" value={fmtKES(cash)} />
+              <Row label="M-Pesa sales" value={fmtKES(mpesa)} />
+            </div>
+          )}
+          {shifts.map((r, i) => {
+            const rep = reportFor(r.id)
+            const isActive = !r.clock_out
+            const float = rep?.opening_float ?? r.opening_float
+            const counted = rep?.closing_cash ?? r.closing_cash
+            const notes = rep?.shift_notes ?? r.shift_notes
+            const variance = rep?.variance
+            return (
+              <div key={r.id} className="rounded-lg border border-gray-100 bg-gray-50/60 px-3 py-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-gray-800">
+                    {shifts.length > 1 ? `Shift ${i + 1} · ` : ''}{fmtTime(r.clock_in)} – {r.clock_out ? fmtTime(r.clock_out) : 'now'}
+                  </span>
+                  <span className={cn('font-semibold', isActive ? 'text-green-700' : 'text-gray-600')}>
+                    {isActive ? 'In progress' : shiftDuration(r.clock_in, r.clock_out)}
+                  </span>
+                </div>
+                <Row label="Opening float" value={float != null ? fmtKES(float) : 'Not entered'} />
+                {rep && (rep.cash_refunds ?? 0) > 0 && <Row label="Cash refunds" value={`− ${fmtKES(rep.cash_refunds ?? 0)}`} />}
+                {rep && (rep.till_expenses ?? 0) > 0 && <Row label="Paid out of till (expenses)" value={`− ${fmtKES(rep.till_expenses ?? 0)}`} />}
+                {rep && <Row label="Expected in drawer" value={fmtKES(rep.expected_cash)} strong />}
+                <Row label="Counted at clock out" value={counted != null ? fmtKES(counted) : isActive ? 'Not yet' : 'Not entered'} />
+                {variance != null && (
+                  <Row
+                    label={variance === 0 ? 'Balanced' : variance > 0 ? 'Over' : 'Short'}
+                    value={variance === 0 ? 'KES 0' : fmtKES(Math.abs(variance))}
+                    strong
+                    tone={variance === 0 ? 'good' : 'bad'}
+                  />
+                )}
+                {notes && <div className="text-xs text-gray-500 italic">"{notes}"</div>}
+              </div>
+            )
+          })}
         </div>
       )}
     </div>
   )
 }
 
-function SummaryBar({ records }: { records: ApiAttendance[] }) {
-  const active = records.filter((r) => !r.clock_out).length
-  const completed = records.filter((r) => r.clock_out).length
-
-  const totalMins = records
-    .filter((r) => r.clock_out)
-    .reduce((s, r) => {
-      const mins = (new Date(r.clock_out!).getTime() - new Date(r.clock_in).getTime()) / 60000
-      return s + mins
-    }, 0)
-  const avgHrs = completed > 0 ? (totalMins / completed / 60).toFixed(1) : '—'
+function SummaryBar({ people }: { people: PersonDay[] }) {
+  const active = people.filter((p) => p.active).length
+  const totalMins = people.reduce((s, p) => s + p.shifts.reduce((a, r) => a + shiftMins(r), 0), 0)
 
   return (
     <div className="grid grid-cols-3 gap-3">
       {[
-        { label: 'Total Shifts', value: String(records.length) },
+        { label: 'People', value: String(people.length) },
         { label: 'Active Now', value: String(active), highlight: active > 0 },
-        { label: 'Avg Duration', value: avgHrs !== '—' ? `${avgHrs}h` : '—' },
+        { label: 'Hours Worked', value: totalMins > 0 ? fmtMins(totalMins) : '—' },
       ].map(({ label, value, highlight }) => (
         <div key={label} className="bg-white border border-gray-200 rounded-xl px-4 py-3 text-center">
           <div className={cn('text-2xl font-bold', highlight ? 'text-green-700' : 'text-gray-900')}>{value}</div>
@@ -156,7 +174,6 @@ export function AttendanceTab() {
 
   const { data: records = [], isLoading } = useAttendanceList(date)
   const { data: reports = [] } = useShiftReport({ report_date: date })
-  const reportFor = (id: number) => reports.find((x) => x.attendance_id === id)
 
   const stepDate = (delta: number) => {
     const d = new Date(date)
@@ -169,8 +186,15 @@ export function AttendanceTab() {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   })
 
-  const active = records.filter((r) => !r.clock_out)
-  const completed = records.filter((r) => r.clock_out)
+  const people: PersonDay[] = []
+  for (const r of records) {
+    let p = people.find((x) => x.userId === r.user_id)
+    if (!p) { p = { userId: r.user_id, name: r.user_name ?? `User #${r.user_id}`, shifts: [], active: false }; people.push(p) }
+    p.shifts.push(r)
+    if (!r.clock_out) p.active = true
+  }
+  // people who are clocked in first, then A to Z
+  people.sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
 
   return (
     <div className="p-4 sm:p-6 space-y-4">
@@ -215,30 +239,10 @@ export function AttendanceTab() {
         </div>
       ) : (
         <>
-          <SummaryBar records={records} />
-
-          {active.length > 0 && (
-            <div>
-              <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                Currently Clocked In ({active.length})
-              </div>
-              <div className="space-y-2">
-                {active.map((r) => <ShiftCard key={r.id} record={r} report={reportFor(r.id)} />)}
-              </div>
-            </div>
-          )}
-
-          {completed.length > 0 && (
-            <div>
-              <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-                Completed Shifts ({completed.length})
-              </div>
-              <div className="space-y-2">
-                {completed.map((r) => <ShiftCard key={r.id} record={r} report={reportFor(r.id)} />)}
-              </div>
-            </div>
-          )}
+          <SummaryBar people={people} />
+          <div className="space-y-2">
+            {people.map((p) => <PersonCard key={p.userId} person={p} reports={reports} />)}
+          </div>
         </>
       )}
     </div>
