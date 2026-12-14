@@ -139,45 +139,73 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     return Column(
       children: [
         Expanded(
-          child: Center(
-            child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.black12),
+                ),
+                child: Column(
                   children: [
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
-                      label: const Text('EXACT AMOUNT'),
-                      onPressed: () => setState(() => _cash = _total.toStringAsFixed(0)),
+                    const Text('Cash received', style: TextStyle(color: Colors.grey)),
+                    const SizedBox(height: 4),
+                    Text(_cash.isEmpty ? kes(0) : kes(_cashNum),
+                        style: const TextStyle(fontSize: 38, fontWeight: FontWeight.bold, color: AppColors.ink)),
+                    const Divider(height: 28),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(_cashNum > 0 && _cashNum < _total ? 'Still to pay' : 'Change',
+                            style: const TextStyle(color: Colors.grey, fontSize: 16)),
+                        Text(
+                          _cashNum >= _total && _cashNum > 0
+                              ? kes(_change)
+                              : _cashNum > 0
+                                  ? kes(_total - _cashNum)
+                                  : '-',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: _cashNum > 0 && _cashNum < _total ? Colors.red.shade700 : Colors.green.shade700,
+                          ),
+                        ),
+                      ],
                     ),
-                    for (final amt in _quickCash())
-                      OutlinedButton(
-                        onPressed: () => setState(() => _cash = amt.toString()),
-                        child: Text(kes(amt)),
-                      ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                const Text('Cash received', style: TextStyle(color: Colors.grey)),
-                const SizedBox(height: 4),
-                Text(_cash.isEmpty ? kes(0) : kes(_cashNum),
-                    style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                if (_cashNum >= _total && _cashNum > 0)
-                  Text('Change: ${kes(_change)}',
-                      style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.brand)),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                      onPressed: () => setState(() => _cash = _total.toStringAsFixed(0)),
+                      child: const Text('Exact'),
+                    ),
                   ),
-              ],
-            ),
-          ),
+                  for (final amt in _quickCash()) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                        onPressed: () => setState(() => _cash = amt.toString()),
+                        child: FittedBox(child: Text(kes(amt))),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ),
+            ],
           ),
         ),
         _Keypad(onKey: _key, onBackspace: _backspace),
