@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useSettingsStore } from '@/stores/settings'
 import { useThemeStore } from '@/stores/theme'
 import { useBranchStore } from '@/stores/branch'
-import { useBranches, useMyInvoices } from '@/lib/queries'
+import { useBranches, useMyInvoices, useUpdateOrgSettings } from '@/lib/queries'
 import { isLocalMode } from '@/lib/local-mode'
 import {
   connectPrinter, forgetPort, getPort, getTauriPort, getAvailablePorts, getSystemPrinters, testPrint,
@@ -127,8 +127,34 @@ const CURRENCIES = [
 
 function BusinessInfoSection() {
   const { settings, update } = useSettingsStore()
+  const { user } = useAuthStore()
+  const updateOrg = useUpdateOrgSettings()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Partial<SettingsType>>({})
+
+  // Online app: name, phone and email live on the server (one copy for desktop + phone), admin only.
+  // Offline edition keeps everything on this computer.
+  const saveProfile = async () => {
+    if (!isLocalMode) {
+      if (user?.role !== 'admin') {
+        toast.error('Only the owner (admin) can change the business name, phone or email')
+        return
+      }
+      if (!(draft.businessName ?? '').trim()) { toast.error('Business name is required'); return }
+      try {
+        await updateOrg.mutateAsync({
+          name: (draft.businessName ?? '').trim(),
+          phone: (draft.businessPhone ?? '').trim(),
+          email: (draft.businessEmail ?? '').trim(),
+        })
+      } catch {
+        toast.error('Could not save. Check your internet and try again.')
+        return
+      }
+    }
+    update(draft)
+    setEditing(false)
+  }
 
   const startEdit = () => {
     setDraft({
@@ -152,7 +178,7 @@ function BusinessInfoSection() {
             <button onClick={() => setEditing(false)} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-900 px-2 py-1 rounded border border-gray-200 hover:border-gray-400 transition-colors">
               <X size={12} /> Cancel
             </button>
-            <button onClick={() => { update(draft); setEditing(false) }} className="flex items-center gap-1 text-xs text-white bg-gray-900 hover:bg-gray-700 px-2 py-1 rounded transition-colors">
+            <button onClick={saveProfile} disabled={updateOrg.isPending} className="flex items-center gap-1 text-xs text-white bg-gray-900 hover:bg-gray-700 px-2 py-1 rounded transition-colors">
               <Check size={12} /> Save
             </button>
           </div>
