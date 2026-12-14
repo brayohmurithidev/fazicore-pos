@@ -1,4 +1,8 @@
 import { create } from 'zustand'
+import { apiErrorText } from '@/lib/api-error'
+
+// A toast must always be text: an error object here would crash the whole screen.
+const asText = (m: unknown) => (typeof m === 'string' ? m : apiErrorText(m))
 
 type ToastType = 'success' | 'error' | 'info'
 
@@ -25,7 +29,7 @@ export const useToastStore = create<ToastStore>((set) => ({
 }))
 
 export const toast = {
-  success: (message: string) => useToastStore.getState().add(message, 'success'),
-  error: (message: string) => useToastStore.getState().add(message, 'error'),
-  info: (message: string) => useToastStore.getState().add(message, 'info'),
+  success: (message: string) => useToastStore.getState().add(asText(message), 'success'),
+  error: (message: string) => useToastStore.getState().add(asText(message), 'error'),
+  info: (message: string) => useToastStore.getState().add(asText(message), 'info'),
 }

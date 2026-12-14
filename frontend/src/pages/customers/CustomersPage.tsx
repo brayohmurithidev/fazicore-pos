@@ -15,6 +15,7 @@ import {
   useCustomerInvoices, useCustomerPayments, useRecordCreditPayment,
 } from '@/lib/queries'
 import { toast } from '@/lib/toast'
+import { apiErrorText } from '@/lib/api-error'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useFeature } from '@/hooks/useFeature'
 import { UpgradeWall } from '@/components/shared/UpgradeWall'
@@ -88,7 +89,7 @@ function CustomerFormModal({ open, onClose, initial }: {
       else { await create.mutateAsync(payload); toast.success('Customer created') }
       onClose()
     } catch (e: unknown) {
-      setError((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? 'Failed to save customer')
+      setError(apiErrorText(e, 'Failed to save customer'))
     }
   }
 
@@ -162,8 +163,7 @@ function RecordPaymentModal({ open, onClose, customer, preselectedInvoice }: {
       toast.success('Payment recorded')
       onClose()
     } catch (e: unknown) {
-      const err = e as { response?: { data?: { detail?: string } }; message?: string }
-      setError(err?.response?.data?.detail ?? (typeof e === 'string' ? e : err?.message) ?? 'Payment failed')
+      setError(apiErrorText(e, 'Payment failed'))
     }
   }
 
