@@ -187,7 +187,9 @@ class SyncController extends StateNotifier<SyncState> {
       final res = await _api.dio.get('/sync/catalog-changes', queryParameters: {'since': since});
       final delta = CatalogDelta.fromJson(res.data as Map<String, dynamic>);
       final meta = await _readVariantMeta();
-      if (delta.needsFullPull(variantParentIds: meta.parents, variantChildIds: meta.children)) {
+      // Variant stock can change without the server listing the variant as changed
+      // (a transfer or a sale on another device), so with variants always pull it all.
+      if (meta.parents.isNotEmpty || delta.needsFullPull(variantParentIds: meta.parents, variantChildIds: meta.children)) {
         return false;
       }
       await _db.applyProductDelta(

@@ -12,6 +12,7 @@ from app.core.database import get_session
 from app.core.branch_scope import sees_all_branches
 from app.core.config import settings
 from app.core.deps import get_current_active_user
+from app.core.request_context import audit_extra
 from app.services import push
 from app.models.inventory import Inventory, TransactionType
 from app.models.stock_transfer import StockTransfer, TransferStatus
@@ -174,7 +175,7 @@ async def initiate_transfer(
         push.notify(
             await push.tokens_for(
                 session, current_user.org_id, roles=(UserRole.ADMIN, UserRole.MANAGER, UserRole.STOCK),
-                branch_id=data.to_branch_id, exclude_user_id=current_user.id,
+                branch_id=data.to_branch_id, exclude_user_id=current_user.id if audit_extra().get("source") == "phone" else None,
             ),
             "Stock on its way",
             f"{data.quantity:g} x {product.name} sent to {to_branch.name if to_branch else 'your branch'}. Tap to receive it.",
