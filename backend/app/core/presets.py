@@ -65,6 +65,12 @@ PRESETS: dict[OrgType, Preset] = {
         ("Women", "Men", "Kids", "Accessories"),
         False,
     ),
+    OrgType.ELECTRONICS: Preset(
+        {"mpesa_manual": True, "credit_system": True, "custom_units": True, "supplier_management": True},
+        ("piece", "pack", "box"),
+        ("Laptops", "Phones & tablets", "Accessories", "Storage & memory", "Cables & chargers"),
+        True,
+    ),
     OrgType.BAR: Preset(
         {"mpesa_manual": True, "credit_system": True},
         ("bottle", "tot", "crate", "piece"),

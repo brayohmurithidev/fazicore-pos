@@ -19,6 +19,7 @@ class OrgType(str, enum.Enum):
     RETAIL = "retail"
     WHOLESALE = "wholesale"
     BOUTIQUE = "boutique"
+    ELECTRONICS = "electronics"
     OTHER = "other"
 
 
