@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { isLocalMode } from '@/lib/local-mode'
 import { dayOf as localDayOf, receiptNumber } from '@/lib/localReports'
@@ -766,9 +766,11 @@ export function useOrders(filters: OrderFilters | number = {}) {
           (!params.cashier_id || o.cashier_id === params.cashier_id) &&
           (!q || o.order_number.toLowerCase().includes(q) || (o.cashier_name ?? '').toLowerCase().includes(q))
         )
-        return [...fromCache, ...local].slice(0, params.limit)
+        const mine = q ? local.filter((o) => o.order_number.toLowerCase().includes(q) || (o.cashier_name ?? '').toLowerCase().includes(q)) : local
+        return [...fromCache, ...mine].slice(0, params.limit)
       },
     ),
+    placeholderData: keepPreviousData,
     refetchInterval: isLocalMode ? false : 30_000,
   })
 }
@@ -1379,8 +1381,13 @@ export function useCustomers(q?: string) {
     queryKey: ['customers', q],
     queryFn: () => withOfflineFallback(
       () => api.get('/customers/', { params: q ? { q, limit: 100 } : { limit: 100 } }).then((r) => r.data),
-      async () => (await localGetCustomers()).map(localCustomerToApi),
+      async () => {
+        const all = (await localGetCustomers()).map(localCustomerToApi)
+        const t = q?.trim().toLowerCase()
+        return t ? all.filter((c) => c.name.toLowerCase().includes(t) || (c.phone ?? '').toLowerCase().includes(t) || (c.email ?? '').toLowerCase().includes(t)) : all
+      },
     ),
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
   })
 }
