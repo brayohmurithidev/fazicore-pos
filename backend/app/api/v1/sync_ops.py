@@ -6,6 +6,7 @@ functions, so every permission and branch rule still applies.
 """
 from datetime import datetime
 
+from app.services.activity import touch_sync
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -110,6 +111,7 @@ async def receive_ops(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> list[OpResult]:
+    await touch_sync(session, current_user.org_id)
     ids = [o.op_id for o in body.ops]
     seen = set(
         (

@@ -54,6 +54,12 @@ class Organization(Base, TimestampMixin):
     max_users: Mapped[int | None] = mapped_column(Integer, default=5, nullable=True)
     max_products: Mapped[int | None] = mapped_column(Integer, default=500, nullable=True)
     trial_ends_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Support view: when someone last signed in / a device last synced (never used for access decisions).
+    last_login_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_login_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    last_login_source: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    last_sync_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_sync_source: Mapped[str | None] = mapped_column(String(20), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     currency: Mapped[str] = mapped_column(String(10), default="KES", nullable=False)
     custom_units: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)

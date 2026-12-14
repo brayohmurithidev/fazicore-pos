@@ -186,6 +186,11 @@ async def _org_out(org: Organization, session: AsyncSession) -> AdminOrgOut:
         max_products=org.max_products,
         last_sale_at=last_sale_at,
         overdue_invoices=overdue_invoices,
+        last_login_at=org.last_login_at,
+        last_login_name=org.last_login_name,
+        last_login_source=org.last_login_source,
+        last_sync_at=org.last_sync_at,
+        last_sync_source=org.last_sync_source,
     )
 
 
