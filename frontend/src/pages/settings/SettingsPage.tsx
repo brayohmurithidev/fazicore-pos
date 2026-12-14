@@ -696,7 +696,7 @@ function GeneralTab() {
             <option value="a4">A4 / Letter</option>
           </select>
         </div>
-        <Toggle label="Show VAT Breakdown" sub="Print VAT amounts on receipt" value={settings.showVat} onChange={(v) => patch('showVat', v)} locked={!isAdmin} lockedReason="Admin only" />
+        <Toggle label="Show VAT Breakdown" sub="Print VAT amounts on receipts (only when a VAT number is set)" value={settings.showVat} onChange={(v) => patch('showVat', v)} locked={!isAdmin} lockedReason="Admin only" />
         <Toggle label="Show Business Logo" sub="Include logo on printed receipts" value={settings.showLogo} onChange={(v) => patch('showLogo', v)} locked={!isAdmin} lockedReason="Admin only" />
         {!isLocalMode && <Toggle label="Digital Receipt (SMS)" sub="Send receipt via SMS to customer" value={settings.smsReceipt} onChange={(v) => patch('smsReceipt', v)} locked={!isAdmin || flags.sms_receipts === false} lockedReason={!isAdmin ? 'Admin only' : 'Upgrade'} />}
       </Section>

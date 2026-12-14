@@ -31,7 +31,7 @@ export async function renderReceipt(sale: SaleInfo, settings: Settings): Promise
   const vatTotal = sale.items.reduce(
     (s, i) => s + (i.vatRate > 0 ? (i.price * i.qty * i.vatRate) / (1 + i.vatRate) : 0), 0,
   )
-  const showVat     = settings.showVat && vatTotal > 0.5
+  const showVat     = settings.showVat && !!settings.vatNumber?.trim() && vatTotal > 0.5
   const discountAmt = Math.max(0, Math.round(sale.subtotal - sale.total))
   const tendered    = sale.cashTendered ?? sale.cashAmount ?? sale.total
 
