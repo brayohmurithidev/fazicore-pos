@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.api.v1 import org as org_api
 from app.core.database import Base
+from app.models.audit_log import AuditLog
 from app.models.branch import Branch
 from app.models.organization import Organization
 from app.models.product import Product
@@ -17,7 +18,7 @@ from app.models.user import User, UserRole
 async def db():
     engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all, tables=[Organization.__table__, Branch.__table__, User.__table__, Product.__table__])
+        await conn.run_sync(Base.metadata.create_all, tables=[Organization.__table__, Branch.__table__, User.__table__, Product.__table__, AuditLog.__table__])
     maker = async_sessionmaker(engine, expire_on_commit=False)
     async with maker() as s:
         org = Organization(name="Acme", slug="acme")
@@ -40,6 +41,12 @@ async def test_admin_changes_business_details(db):
     assert out.name == "Mama Pima Shop"
     assert out.phone == "0712 345 678"
     assert out.email == "a@b.co"
+    # The change is recorded in the audit log with old and new values.
+    from sqlalchemy import select
+    rows = (await s.execute(select(AuditLog))).scalars().all()
+    assert [r.action for r in rows] == ["org.profile_changed"]
+    assert rows[0].details["changes"]["name"] == ["Acme", "Mama Pima Shop"]
+    assert rows[0].user_name == "Admin"
 
 
 @pytest.mark.asyncio

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import diff, log_action
 from app.core.database import get_session
 from app.core.branch_scope import scoped_branch, sees_all_branches
 from app.core.deps import get_current_active_user
@@ -137,6 +138,10 @@ async def create_expenditure(
         **fields,
     )
     session.add(expenditure)
+    await session.flush()
+    await log_action(session, current_user, "expense.created", "expenditure", expenditure.id, None,
+                     {"amount": float(fields.get("amount") or 0), "category": str(fields.get("category") or ""),
+                      "note": fields.get("description") or fields.get("note")})
     await session.commit()
     await session.refresh(expenditure)
     return ExpenditureOut.from_model(expenditure)
@@ -158,8 +163,11 @@ async def update_expenditure(
     if not exp or exp.org_id != current_user.org_id:
         raise HTTPException(status_code=404, detail="Expenditure not found")
     _check_branch_access(exp, current_user)
+    changes = diff(exp, data.model_dump(exclude_none=True))
     for k, v in data.model_dump(exclude_none=True).items():
         setattr(exp, k, v)
+    if changes:
+        await log_action(session, current_user, "expense.updated", "expenditure", exp.id, None, {"changes": changes})
     await session.commit()
     await session.refresh(exp)
     return ExpenditureOut.from_model(exp)
@@ -175,5 +183,7 @@ async def delete_expenditure(
     if not exp or exp.org_id != current_user.org_id:
         raise HTTPException(status_code=404, detail="Expenditure not found")
     _check_branch_access(exp, current_user)
+    await log_action(session, current_user, "expense.deleted", "expenditure", exp.id, None,
+                     {"amount": float(getattr(exp, "amount", 0) or 0)})
     await session.delete(exp)
     await session.commit()

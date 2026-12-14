@@ -3,6 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import log_action
 from app.core.database import get_session
 from app.core.branch_scope import scoped_branch
 from app.core.deps import get_current_active_user
@@ -59,6 +60,11 @@ async def clock_out(
     record = await repo.clock_out(body.attendance_id, body.closing_cash, body.shift_notes)
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attendance record not found")
+    await log_action(session, current_user, "shift.closed", "attendance", record.id, None,
+                     {"closing_cash": float(body.closing_cash) if body.closing_cash is not None else None,
+                      "opening_float": float(record.opening_float) if record.opening_float is not None else None,
+                      "notes": body.shift_notes, "shift_owner_id": record.user_id})
+    await session.commit()
     return _out(record)
 
 
@@ -73,7 +79,10 @@ async def set_opening_float(
     record = await repo.get_active(current_user.id)
     if record is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No open shift")
+    old_float = record.opening_float
     record.opening_float = body.opening_float
+    await log_action(session, current_user, "shift.float_set", "attendance", record.id, None,
+                     {"opening_float": [float(old_float) if old_float is not None else None, float(body.opening_float)]})
     await session.commit()
     return _out(record)
 

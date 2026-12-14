@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
+from app.core.audit import log_action
 from app.core.database import get_session
 from app.core.branch_scope import scoped_branch, sees_all_branches
 from app.core.deps import get_current_active_user
@@ -110,6 +111,9 @@ async def adjust_inventory(
         performed_by=current_user.id,
         notes=data.notes,
     )
+    await log_action(session, current_user, "stock.adjusted", "product", product.id, product.name,
+                     {"change": float(data.qty_change), "type": getattr(data.type, "value", str(data.type)),
+                      "notes": data.notes, "branch_id": effective_branch})
     return InventoryOut.model_validate(inv)
 
 

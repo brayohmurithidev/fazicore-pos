@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.audit import log_action
 from app.core.database import get_session
 from app.core.deps import get_current_active_user
 from app.core.branch_scope import seat_count
@@ -138,6 +139,7 @@ async def update_org_settings(
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
 
+    before = {"name": org.name, "phone": org.phone, "email": org.email, "currency": org.currency}
     if any(v is not None for v in (data.name, data.phone, data.email)):
         if current_user.role.value != "admin":
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the owner can change business details")
@@ -155,6 +157,10 @@ async def update_org_settings(
     if data.custom_units is not None:
         org.custom_units = [u.strip() for u in data.custom_units if u.strip()]
 
+    after = {"name": org.name, "phone": org.phone, "email": org.email, "currency": org.currency}
+    changed = {k: [before[k], after[k]] for k in after if before[k] != after[k]}
+    if changed:
+        await log_action(session, current_user, "org.profile_changed", "organization", org.id, org.name, {"changes": changed})
     await session.commit()
     await session.refresh(org)
 
@@ -439,6 +445,8 @@ async def update_permissions(
     org = await session.get(Organization, current_user.org_id)
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
+    await log_action(session, current_user, "permissions.changed", "organization", org.id, org.name,
+                     {"before": org.permissions, "after": data.permissions})
     org.permissions = data.permissions
     await session.commit()
     return PermissionsOut(permissions=data.permissions)
