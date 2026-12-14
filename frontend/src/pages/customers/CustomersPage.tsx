@@ -125,7 +125,8 @@ function RecordPaymentModal({ open, onClose, customer, preselectedInvoice }: {
       toast.success('Payment recorded')
       onClose()
     } catch (e: unknown) {
-      setError((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? 'Payment failed')
+      const err = e as { response?: { data?: { detail?: string } }; message?: string }
+      setError(err?.response?.data?.detail ?? (typeof e === 'string' ? e : err?.message) ?? 'Payment failed')
     }
   }
 

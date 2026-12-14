@@ -66,7 +66,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
   const vatTotal = sale.items.reduce((s, i) => s + (i.vatRate > 0 ? i.price * i.qty * i.vatRate / (1 + i.vatRate) : 0), 0)
   const vatRates = [...new Set(sale.items.filter(i => i.vatRate > 0).map(i => Math.round(i.vatRate * 100)))]
   const vatLabel = vatRates.length === 1 ? `VAT (${vatRates[0]}%)` : 'VAT (incl.)'
-  const showVat = settings.showVat && vatTotal > 0
+  const showVat = settings.showVat && !!settings.vatNumber?.trim() && vatTotal > 0
   const showLogo = settings.showLogo
   const showSms = settings.smsReceipt
 
