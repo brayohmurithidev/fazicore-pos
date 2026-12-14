@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { SearchPicker } from '@/components/shared/SearchPicker'
 import { ImportPreview, parseUnits, type DraftRow } from './ImportPreview'
 import { LimitReachedDialog, parseLimitError, type LimitError } from '@/components/shared/LimitReachedDialog'
 import {
@@ -3065,14 +3066,13 @@ function NewTransferModal({ open, onClose, products, branches }: {
             </div>
             <div>
               <Label className="mb-1.5 block text-xs text-gray-500">Product</Label>
-              <Select value={productId} onValueChange={(v) => setProductId(v ?? '')}>
-                <SelectTrigger className="w-full">
-                  <span className={productId ? undefined : 'text-muted-foreground'}>
-                    {productId ? (selectedProduct?.name ?? 'Select product') : 'Select product'}
-                  </span>
-                </SelectTrigger>
-                <SelectContent className="min-w-[var(--anchor-width)] w-max max-w-[90vw]">{pickable.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name} ({p.stock_quantity} {p.unit})</SelectItem>)}</SelectContent>
-              </Select>
+              <SearchPicker
+                value={productId}
+                onChange={setProductId}
+                placeholder="Select product"
+                searchPlaceholder="Search product…"
+                items={pickable.map((p) => ({ value: String(p.id), label: p.name, hint: `${p.stock_quantity} ${p.unit}` }))}
+              />
             </div>
             <div>
               <Label className="mb-1.5 block text-xs text-gray-500">Quantity</Label>
