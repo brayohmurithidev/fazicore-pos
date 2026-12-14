@@ -10,7 +10,9 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import get_session
 from app.core.branch_scope import sees_all_branches
+from app.core.config import settings
 from app.core.deps import get_current_active_user
+from app.services import push
 from app.models.inventory import Inventory, TransactionType
 from app.models.stock_transfer import StockTransfer, TransferStatus
 from app.models.branch import Branch
@@ -165,6 +167,19 @@ async def initiate_transfer(
     )
     session.add(transfer)
     await session.commit()
+
+    # Tell the receiving branch's people (and the owner) that stock is on its way
+    if settings.FCM_SERVICE_ACCOUNT_B64:
+        to_branch = await session.get(Branch, data.to_branch_id)
+        push.notify(
+            await push.tokens_for(
+                session, current_user.org_id, roles=(UserRole.ADMIN, UserRole.MANAGER, UserRole.STOCK),
+                branch_id=data.to_branch_id, exclude_user_id=current_user.id,
+            ),
+            "Stock on its way",
+            f"{data.quantity:g} x {product.name} sent to {to_branch.name if to_branch else 'your branch'}. Tap to receive it.",
+            {"route": "/stock-transfers"},
+        )
 
     result = await session.execute(
         select(StockTransfer)

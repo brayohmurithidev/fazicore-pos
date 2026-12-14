@@ -8,6 +8,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Push notifications: the Firebase service-account JSON, base64 encoded (`base64 -w0 file.json`). Empty = push off.
+    FCM_SERVICE_ACCOUNT_B64: str = ""
+
     APP_ENV: str = "development"
     SECRET_KEY: str = "dev-secret-key-change-in-production"
     ALGORITHM: str = "HS256"
