@@ -9,11 +9,12 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { LimitReachedDialog, parseLimitError, type LimitError } from '@/components/shared/LimitReachedDialog'
-import { useBranches, useCreateBranch, useCreateUser, useUpdateUserById, useUsers, useDailySummary, useAnalyticsSummary } from '@/lib/queries'
+import { useBranches, useCreateBranch, useUpdateBranch, useCreateUser, useUpdateUserById, useUsers, useDailySummary, useAnalyticsSummary } from '@/lib/queries'
 import { formatPhone } from '@/lib/phone'
 import { isLocalMode } from '@/lib/local-mode'
 import { usePlanLimits, atPlanLimit } from '@/hooks/usePlanLimits'
 import { toast } from '@/lib/toast'
+import { apiErrorText } from '@/lib/api-error'
 import type { ApiBranch, ApiUser } from '@/types/api'
 
 // Moved here from the standalone /branches page — content unchanged, just
@@ -92,7 +93,7 @@ function BranchCard({ branch, staff, onOpen, onStats }: {
             <span>{staff} {staff === 1 ? 'staff member' : 'staff'}</span>
           </div>
         </div>
-        <Button variant="outline" size="sm" className="w-full" onClick={onOpen}>View Details</Button>
+        <Button variant="outline" size="sm" className="w-full" onClick={onOpen}>Edit details</Button>
       </CardContent>
     </Card>
   )
@@ -162,24 +163,8 @@ export function BranchesTab() {
       {/* Branch detail modal */}
       <Dialog open={!!selected} onOpenChange={(v) => !v && setSelected(null)}>
         <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{selected?.name}</DialogTitle></DialogHeader>
-          {selected && (
-            <>
-              <div className="mb-4">
-                {([['Location', selected.location], ['Phone', formatPhone(selected.phone)], ['Manager', selected.manager_name]] as [string, string | null][]).filter(([, v]) => v).map(([k, v]) => (
-                  <div key={k} className="flex justify-between py-2.5 border-b border-gray-100 text-sm">
-                    <span className="text-gray-500">{k}</span>
-                    <span className="font-medium">{v}</span>
-                  </div>
-                ))}
-                <div className="flex justify-between py-2.5 text-sm">
-                  <span className="text-gray-500">Status</span>
-                  <Badge className={selected.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}>{selected.status}</Badge>
-                </div>
-              </div>
-              <Button variant="outline" size="sm" className="w-full mt-4" onClick={() => setSelected(null)}>Close</Button>
-            </>
-          )}
+          <DialogHeader><DialogTitle>Edit {selected?.name}</DialogTitle></DialogHeader>
+          {selected && <EditBranchForm key={selected.id} branch={selected} onClose={() => setSelected(null)} />}
         </DialogContent>
       </Dialog>
 
@@ -195,6 +180,66 @@ export function BranchesTab() {
       </Dialog>
 
       <LimitReachedDialog limit={limitError} onClose={() => setLimitError(null)} />
+    </div>
+  )
+}
+
+function EditBranchForm({ branch, onClose }: { branch: ApiBranch; onClose: () => void }) {
+  const update = useUpdateBranch(branch.id)
+  const [form, setForm] = useState({
+    name: branch.name,
+    location: branch.location ?? '',
+    phone: branch.phone ?? '',
+    manager_name: branch.manager_name ?? '',
+    is_active: branch.is_active,
+  })
+  const set = (k: 'name' | 'location' | 'phone' | 'manager_name', v: string) => setForm((f) => ({ ...f, [k]: v }))
+  const save = async () => {
+    try {
+      await update.mutateAsync({
+        name: form.name.trim(),
+        location: form.location.trim() || null,
+        phone: form.phone.trim() || null,
+        manager_name: form.manager_name.trim() || null,
+        is_active: form.is_active,
+        status: form.is_active ? 'active' : 'inactive',
+      })
+      toast.success('Branch saved')
+      onClose()
+    } catch (e) {
+      toast.error(apiErrorText(e, 'Could not save the branch'))
+    }
+  }
+  return (
+    <div className="space-y-3">
+      <div>
+        <Label className="mb-1.5 block text-xs text-gray-500">Branch name *</Label>
+        <Input value={form.name} onChange={(e) => set('name', e.target.value)} />
+      </div>
+      <div>
+        <Label className="mb-1.5 block text-xs text-gray-500">Address</Label>
+        <Input value={form.location} onChange={(e) => set('location', e.target.value)} placeholder="e.g. Nairobi, Ngong Road" />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <Label className="mb-1.5 block text-xs text-gray-500">Phone</Label>
+          <Input value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="0712 345 678" />
+        </div>
+        <div>
+          <Label className="mb-1.5 block text-xs text-gray-500">Manager name</Label>
+          <Input value={form.manager_name} onChange={(e) => set('manager_name', e.target.value)} />
+        </div>
+      </div>
+      <label className="flex items-center gap-2 text-sm pt-1">
+        <input type="checkbox" checked={form.is_active} onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))} />
+        Branch is active
+      </label>
+      <div className="flex gap-2 pt-2">
+        <Button variant="outline" size="sm" className="flex-1" onClick={onClose} disabled={update.isPending}>Cancel</Button>
+        <Button size="sm" className="flex-1" onClick={save} disabled={!form.name.trim() || update.isPending}>
+          {update.isPending ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
     </div>
   )
 }
