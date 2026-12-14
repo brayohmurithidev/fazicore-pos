@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useSettingsStore } from '@/stores/settings'
 import { useThemeStore } from '@/stores/theme'
 import { useBranchStore } from '@/stores/branch'
-import { useBranches } from '@/lib/queries'
+import { useBranches, useMyInvoices } from '@/lib/queries'
 import { isLocalMode } from '@/lib/local-mode'
 import {
   connectPrinter, forgetPort, getPort, getTauriPort, getAvailablePorts, getSystemPrinters, testPrint,
@@ -1396,12 +1396,16 @@ function PermissionsTab() {
 function UsageBar({ label, current, max }: { label: string; current: number; max: number | null }) {
   const unlimited = max === null || max < 0
   const pct = unlimited ? 0 : Math.min(100, Math.round((current / max) * 100))
-  const color = pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-amber-500' : 'bg-gray-900'
+  const full = !unlimited && current >= (max as number)
+  const color = full || pct >= 90 ? 'bg-amber-500' : pct >= 70 ? 'bg-amber-400' : 'bg-gray-900'
   return (
     <div className="mb-3">
       <div className="flex justify-between text-xs mb-1">
         <span className="text-gray-500">{label}</span>
-        <span className="font-medium">{unlimited ? `${current} / Unlimited` : `${current} / ${max}`}</span>
+        <span className="font-medium">
+          {full && <span className="text-amber-700 font-semibold mr-2">Limit reached</span>}
+          {unlimited ? `${current} / Unlimited` : `${current} / ${max}`}
+        </span>
       </div>
       <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
         <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${unlimited ? 20 : pct}%` }} />
@@ -1721,12 +1725,13 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
   )
 }
 
-function PlanCollapsible({ title, defaultOpen = true, children }: {
-  title: string; defaultOpen?: boolean; children: React.ReactNode
+function PlanCollapsible({ title, defaultOpen = true, forceOpen = 0, id, children }: {
+  title: string; defaultOpen?: boolean; forceOpen?: number; id?: string; children: React.ReactNode
 }) {
   const [open, setOpen] = useState(defaultOpen)
+  useEffect(() => { if (forceOpen > 0) setOpen(true) }, [forceOpen])
   return (
-    <div className="bg-white border border-gray-200 rounded-xl mb-4 overflow-hidden">
+    <div id={id} className="bg-white border border-gray-200 rounded-xl mb-4 overflow-hidden scroll-mt-4">
       <button
         onClick={() => setOpen((v) => !v)}
         className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-gray-50 transition-colors"
@@ -1845,6 +1850,8 @@ function PlanCard({ plan, isCurrent, currentPlanSlug, onTrial = false }: { plan:
 
 function PlanTab() {
   const { data: sub, isLoading } = useSubscription()
+  const { data: invoices = [] } = useMyInvoices()
+  const [plansSignal, setPlansSignal] = useState(0)
   const flags = useFeatureFlags()
   const featureGroups = [...new Set(FEATURE_CATALOG.map((f) => f.group))]
 
@@ -1867,6 +1874,14 @@ function PlanTab() {
   const trialEnd = sub.trial_ends_at
     ? new Date(sub.trial_ends_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })
     : null
+  const currentPlanInfo = sub.available_plans.find((p) => p.is_current)
+  const interval = sub.billing_interval === 'annual' ? 'annual' : 'monthly'
+  const priceNow = currentPlanInfo ? (interval === 'annual' ? currentPlanInfo.price_annual : currentPlanInfo.price_monthly) : 0
+  const renews = sub.renews_at
+    ? new Date(sub.renews_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })
+    : null
+  const anyAtLimit = (sub.max_branches > 1 && sub.branch_count >= sub.max_branches) ||
+    (sub.max_users > 0 && sub.user_count >= sub.max_users) || (sub.max_products > 0 && sub.active_product_count >= sub.max_products)
   const sortedPlans = [...sub.available_plans].sort(
     (a, b) => PLAN_ORDER.indexOf(a.slug) - PLAN_ORDER.indexOf(b.slug)
   )
@@ -1888,7 +1903,19 @@ function PlanTab() {
                 <Zap size={11} /> Trial ends {trialEnd} — upgrade to keep full access
               </div>
             )}
+            {priceNow > 0 && sub.status !== 'trial' && (
+              <div className="text-xs text-gray-500 mt-1.5">
+                <span className="font-semibold text-gray-800">KES {priceNow.toLocaleString()}</span> / {interval === 'annual' ? 'year' : 'month'}
+                {renews && sub.status === 'active' && <> · renews {renews}</>}
+              </div>
+            )}
           </div>
+          <button
+            onClick={() => { setPlansSignal((n) => n + 1); setTimeout(() => document.getElementById('plan-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }}
+            className={cn('shrink-0 text-xs font-bold rounded-lg px-3 py-2 transition-colors', anyAtLimit ? 'bg-amber-500 hover:bg-amber-600 text-white' : 'border border-gray-300 text-gray-700 hover:bg-gray-50')}
+          >
+            {anyAtLimit ? 'Upgrade for more' : 'Change plan'}
+          </button>
         </div>
         <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">Usage</div>
         {sub.max_branches === 1
@@ -1923,12 +1950,40 @@ function PlanTab() {
       </PlanCollapsible>
 
       {/* Available plans */}
-      <PlanCollapsible title="Available Plans" defaultOpen={false}>
+      <PlanCollapsible id="plan-list" title="Available Plans" defaultOpen={false} forceOpen={plansSignal}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {sortedPlans.map((plan) => (
             <PlanCard key={plan.slug} plan={plan} isCurrent={plan.is_current} currentPlanSlug={sub.current_plan} onTrial={sub.status === 'trial'} />
           ))}
         </div>
+      </PlanCollapsible>
+
+      {/* Billing history */}
+      <PlanCollapsible title={`Billing History${invoices.length ? ` (${invoices.length})` : ''}`} defaultOpen={false}>
+        {invoices.length === 0 ? (
+          <p className="text-xs text-gray-400">No invoices yet. They appear here after your first payment.</p>
+        ) : (
+          <div className="divide-y divide-gray-100">
+            {invoices.map((inv) => (
+              <div key={inv.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                <div className="min-w-0">
+                  <div className="font-semibold text-gray-900">{inv.plan_name} · {inv.billing_interval === 'annual' ? 'Annual' : 'Monthly'}</div>
+                  <div className="text-gray-400">
+                    {new Date(inv.paid_at ?? inv.due_date).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    {inv.invoice_number && ` · ${inv.invoice_number}`}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="font-semibold text-gray-900">{inv.currency} {Number(inv.amount).toLocaleString()}</div>
+                  <span className={cn('inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full',
+                    inv.status === 'paid' ? 'bg-green-100 text-green-800' : inv.status === 'open' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-600')}>
+                    {inv.status === 'paid' ? 'Paid' : inv.status === 'open' ? 'Unpaid' : inv.status}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </PlanCollapsible>
     </div>
   )
