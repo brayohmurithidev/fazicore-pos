@@ -9,6 +9,7 @@ import '../../core/qty.dart';
 import '../../core/widgets/app_select.dart';
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import '../sync/sync_engine.dart';
 
 const _statuses = ['All', 'initiated', 'in_transit', 'confirmed', 'cancelled'];
 const _statusLabels = {
@@ -281,6 +282,7 @@ class _InitiateTransferSheetState extends State<_InitiateTransferSheet> {
         notes: _notesCtrl.text.trim(),
       );
       widget.ref.invalidate(stockTransfersProvider);
+      widget.ref.read(syncControllerProvider.notifier).syncNow(); // keep Sell and Products fresh
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() => _error = apiError(e));

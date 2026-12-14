@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/format.dart';
 import 'purchase_orders_repository.dart';
 import '../../core/qty.dart';
+import '../sync/sync_engine.dart';
 
 const _statusLabels = {
   'pending': 'Pending',
@@ -142,6 +143,7 @@ class _ActionButtonsState extends ConsumerState<_ActionButtons> {
       await updatePOStatus(widget.ref, widget.order.id, status);
       widget.ref.invalidate(purchaseOrdersProvider);
       if (mounted) {
+      widget.ref.read(syncControllerProvider.notifier).syncNow(); // keep Sell and Products fresh
         final msg = status == 'received' ? 'Stock updated' : 'Status updated';
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
         Navigator.pop(context);

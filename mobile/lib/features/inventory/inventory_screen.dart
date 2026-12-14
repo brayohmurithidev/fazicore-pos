@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import 'inventory_repository.dart';
 import '../../core/qty.dart';
+import '../sync/sync_engine.dart';
 
 final _invSearch = StateProvider.autoDispose<String>((_) => '');
 final _invBranch = StateProvider.autoDispose<String?>((_) => null);
@@ -202,6 +203,7 @@ class _AdjustDialogState extends State<_AdjustDialog> {
         notes: _notesController.text.trim(),
       );
       widget.ref.invalidate(inventoryProvider);
+      widget.ref.read(syncControllerProvider.notifier).syncNow(); // keep Sell and Products fresh
       if (!sent && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Saved on this phone. It will be sent when you are back online.')));
