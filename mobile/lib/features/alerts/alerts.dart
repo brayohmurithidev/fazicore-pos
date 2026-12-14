@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/providers.dart';
 import '../../core/qty.dart';
 import '../../core/theme.dart';
+import '../auth/auth_controller.dart';
 import '../sync/sync_engine.dart';
 
 /// One thing that needs the owner's attention.
@@ -62,6 +63,22 @@ final alertsProvider = FutureProvider.autoDispose<List<AppAlert>>((ref) async {
       out.add(AppAlert(Icons.warning_amber_rounded, AppColors.warning, '${low.length} running low', some(low), '/inventory'));
     }
   } catch (_) {}
+
+  // Stock sent to this branch that nobody has received yet (the owner sees every branch's)
+  try {
+    final myBranch = ref.read(authControllerProvider).user?.branchId;
+    final res = await api.dio.get('/stock-transfers/');
+    final waiting = (res.data as List).cast<Map<String, dynamic>>().where((j) {
+      final open = j['status'] == 'initiated' || j['status'] == 'in_transit';
+      return open && (myBranch == null || j['to_branch_id'] == myBranch);
+    }).toList();
+    if (waiting.isNotEmpty) {
+      final names = waiting.take(3).map((j) => '${j['product_name'] ?? 'Item'} to ${j['to_branch_name'] ?? 'a branch'}').join(', ');
+      out.add(AppAlert(Icons.local_shipping_outlined, AppColors.warning,
+          '${waiting.length} transfer${waiting.length == 1 ? '' : 's'} waiting to be received',
+          names + (waiting.length > 3 ? ' and ${waiting.length - 3} more' : ''), '/stock-transfers'));
+    }
+  } catch (_) {} // no signal, or this role has no transfers
 
   try {
     final res = await api.dio.get('/customers/credit/summary');
