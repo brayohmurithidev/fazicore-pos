@@ -56,7 +56,7 @@ async def test_five_wrong_pins_lock_then_success_clears(db):
         await ps.assert_not_locked(admin.id, redis=r)
     assert e.value.status_code == 429
     logs = (await s.execute(select(AuditLog))).scalars().all()
-    assert [l.action for l in logs] == ["user.locked_out"]
+    assert [l.action for l in logs] == ["auth.login_failed"] * 4 + ["user.locked_out"]
     await ps.clear_failures(admin.id, redis=r)
     await ps.assert_not_locked(admin.id, redis=r)
 
@@ -87,3 +87,17 @@ async def test_only_admins_reset_by_sms(db, sms):
         await ps.request_reset(s, FakeRedis(), "acme", cashier.id)
     assert e.value.status_code == 403
     assert sms == []
+
+
+@pytest.mark.asyncio
+async def test_each_wrong_pin_is_audited_with_where_it_came_from(db):
+    from app.core.request_context import set_client
+    s, org, admin, _ = db
+    set_client("phone", "41.1.2.3")
+    r = FakeRedis()
+    left = await ps.record_failure(s, admin, admin.id, org.id, redis=r)
+    assert left == 4
+    row = (await s.execute(select(AuditLog).where(AuditLog.action == "auth.login_failed"))).scalar_one()
+    assert row.user_name == "Owner"
+    assert row.details == {"tries_left": 4, "source": "phone", "ip": "41.1.2.3"}
+    set_client(None, None)

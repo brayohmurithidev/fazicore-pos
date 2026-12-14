@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit_log import AuditLog
+from app.core.request_context import audit_extra
 from app.models.user import User
 
 
@@ -21,7 +22,7 @@ async def log_action(
         entity_type=entity_type,
         entity_id=entity_id,
         entity_name=entity_name,
-        details=details,
+        details={**(details or {}), **audit_extra()} or None,
     )
     session.add(entry)
     # Deliberately not committing here — caller's transaction covers it.

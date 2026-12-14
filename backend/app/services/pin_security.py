@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.redis import get_redis
 from app.core.security import hash_password
+from app.core.request_context import audit_extra
 from app.models.audit_log import AuditLog
 from app.models.user import User, UserRole
 from app.repositories.organization import OrganizationRepository
@@ -68,6 +69,13 @@ async def record_failure(session: AsyncSession, user: User | None, user_id: int,
         return MAX_FAILS
     try:
         n = await r.incr(f"pin:fail:{user_id}")
+        if user is not None and org_id is not None and n < MAX_FAILS:
+            session.add(AuditLog(
+                org_id=org_id, user_id=user.id, user_name=user.name, action="auth.login_failed",
+                entity_type="user", entity_id=user.id, entity_name=user.name,
+                details={"tries_left": MAX_FAILS - n, **audit_extra()},
+            ))
+            await session.commit()  # the request is about to fail with 401, which would roll this back
         if n == 1:
             await r.expire(f"pin:fail:{user_id}", LOCK_SECONDS)
         if n >= MAX_FAILS:
@@ -77,7 +85,7 @@ async def record_failure(session: AsyncSession, user: User | None, user_id: int,
                 session.add(AuditLog(
                     org_id=org_id, user_id=user.id, user_name=user.name, action="user.locked_out",
                     entity_type="user", entity_id=user.id, entity_name=user.name,
-                    details={"reason": f"{MAX_FAILS} wrong PINs", "minutes": LOCK_SECONDS // 60},
+                    details={"reason": f"{MAX_FAILS} wrong PINs", "minutes": LOCK_SECONDS // 60, **audit_extra()},
                 ))
                 await session.commit()
             return 0

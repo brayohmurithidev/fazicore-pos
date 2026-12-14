@@ -179,6 +179,15 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
         ),
       );
 
+  /// " · Phone 41.x.x.x": which app and address the change came from, when the server knows.
+  String _from(_Entry e) {
+    const names = {'phone': 'Phone', 'desktop': 'Desktop app', 'web': 'Web'};
+    final src = names[e.details['source']] ?? '';
+    final ip = (e.details['ip'] ?? '').toString();
+    final label = [src, ip].where((x) => x.isNotEmpty).join(' ');
+    return label.isEmpty ? '' : ' · $label';
+  }
+
   List<Widget> _detailLines(_Entry e) {
     final out = <Widget>[];
     final changes = e.details['changes'];
@@ -205,7 +214,7 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
     }
 
     if (changes is Map) pairs(changes);
-    final rest = Map<String, dynamic>.from(e.details)..remove('changes');
+    final rest = Map<String, dynamic>.from(e.details)..remove('changes')..remove('source')..remove('ip');
     // before/after blocks (profile, permissions) show as plain pairs
     if (rest.isNotEmpty) pairs(rest);
     return out;
@@ -269,7 +278,7 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
                                 ),
                               ]),
                               const SizedBox(height: 2),
-                              Text('${e.who} · ${dateTimeShort(e.at)}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                              Text('${e.who} · ${dateTimeShort(e.at)}${_from(e)}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
                               ...lines,
                             ],
                           ),

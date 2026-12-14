@@ -46,6 +46,15 @@ app = FastAPI(
     description="Multi-tenant Point of Sale system API",
 )
 
+@app.middleware("http")
+async def remember_client(request: Request, call_next):
+    """Note which app and address a request came from, so audit entries can say where a change was made."""
+    from app.core.request_context import set_client
+
+    set_client(request.headers.get("x-client"), request.client.host if request.client else None)
+    return await call_next(request)
+
+
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 
 app.add_middleware(

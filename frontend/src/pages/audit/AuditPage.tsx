@@ -53,6 +53,14 @@ function show(v: unknown, key = ''): string {
   return String(v)
 }
 
+const SOURCES: Record<string, string> = { phone: 'Phone', desktop: 'Desktop app', web: 'Web' }
+function fromLabel(d: Record<string, unknown> | null | undefined): string {
+  if (!d) return ''
+  const src = SOURCES[String(d.source ?? '')] ?? ''
+  const ip = d.ip ? String(d.ip) : ''
+  return [src, ip].filter(Boolean).join(' ')
+}
+
 function DetailLines({ details }: { details: Record<string, unknown> }) {
   const rows: React.ReactNode[] = []
   const add = (k: string, v: unknown) => {
@@ -70,6 +78,7 @@ function DetailLines({ details }: { details: Record<string, unknown> }) {
     }
   }
   for (const [k, v] of Object.entries(details)) {
+    if (k === 'source' || k === 'ip') continue // shown under the entry, not as a detail
     if (k === 'changes' && v && typeof v === 'object') Object.entries(v as Record<string, unknown>).forEach(([ck, cv]) => add(ck, cv))
     else add(k, v)
   }
@@ -103,6 +112,7 @@ function LogRow({ log }: { log: ApiAuditLog }) {
           </div>
           <div className="text-xs text-gray-400 mt-1">
             {log.user_name || 'System'} · {new Date(log.created_at).toLocaleString('en-KE')}
+            {fromLabel(log.details) && <> · {fromLabel(log.details)}</>}
           </div>
         </div>
         {hasDetails && (
