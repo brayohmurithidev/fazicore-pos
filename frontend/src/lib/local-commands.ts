@@ -254,3 +254,7 @@ export interface LocalAuditEntry {
 
 export const localGetAudit = (p: { action?: string; userId?: number; dateFrom?: string; dateTo?: string; limit?: number }) =>
   invoke<LocalAuditEntry[]>('local_get_audit', { action: p.action ?? null, userId: p.userId ?? null, dateFrom: p.dateFrom ?? null, dateTo: p.dateTo ?? null, limit: p.limit ?? 200 })
+
+/** Write a sign-in security event (lockout, PIN reset) for someone who is not signed in. */
+export const localAuditEvent = (action: 'user.locked_out' | 'user.pin_reset' | 'auth.login_failed', userId: number, userName: string, details: object = {}) =>
+  invoke<void>('local_audit_event', { action, userId, userName, details: JSON.stringify(details) })

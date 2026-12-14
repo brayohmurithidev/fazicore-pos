@@ -1,7 +1,7 @@
 import { verifyAsync } from '@noble/ed25519'
 import { b32d, b32e } from '@/lib/licenceCodec'
 import { LICENCE_PUBLIC_KEY, deviceFingerprint } from '@/lib/licence'
-import { localGetSetting, localSetSetting, localGetUsers, localUpdateUser } from '@/lib/local-commands'
+import { localGetSetting, localSetSetting, localGetUsers, localUpdateUser, localAuditEvent } from '@/lib/local-commands'
 
 // Offline edition PIN safety. Everything lives in the local database settings, so it survives
 // closing the app (and is covered by backups).
@@ -29,12 +29,13 @@ export async function lockMinutesLeft(userId: number): Promise<number> {
 }
 
 /** Count a wrong PIN. Returns tries left, or 0 when this one locked the account. */
-export async function recordWrongPin(userId: number): Promise<number> {
+export async function recordWrongPin(userId: number, userName = ''): Promise<number> {
   const s = await readFail(userId)
   const expired = s.until && s.until <= Date.now()
   const n = (expired ? 0 : s.n) + 1
   if (n >= MAX_FAILS) {
     await localSetSetting(failKey(userId), JSON.stringify({ n: 0, until: Date.now() + LOCK_MINUTES * 60000 }))
+    void localAuditEvent('user.locked_out', userId, userName, { minutes: LOCK_MINUTES }).catch(() => {})
     return 0
   }
   await localSetSetting(failKey(userId), JSON.stringify({ n, until: 0 }))
@@ -91,4 +92,5 @@ export async function applyResetCode(userId: number, code: string, newPin: strin
   await localUpdateUser(u.id, u.name, newPin, u.role, u.is_active)
   await localSetSetting(nonceKey(userId), '') // one use only
   await clearWrongPins(userId)
+  void localAuditEvent('user.pin_reset', u.id, u.name, { how: 'reset code from Fazilabs' }).catch(() => {})
 }

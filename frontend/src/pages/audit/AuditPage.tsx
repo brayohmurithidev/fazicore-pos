@@ -27,6 +27,7 @@ const TITLES: Record<string, string> = {
   'product.price_changed': 'Changed a price', 'product.bulk_imported': 'Imported products',
   'order.stock_mismatch': 'Sold more than in stock', 'stock.adjusted': 'Adjusted stock', 'stock.counted': 'Finished a stock take',
   'user.created': 'Added a staff member', 'user.updated': 'Edited a staff member', 'user.deleted': 'Removed a staff member',
+  'user.locked_out': 'PIN locked after wrong tries', 'user.pin_reset': 'PIN was reset', 'auth.login_failed': 'Failed sign-in',
   'expense.created': 'Added an expense', 'expense.updated': 'Edited an expense', 'expense.deleted': 'Deleted an expense',
   'credit.payment_received': 'Received credit payment', 'shift.closed': 'Closed a shift', 'shift.float_set': 'Set opening float',
   'order.voided': 'Voided a sale', 'order.returned': 'Refunded items', 'order.edited': 'Edited a sale',

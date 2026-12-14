@@ -650,6 +650,13 @@ fn local_get_audit(db: tauri::State<DbState>, action: Option<String>, user_id: O
 }
 
 #[tauri::command]
+fn local_audit_event(db: tauri::State<DbState>, action: String, user_id: i64, user_name: String, details: Option<String>) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    let d = details.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::json!({}));
+    db::audit_event_as(&conn, &action, user_id, &user_name, d)
+}
+
+#[tauri::command]
 fn local_get_voids(db: tauri::State<DbState>) -> Result<Vec<(String, Option<String>)>, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     db::local_get_voids(&conn).map_err(|e| e.to_string())
@@ -950,6 +957,7 @@ pub fn run() {
             local_delete_category,
             local_void_order,
             local_get_audit,
+            local_audit_event,
             local_get_voids,
             local_set_units,
             local_set_variants,

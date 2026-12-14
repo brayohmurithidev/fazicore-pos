@@ -1925,6 +1925,19 @@ pub fn audit_log(
     );
 }
 
+/// Audit entry written for a named person who is NOT signed in (a lockout or PIN reset).
+pub fn audit_event_as(conn: &Connection, action: &str, user_id: i64, user_name: &str, details: serde_json::Value) -> Result<(), String> {
+    if !["user.locked_out", "user.pin_reset", "auth.login_failed"].contains(&action) {
+        return Err("Unknown audit event".into());
+    }
+    conn.execute(
+        "INSERT INTO local_audit (user_id, user_name, action, entity_type, entity_id, entity_name, details, created_at)
+         VALUES (?1,?2,?3,'user',?1,?2,?4,?5)",
+        params![user_id, user_name, action, details.to_string(), Utc::now().to_rfc3339()],
+    ).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 pub fn local_get_audit(
     conn: &Connection, action_prefix: Option<&str>, user_id: Option<i64>, from: Option<&str>, to: Option<&str>, limit: i64,
 ) -> SqlResult<Vec<LocalAuditEntry>> {
@@ -1995,6 +2008,18 @@ mod audit_tests {
         let c = Connection::open_in_memory().unwrap();
         init_db(&c).unwrap();
         c
+    }
+
+    #[test]
+    fn lockout_and_reset_are_recorded_for_the_named_person() {
+        let c = mem();
+        audit_event_as(&c, "user.locked_out", 3, "Brian", serde_json::json!({})).unwrap();
+        audit_event_as(&c, "user.pin_reset", 3, "Brian", serde_json::json!({ "how": "reset code" })).unwrap();
+        assert!(audit_event_as(&c, "product.deleted", 3, "Brian", serde_json::json!({})).is_err());
+        let log = local_get_audit(&c, Some("user."), None, None, None, 50).unwrap();
+        assert_eq!(log.len(), 2);
+        assert_eq!(log[0].action, "user.pin_reset");
+        assert_eq!(log[1].user_name.as_deref(), Some("Brian"));
     }
 
     #[test]
