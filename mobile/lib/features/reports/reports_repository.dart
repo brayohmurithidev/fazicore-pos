@@ -154,36 +154,42 @@ class TrendPoint {
   TrendPoint(this.day, this.revenue);
 }
 
-/// 7-day revenue trend, derived from completed orders (no dedicated endpoint).
-final salesTrendProvider = FutureProvider.autoDispose<List<TrendPoint>>((ref) async {
+/// 7-day revenue trend ending on [end], derived from completed orders (no dedicated endpoint).
+final salesTrendEndingProvider = FutureProvider.autoDispose.family<List<TrendPoint>, DateTime>((ref, end) async {
   final api = ref.read(apiClientProvider);
-  final now = DateTime.now();
-  final from = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6));
-  final res = await api.dio.get('/orders/', queryParameters: {
-    'date_from': DateFormat('yyyy-MM-dd').format(from),
-    'limit': 200,
-  });
-  final orders = res.data as List;
+  final last = DateTime(end.year, end.month, end.day);
+  final from = last.subtract(const Duration(days: 6));
+  final fmt = DateFormat('yyyy-MM-dd');
+
+  // /orders/ caps limit at 200, so page through (a busy week has more than that).
+  final orders = <Map<String, dynamic>>[];
+  var skip = 0;
+  const limit = 200;
+  while (true) {
+    final res = await api.dio.get('/orders/', queryParameters: {
+      'date_from': fmt.format(from.subtract(const Duration(days: 1))),
+      'date_to': fmt.format(last.add(const Duration(days: 1))),
+      'skip': skip,
+      'limit': limit,
+    });
+    final page = (res.data as List).cast<Map<String, dynamic>>();
+    orders.addAll(page);
+    if (page.length < limit) break;
+    skip += limit;
+  }
 
   // Seed all 7 days at zero so the chart has a continuous axis.
-  final buckets = <String, num>{};
-  for (var i = 0; i < 7; i++) {
-    final d = from.add(Duration(days: i));
-    buckets[DateFormat('yyyy-MM-dd').format(d)] = 0;
-  }
-  for (final o in orders.cast<Map<String, dynamic>>()) {
+  final buckets = <String, num>{for (var i = 0; i < 7; i++) fmt.format(from.add(Duration(days: i))): 0};
+  for (final o in orders) {
     if ((o['status'] ?? '').toString() != 'completed') continue;
-    final created = DateTime.parse(o['created_at'] as String).toLocal();
-    final key = DateFormat('yyyy-MM-dd').format(created);
-    if (buckets.containsKey(key)) {
-      buckets[key] = buckets[key]! + ((o['total'] ?? 0) as num);
-    }
+    final key = fmt.format(DateTime.parse(o['created_at'] as String).toLocal());
+    if (buckets.containsKey(key)) buckets[key] = buckets[key]! + ((o['total'] ?? 0) as num);
   }
-  return [
-    for (var i = 0; i < 7; i++)
-      TrendPoint(
-        from.add(Duration(days: i)),
-        buckets[DateFormat('yyyy-MM-dd').format(from.add(Duration(days: i)))] ?? 0,
-      ),
-  ];
+  return [for (var i = 0; i < 7; i++) TrendPoint(from.add(Duration(days: i)), buckets[fmt.format(from.add(Duration(days: i)))] ?? 0)];
+});
+
+/// The 7 days up to today (Dashboard).
+final salesTrendProvider = FutureProvider.autoDispose<List<TrendPoint>>((ref) {
+  final now = DateTime.now();
+  return ref.watch(salesTrendEndingProvider(DateTime(now.year, now.month, now.day)).future);
 });
