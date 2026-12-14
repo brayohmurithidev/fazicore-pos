@@ -1,3 +1,4 @@
+import { ClearButton } from '@/components/shared/ClearButton'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -47,7 +48,8 @@ export function SearchPicker({ items, value, onChange, placeholder = 'Select', s
         <div className="absolute z-50 mt-1 w-full rounded-md border bg-white shadow-lg">
           <div className="relative p-2 border-b">
             <Search size={13} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-            <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder} className="pl-8 h-8" />
+            <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder} className="pl-8 pr-8 h-8" />
+            <ClearButton show={!!q} onClear={() => setQ('')} className="right-4" />
           </div>
           <div className="max-h-56 overflow-y-auto py-1">
             {shown.length === 0 && <div className="px-3 py-2 text-sm text-gray-400">{emptyText}</div>}

@@ -1,3 +1,4 @@
+import { ClearButton } from '@/components/shared/ClearButton'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ChevronLeft, Building2, Lock, AlertCircle, Loader2, Delete, HardDrive } from 'lucide-react'
@@ -909,12 +910,15 @@ function OnlineLoginPage() {
               </p>
 
               {showSearch && (
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search staff by name"
-                  className="w-full mb-3 h-11 px-4 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:border-amber-400"
-                />
+                <div className="relative mb-3">
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search staff by name"
+                    className="w-full h-11 pl-4 pr-10 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:border-amber-400"
+                  />
+                  <ClearButton show={!!query} onClear={() => setQuery('')} />
+                </div>
               )}
               <div className="flex flex-col gap-2">
                 {visibleUsers.map((u) => {

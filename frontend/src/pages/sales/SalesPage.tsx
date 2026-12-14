@@ -1,3 +1,4 @@
+import { ClearButton } from '@/components/shared/ClearButton'
 import { useOfflineStore } from '@/stores/offline'
 import { useBranchStore } from '@/stores/branch'
 import { useState, useMemo } from 'react'
@@ -362,8 +363,9 @@ function EditDialog({ order, isCashier, allProducts, onConfirm, onClose, isPendi
               value={productSearch}
               onChange={(e) => setProductSearch(e.target.value)}
               placeholder="Search by name or SKU…"
-              className="pl-8 h-9 text-sm"
+              className="pl-8 pr-8 h-9 text-sm"
             />
+            <ClearButton show={!!productSearch} onClear={() => setProductSearch('')} />
           </div>
           {showResults && (
             <div className="mt-1 border border-gray-200 rounded-md shadow-sm max-h-44 overflow-y-auto bg-white">
@@ -784,7 +786,8 @@ export function SalesPage() {
       <div className="flex flex-wrap gap-2 mb-4 items-center">
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-          <Input placeholder="Order #..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8 w-40 h-9 text-sm" />
+          <Input placeholder="Order #..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8 pr-8 w-40 h-9 text-sm" />
+          <ClearButton show={!!search} onClear={() => setSearch('')} />
         </div>
         <div className="flex items-center gap-1.5 text-sm text-gray-500">
           <span>From</span>

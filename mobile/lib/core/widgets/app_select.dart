@@ -1,3 +1,4 @@
+import 'clear_suffix.dart';
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -131,15 +132,11 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
           if (widget.searchable)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
+              child: ClearableSearch(
                 autofocus: true,
+                hint: 'Search',
+                radius: 12,
                 onChanged: (v) => setState(() => _q = v),
-                decoration: InputDecoration(
-                  hintText: 'Search',
-                  prefixIcon: const Icon(Icons.search),
-                  isDense: true,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                ),
               ),
             ),
           Flexible(

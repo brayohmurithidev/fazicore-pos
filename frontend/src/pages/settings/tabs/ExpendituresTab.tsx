@@ -1,3 +1,4 @@
+import { ClearButton } from '@/components/shared/ClearButton'
 import { useState } from 'react'
 import { Plus, Pencil, Trash2, Loader2, X, TrendingDown, Wallet, Tag, Search, Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -371,8 +372,9 @@ export function ExpendituresTab() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search notes or amount"
-            className="w-full text-sm border border-gray-200 rounded-lg pl-8 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300"
+            className="w-full text-sm border border-gray-200 rounded-lg pl-8 pr-8 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300"
           />
+          <ClearButton show={!!search} onClear={() => setSearch('')} />
         </div>
         {(categoryFilter || search || rangeKey !== 'month') && (
           <Button

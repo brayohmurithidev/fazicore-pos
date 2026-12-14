@@ -1,3 +1,4 @@
+import { ClearButton } from '@/components/shared/ClearButton'
 import { useState, useMemo, useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import { Plus, Building2, Receipt, CheckCircle2, Search, UserPlus, ChevronDown, MapPin, Phone, Users as UsersIcon, UserCog } from 'lucide-react'
@@ -376,11 +377,12 @@ function AddBranchForm({ onClose, onDone }: { onClose: () => void; onDone: () =>
                       <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
                       <input
                         autoFocus
-                        className="w-full pl-7 pr-3 py-1.5 text-sm border border-gray-200 rounded-md focus:outline-none focus:ring-1 focus:ring-gray-400"
+                        className="w-full pl-7 pr-8 py-1.5 text-sm border border-gray-200 rounded-md focus:outline-none focus:ring-1 focus:ring-gray-400"
                         placeholder="Search by name or role…"
                         value={userSearch}
                         onChange={(e) => setUserSearch(e.target.value)}
                       />
+                      <ClearButton show={!!userSearch} onClear={() => setUserSearch('')} />
                     </div>
                   </div>
                   <div className="max-h-44 overflow-y-auto">

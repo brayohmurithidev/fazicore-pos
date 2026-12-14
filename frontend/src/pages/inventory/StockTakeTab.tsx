@@ -1,3 +1,4 @@
+import { ClearButton } from '@/components/shared/ClearButton'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ClipboardList, Loader2, Search, CheckCircle2 } from 'lucide-react'
@@ -251,12 +252,13 @@ function CountView({ count, isLoading, save, complete, cancel, offline }: {
         <div className="relative min-w-[220px] flex-1">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <Input
-            className="pl-8"
+            className="pl-8 pr-8"
             placeholder="Search or scan a barcode…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && onSearchEnter()}
           />
+          <ClearButton show={!!query} onClear={() => setQuery('')} />
         </div>
         <label className="flex items-center gap-2 text-sm text-gray-600">
           <input type="checkbox" checked={onlyUncounted} onChange={(e) => setOnlyUncounted(e.target.checked)} />

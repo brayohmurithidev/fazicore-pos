@@ -1,3 +1,4 @@
+import { ClearButton } from '@/components/shared/ClearButton'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router'
 import {
@@ -419,8 +420,9 @@ export function AppShell() {
               value={topSearch}
               onChange={(e) => setTopSearch(e.target.value)}
               placeholder="Search products…"
-              className="w-full h-9 pl-9 pr-3 rounded-lg text-[13px] placeholder:text-gray-500 outline-none focus:ring-2 focus:ring-amber-500/40 transition-all bg-gray-100 text-gray-900 focus:bg-white"
+              className="w-full h-9 pl-9 pr-8 rounded-lg text-[13px] placeholder:text-gray-500 outline-none focus:ring-2 focus:ring-amber-500/40 transition-all bg-gray-100 text-gray-900 focus:bg-white"
             />
+            <ClearButton show={!!topSearch} onClear={() => setTopSearch('')} />
           </form>
 
           <div className="flex-1" />
