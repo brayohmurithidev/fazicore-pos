@@ -13,6 +13,7 @@ import { PayBadge } from '@/components/shared/PayBadge'
 import { isLocalMode } from '@/lib/local-mode'
 import { useOrders, useVoidOrder, useReturnItems, useEditOrder, useProducts } from '@/lib/queries'
 import { useAuthStore } from '@/stores/auth'
+import { useCan } from '@/lib/can'
 import { fmtKES } from '@/lib/data'
 import { toast } from '@/lib/toast'
 import { printReceipt } from '@/lib/print'
@@ -622,7 +623,9 @@ export function SalesPage() {
   const isCashier = user?.role === 'cashier'
   const isAdmin = user?.role === 'admin'
   const isManager = user?.role === 'manager'
-  const canVoid = isAdmin || isManager || isCashier   // cashiers must supply PIN
+  const can = useCan()
+  // Cashiers must supply a manager PIN, and the server checks that manager's permission.
+  const canVoid = isAdmin || (isManager && can('delete_sales')) || isCashier
   const canEdit = isAdmin || isManager || isCashier
 
   const [dateFrom, setDateFrom] = useState(todayISO())

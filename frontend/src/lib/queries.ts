@@ -1781,6 +1781,7 @@ export function usePermissions() {
     queryKey: ['permissions'],
     queryFn: () => api.get('/org/permissions').then((r) => r.data),
     staleTime: 60_000,
+    enabled: !isLocalMode,
   })
 }
 
