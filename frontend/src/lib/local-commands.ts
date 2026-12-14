@@ -237,4 +237,5 @@ export const localRecordCreditPayment = (a: {
   customerId: a.customerId, amount: a.amount, method: a.method, mpesaRef: a.mpesaRef ?? null,
   orderId: a.orderId ?? null, notes: a.notes ?? null, receivedBy: a.receivedBy ?? null,
 })
+export const localSetVariants = (productId: number, variantsJson: string) => invoke<void>('local_set_variants', { productId, variantsJson })
 export const localSetUnits = (productId: number, unitsJson: string) => invoke<void>('local_set_units', { productId, unitsJson })

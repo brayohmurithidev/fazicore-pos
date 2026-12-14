@@ -627,6 +627,12 @@ fn local_set_units(db: tauri::State<DbState>, product_id: i64, units_json: Strin
 }
 
 #[tauri::command]
+fn local_set_variants(db: tauri::State<DbState>, product_id: i64, variants_json: String) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::local_set_variants(&conn, product_id, &variants_json).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn local_get_credit_invoices(db: tauri::State<DbState>, customer_id: i64) -> Result<Vec<db::LocalCreditInvoice>, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     db::local_credit_invoices(&conn, customer_id).map_err(|e| e.to_string())
@@ -908,6 +914,7 @@ pub fn run() {
             local_void_order,
             local_get_voids,
             local_set_units,
+            local_set_variants,
             local_set_setting,
         ])
         .setup(|app| {
