@@ -59,6 +59,8 @@ class BranchesScreen extends ConsumerWidget {
                 return Card(
                   margin: EdgeInsets.zero,
                   child: ListTile(
+                    onTap: () => Navigator.of(context)
+                        .push(MaterialPageRoute(builder: (_) => BranchFormScreen(branch: b))),
                     leading: const Icon(Icons.store_outlined),
                     title: Text(b.name),
                     subtitle: sub.isEmpty ? null : Text(sub),

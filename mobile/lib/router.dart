@@ -33,6 +33,7 @@ import 'features/stock_transfers/stock_transfer_detail_screen.dart';
 import 'features/stock_transfers/stock_transfers_screen.dart';
 import 'features/sync/failed_sales_screen.dart';
 import 'features/promotions/offers_screen.dart';
+import 'features/expenses/expenses_screen.dart';
 import 'features/suppliers/suppliers_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -77,6 +78,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             CustomerDetailScreen(customerId: int.parse(state.pathParameters['id']!)),
       ),
       GoRoute(path: '/offers', builder: (_, __) => const OffersScreen()),
+      GoRoute(path: '/expenses', builder: (_, __) => const ExpensesScreen()),
       GoRoute(path: '/suppliers', builder: (_, __) => const SuppliersScreen()),
       GoRoute(path: '/purchase-orders', builder: (_, __) => const PurchaseOrdersScreen()),
       GoRoute(path: '/purchase-orders/create', builder: (_, __) => const PurchaseOrderCreateScreen()),
