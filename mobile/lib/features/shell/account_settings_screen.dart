@@ -37,7 +37,7 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
     String message;
     try {
       await startPush(ref); // makes sure this phone is registered first
-      final res = await ref.read(apiClientProvider).dio.post('/devices/test');
+      final res = await ref.read(apiClientProvider).dio.post('/devices/test', queryParameters: {'delay': 10});
       final d = res.data as Map<String, dynamic>;
       message = '${d['detail']}\n\nPhones registered for you: ${d['devices']}';
     } catch (e) {
