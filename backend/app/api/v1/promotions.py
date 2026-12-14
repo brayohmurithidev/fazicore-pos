@@ -7,6 +7,7 @@ from pydantic import BaseModel, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import diff, log_action
 from app.core.database import get_session
 from app.core.deps import get_current_active_user
 from app.models.promotion import Promotion
@@ -169,6 +170,8 @@ async def create_promotion(
     _require_manager(current_user)
     p = Promotion(org_id=current_user.org_id, **body.model_dump())
     session.add(p)
+    await session.flush()
+    await log_action(session, current_user, "offer.created", "promotion", p.id, getattr(p, "name", None), {})
     await session.commit()
     await session.refresh(p)
     return p
@@ -183,8 +186,11 @@ async def update_promotion(
 ) -> Promotion:
     _require_manager(current_user)
     p = await _get(session, promo_id, current_user)
+    changes = diff(p, body.model_dump())
     for k, v in body.model_dump().items():
         setattr(p, k, v)
+    if changes:
+        await log_action(session, current_user, "offer.updated", "promotion", p.id, getattr(p, "name", None), {"changes": changes})
     await session.commit()
     await session.refresh(p)
     return p
@@ -198,5 +204,6 @@ async def delete_promotion(
 ) -> None:
     _require_manager(current_user)
     p = await _get(session, promo_id, current_user)
+    await log_action(session, current_user, "offer.deleted", "promotion", p.id, getattr(p, "name", None), {})
     await session.delete(p)
     await session.commit()

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import log_action
 from app.core.database import get_session
 from app.core.deps import get_current_active_user
 from app.models.credit_payment import CreditPayment
@@ -130,6 +131,8 @@ async def delete_customer(
 ) -> None:
     repo = CustomerRepository(session)
     customer = await _get_customer_or_404(session, customer_id, current_user.org_id)
+    await log_action(session, current_user, "customer.deleted", "customer", customer.id, customer.name,
+                     {"credit_balance": float(customer.credit_balance or 0)})
     await repo.delete(customer)
 
 
@@ -217,7 +220,11 @@ async def record_credit_payment(
             order.amount_paid = (order.amount_paid or Decimal(0)) + Decimal(str(data.amount))
 
     # Reduce customer credit balance
-    customer.credit_balance = max(Decimal(0), (customer.credit_balance or Decimal(0)) - Decimal(str(data.amount)))
+    old_balance = customer.credit_balance or Decimal(0)
+    customer.credit_balance = max(Decimal(0), old_balance - Decimal(str(data.amount)))
+    await log_action(session, current_user, "credit.payment_received", "customer", customer.id, customer.name,
+                     {"amount": float(data.amount), "method": str(getattr(data.payment_method, "value", data.payment_method)),
+                      "balance": [float(old_balance), float(customer.credit_balance)]})
 
     await session.commit()
     await session.refresh(payment)

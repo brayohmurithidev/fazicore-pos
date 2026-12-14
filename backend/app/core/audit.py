@@ -27,3 +27,26 @@ async def log_action(
     # Deliberately not committing here — caller's transaction covers it.
     # If the caller doesn't commit (fire-and-forget), flush to get it written.
     await session.flush()
+
+
+def diff(obj, changes: dict, skip: tuple[str, ...] = ()) -> dict:
+    """{field: [old, new]} for each key in `changes` whose value differs from what `obj` holds now.
+
+    Call it BEFORE applying the change. Values are made JSON-safe; secrets are never recorded.
+    """
+    out: dict = {}
+    for field, new in changes.items():
+        if field in skip or field in ("pin", "pin_hash", "password"):
+            continue
+        old = getattr(obj, field, None)
+        old_s = old.value if hasattr(old, "value") else old
+        new_s = new.value if hasattr(new, "value") else new
+        if str(old_s) != str(new_s):
+            out[field] = [_safe(old_s), _safe(new_s)]
+    return out
+
+
+def _safe(v):
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return v
+    return str(v)

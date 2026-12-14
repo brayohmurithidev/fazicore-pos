@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import diff, log_action
 from app.core.database import get_session
 from app.core.branch_scope import limit_error, scoped_branch, seat_count
 from app.core.deps import get_current_active_user, require_roles
@@ -46,6 +47,8 @@ async def create_user(
     obj = User(**user_data)
     session.add(obj)
     await session.flush()
+    await log_action(session, current_user, "user.created", "user", obj.id, obj.name,
+                     {"role": data.role.value, "branch_id": user_data.get("branch_id")})
     loaded = await repo.get(obj.id)
     return UserOut.model_validate(loaded)
 
@@ -92,8 +95,11 @@ async def update_me(
                 raise limit_error("users", used, org.max_users)
     if update_dict.get("role", user.role) == UserRole.ADMIN:
         update_dict["branch_id"] = None
+    changes = diff(user, {k: v for k, v in update_dict.items() if k not in ("pin",)})
     if "pin" in update_dict:
+        changes["pin"] = "changed"  # the PIN itself is never recorded
         update_dict["pin_hash"] = hash_password(update_dict.pop("pin"))
+    await log_action(session, current_user, "user.updated", "user", user.id, user.name, {"changes": changes})
     for field, value in update_dict.items():
         setattr(current_user, field, value)
     session.add(current_user)
@@ -134,4 +140,5 @@ async def delete_user(
     user = await repo.get(user_id)
     if not user or user.org_id != current_user.org_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    await log_action(session, current_user, "user.deleted", "user", user.id, user.name)
     await repo.delete(user)

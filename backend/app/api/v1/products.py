@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_session
 from app.core.branch_scope import is_multi_branch, scoped_branch
 from app.core.deps import get_current_active_user
+from app.core.audit import diff, log_action
 from app.core.permissions import require_permission
 from app.models.inventory import Inventory, TransactionType
 from app.models.organization import Organization
@@ -112,6 +113,8 @@ async def create_product(
     session.add(obj)
     await session.flush()
     await session.refresh(obj)
+    await log_action(session, current_user, "product.created", "product", obj.id, obj.name,
+                     {"price": float(obj.price), "initial_stock": data.initial_stock})
 
     if data.initial_stock > 0 and data.track_inventory:
         inv_service = InventoryService(session)
@@ -190,6 +193,8 @@ async def bulk_create_products(
                 notes="Initial stock from CSV import",
             )
         created += 1
+    if created:
+        await log_action(session, current_user, "product.bulk_imported", "product", None, None, {"count": created})
     return {"created": created}
 
 
@@ -240,7 +245,10 @@ async def update_product(
     if data.variant_options is not None:
         existing = product.attributes or {}
         update_data["attributes"] = {**existing, "options": data.variant_options}
+    changes = diff(product, update_data)
     await repo.update(product, update_data)
+    if changes:
+        await log_action(session, current_user, "product.updated", "product", product.id, product.name, {"changes": changes})
 
     if data.min_stock is not None:
         await session.execute(
@@ -266,7 +274,9 @@ async def delete_product(
     product = await repo.get(product_id)
     if not product or product.org_id != current_user.org_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+    name = product.name
     await repo.delete(product)
+    await log_action(session, current_user, "product.deleted", "product", product_id, name)
 
 
 # ── Price adjustment ──────────────────────────────────────────────────────────
@@ -302,6 +312,9 @@ async def adjust_price(
     if data.new_price <= 0:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Price must be greater than zero")
 
+    await require_permission(session, current_user, "edit_prices", "Changing prices is turned off for your role")
+    await log_action(session, current_user, "product.price_changed", "product", product.id, product.name,
+                     {"changes": {"price": [float(product.price), data.new_price]}, "reason": data.reason or None})
     history = PriceHistory(
         product_id=product_id,
         old_price=float(product.price),
