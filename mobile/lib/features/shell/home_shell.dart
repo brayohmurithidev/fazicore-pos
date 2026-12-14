@@ -32,6 +32,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   static const _idleLimit = Duration(minutes: 10);
   DateTime _lastTouch = DateTime.now();
   Timer? _idleTimer;
+  Timer? _syncTimer;
 
   Future<void> _checkIdle() async {
     if (ref.read(appLockedProvider)) return;
@@ -52,6 +53,10 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Keep stock fresh while the app stays open (other devices change it too).
+    _syncTimer = Timer.periodic(const Duration(minutes: 3), (_) {
+      if (ref.read(isOnlineProvider)) ref.read(syncControllerProvider.notifier).syncNow();
+    });
     _idleTimer = Timer.periodic(const Duration(seconds: 30), (_) => _checkIdle());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(syncControllerProvider.notifier).syncNow();
@@ -64,6 +69,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   @override
   void dispose() {
     _idleTimer?.cancel();
+    _syncTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
