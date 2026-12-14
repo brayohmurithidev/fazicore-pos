@@ -89,9 +89,10 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
               ),
             ),
           ),
+          const _QuickFilters(),
           if (filter.isActive) _ActiveChips(filter: filter),
           if (async.valueOrNull != null && async.value!.isNotEmpty)
-            _SummaryBar(orders: async.value!),
+            _SummaryBar(orders: async.value!, filter: filter),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => ref.refresh(salesProvider.future),
@@ -191,9 +192,58 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   }
 }
 
+/// One-tap ranges and the Credit filter, so the common questions need no filter sheet.
+class _QuickFilters extends ConsumerWidget {
+  const _QuickFilters();
+
+  static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final f = ref.watch(salesFilterProvider);
+    final n = ref.read(salesFilterProvider.notifier);
+    final today = _day(DateTime.now());
+    final yesterday = today.subtract(const Duration(days: 1));
+    bool isDay(DateTime d) => f.from != null && f.to != null && _day(f.from!) == d && _day(f.to!) == d;
+    final allDates = f.from == null && f.to == null;
+
+    Widget chip(String label, bool on, VoidCallback tap) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(label: Text(label), selected: on, onSelected: (_) => tap()),
+        );
+
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          chip('All', allDates && f.paymentMethod == null, () => n.state = f.copyWith(clearDates: true, clearPayment: true)),
+          chip('Today', isDay(today), () => n.state = f.copyWith(from: today, to: today)),
+          chip('Yesterday', isDay(yesterday), () => n.state = f.copyWith(from: yesterday, to: yesterday)),
+          chip('Credit', f.paymentMethod == 'credit',
+              () => n.state = f.paymentMethod == 'credit' ? f.copyWith(clearPayment: true) : f.copyWith(paymentMethod: 'credit')),
+        ],
+      ),
+    );
+  }
+}
+
 class _SummaryBar extends StatelessWidget {
   final List<Order> orders;
-  const _SummaryBar({required this.orders});
+  final SalesFilter filter;
+  const _SummaryBar({required this.orders, required this.filter});
+
+  String get _scope {
+    final t = DateTime.now();
+    final today = DateTime(t.year, t.month, t.day);
+    final y = today.subtract(const Duration(days: 1));
+    DateTime? d(DateTime? x) => x == null ? null : DateTime(x.year, x.month, x.day);
+    if (d(filter.from) == today && d(filter.to) == today) return 'Today';
+    if (d(filter.from) == y && d(filter.to) == y) return 'Yesterday';
+    if (filter.from == null && filter.to == null) return 'Latest ${orders.length >= 200 ? '200 ' : ''}sales';
+    return 'Selected dates';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -209,7 +259,7 @@ class _SummaryBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Text('${orders.length} sale${orders.length == 1 ? '' : 's'}',
+          Text('$_scope · ${orders.length} sale${orders.length == 1 ? '' : 's'}',
               style: const TextStyle(fontWeight: FontWeight.w600)),
           const Spacer(),
           Text(kes(total), style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.brand)),
@@ -403,6 +453,15 @@ class _SaleTile extends StatelessWidget {
   final Order o;
   const _SaleTile(this.o);
 
+  static Widget _badge(String text, Color bg, Color fg) => Padding(
+        padding: const EdgeInsets.only(left: 6),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+          child: Text(text, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: fg)),
+        ),
+      );
+
   static IconData _icon(String m) => switch (m) {
         'cash' => Icons.payments_outlined,
         'mpesa' || 'mpesa_cash' => Icons.phone_android,
@@ -446,21 +505,15 @@ class _SaleTile extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w700)),
                       ),
-                      if (voided) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                              color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(6)),
-                          child: Text(o.status.toUpperCase(),
-                              style: const TextStyle(
-                                  fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFFB91C1C))),
-                        ),
-                      ],
+                      if (voided) _badge(o.status.toUpperCase(), const Color(0xFFFEE2E2), const Color(0xFFB91C1C)),
+                      if (o.owesMoney)
+                        _badge(o.amountPaid > 0 ? 'PART PAID' : 'OWES', const Color(0xFFFEF3C7), const Color(0xFFB45309)),
+                      if (!voided && o.hasReturns) _badge('REFUND', const Color(0xFFE0E7FF), const Color(0xFF3730A3)),
                     ]),
                     const SizedBox(height: 3),
                     Text(
                       '$time · ${o.items.length} item${o.items.length == 1 ? '' : 's'}'
+                      '${(o.creditCustomerName ?? '').isNotEmpty ? ' · ${o.creditCustomerName}' : ''}'
                       '${o.cashierName != null ? ' · ${o.cashierName}' : ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

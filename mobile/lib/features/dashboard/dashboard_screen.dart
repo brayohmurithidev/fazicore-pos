@@ -109,12 +109,30 @@ class _Greeting extends StatelessWidget {
   }
 }
 
-class _RevenueHero extends StatelessWidget {
+class _RevenueHero extends ConsumerWidget {
   final DashboardSummary d;
   const _RevenueHero({required this.d});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // yesterday is the second-to-last point of the 7-day trend
+    final trend = ref.watch(salesTrendProvider).valueOrNull;
+    final yesterday = (trend != null && trend.length >= 2) ? trend[trend.length - 2].revenue : null;
+    Widget? vs;
+    if (yesterday != null) {
+      if (yesterday <= 0) {
+        vs = Text(d.todayRevenue > 0 ? 'No sales yesterday' : '', style: const TextStyle(color: Colors.grey, fontSize: 12));
+      } else {
+        final pct = ((d.todayRevenue - yesterday) / yesterday * 100).round();
+        final up = pct >= 0;
+        vs = Row(children: [
+          Icon(up ? Icons.arrow_upward : Icons.arrow_downward, size: 14, color: up ? Colors.green.shade700 : Colors.red.shade700),
+          const SizedBox(width: 4),
+          Text('${up ? '+' : ''}$pct% vs yesterday (${kes(yesterday)})',
+              style: TextStyle(color: up ? Colors.green.shade700 : Colors.red.shade700, fontSize: 12, fontWeight: FontWeight.w600)),
+        ]);
+      }
+    }
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -125,6 +143,7 @@ class _RevenueHero extends StatelessWidget {
             const SizedBox(height: 4),
             Text(kes(d.todayRevenue),
                 style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+            if (vs != null) ...[const SizedBox(height: 4), vs],
             const SizedBox(height: 16),
             Row(
               children: [

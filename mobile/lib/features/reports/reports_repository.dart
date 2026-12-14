@@ -32,6 +32,11 @@ class DailyReport {
   final num voidAmount;
   final List<ReportProduct> topProducts;
   final List<PaymentLine> payments;
+  /// Completed-sale revenue per hour of the day (0-23).
+  final List<num> byHour;
+  /// Revenue and count per cashier, biggest first.
+  final List<({String name, int count, num total})> byCashier;
+  final num refundedAmount;
 
   DailyReport({
     required this.reportDate,
@@ -43,6 +48,9 @@ class DailyReport {
     required this.voidAmount,
     required this.topProducts,
     required this.payments,
+    this.byHour = const [],
+    this.byCashier = const [],
+    this.refundedAmount = 0,
   });
 
   /// Revenue minus discounts.
@@ -135,6 +143,19 @@ final dailyReportProvider = FutureProvider.autoDispose<DailyReport>((ref) async 
       .toList()
     ..sort((a, b) => b.revenue.compareTo(a.revenue));
 
+  final byHour = List<num>.filled(24, 0);
+  final cashiers = <String, ({int count, num total})>{};
+  for (final o in completed) {
+    byHour[o.createdAt.toLocal().hour] += o.total;
+    final n = (o.cashierName ?? 'Unknown');
+    final c = cashiers[n] ?? (count: 0, total: 0);
+    cashiers[n] = (count: c.count + 1, total: c.total + o.total);
+  }
+  final byCashier = [for (final e in cashiers.entries) (name: e.key, count: e.value.count, total: e.value.total)]
+    ..sort((a, b) => b.total.compareTo(a.total));
+  // money handed back for items returned from this day's sales
+  final refunded = completed.fold<num>(0, (s, o) => s + o.items.fold<num>(0, (x, i) => x + (i.quantity > 0 ? i.total * (i.returnedQuantity / i.quantity) : 0)));
+
   return DailyReport(
     reportDate: DateFormat('yyyy-MM-dd').format(day),
     totalRevenue: revenue,
@@ -145,6 +166,9 @@ final dailyReportProvider = FutureProvider.autoDispose<DailyReport>((ref) async 
     voidAmount: voided.fold<num>(0, (s, o) => s + o.total),
     topProducts: topProducts.take(5).toList(),
     payments: payments,
+    byHour: byHour,
+    byCashier: byCashier,
+    refundedAmount: refunded,
   );
 });
 
