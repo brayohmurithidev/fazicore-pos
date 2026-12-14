@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button'
 
 /** In the offline edition, nothing opens until a valid licence for this computer is entered. */
 export function LicenceGate({ children }: { children: React.ReactNode }) {
-  const needed = isTauri && isLocalMode
+  // Test-only: the Mac test build (release-offline-mac.yml) sets this so it opens without a licence.
+  // The Windows release workflow never sets it, so customer builds always ask for a licence.
+  const needed = isTauri && isLocalMode && import.meta.env.VITE_SKIP_LICENCE !== 'true'
   const [status, setStatus] = useState<LicenceStatus | 'checking'>(needed ? 'checking' : { ok: true, business: '', updatesUntil: '' })
   const [req, setReq] = useState('')
   const [code, setCode] = useState('')
