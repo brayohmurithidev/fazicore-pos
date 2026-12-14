@@ -49,7 +49,7 @@ const _titles = <String, String>{
   'product.bulk_imported': 'Imported products',
   'stock.adjusted': 'Adjusted stock',
   'stock.counted': 'Finished a stock take',
-  'stock.mismatch': 'Stock mismatch',
+  'order.stock_mismatch': 'Sold more than in stock',
   'user.created': 'Added a staff member',
   'user.updated': 'Edited a staff member',
   'user.deleted': 'Removed a staff member',
@@ -82,10 +82,21 @@ String _pretty(String k) {
   return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
 
-String _val(Object? v) {
-  if (v == null) return '—';
-  if (v is List) return v.map(_val).join(', ');
-  if (v is Map) return v.entries.map((e) => '${e.key}: ${_val(e.value)}').join(', ');
+const _money = {'amount', 'refund', 'total', 'price', 'cost', 'closing_cash', 'opening_float', 'balance', 'credit_balance'};
+
+String _num(num n) => n == n.roundToDouble() ? n.toInt().toString() : n.toStringAsFixed(2);
+
+String _val(Object? v, [String key = '']) {
+  if (v == null || v == '') return '—';
+  if (v is bool) return v ? 'Yes' : 'No';
+  if (v is num) return _money.contains(key) ? kes(v) : _num(v);
+  if (v is List) return v.map((e) => _val(e, key)).join(', ');
+  if (v is Map) {
+    // {name: Shoes, qty: 2} reads as "Shoes (qty 2)"
+    final name = v['name'];
+    final rest = v.entries.where((e) => e.key != 'name' && e.key != 'product_id').map((e) => '${_pretty(e.key.toString()).toLowerCase()} ${_val(e.value, e.key.toString())}');
+    return name != null ? '$name${rest.isEmpty ? '' : ' (${rest.join(', ')})'}' : rest.join(', ');
+  }
   return v.toString();
 }
 
@@ -172,9 +183,9 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
           padding: const EdgeInsets.only(top: 2),
           child: Text.rich(TextSpan(children: [
             TextSpan(text: '${_pretty(k)}: ', style: const TextStyle(fontWeight: FontWeight.w600)),
-            TextSpan(text: _val(from), style: const TextStyle(color: Colors.grey, decoration: TextDecoration.lineThrough)),
+            TextSpan(text: _val(from, k), style: const TextStyle(color: Colors.grey, decoration: TextDecoration.lineThrough)),
             const TextSpan(text: '  →  '),
-            TextSpan(text: _val(to), style: const TextStyle(fontWeight: FontWeight.w600)),
+            TextSpan(text: _val(to, k), style: const TextStyle(fontWeight: FontWeight.w600)),
           ]), style: const TextStyle(fontSize: 13)),
         );
     void pairs(Map m) {
@@ -184,7 +195,7 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
         } else {
           out.add(Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text('${_pretty(k.toString())}: ${_val(v)}', style: const TextStyle(fontSize: 13)),
+            child: Text('${_pretty(k.toString())}: ${_val(v, k.toString())}', style: const TextStyle(fontSize: 13)),
           ));
         }
       });

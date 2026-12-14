@@ -25,7 +25,7 @@ function actionColor(action: string) {
 const TITLES: Record<string, string> = {
   'product.created': 'Added a product', 'product.updated': 'Edited a product', 'product.deleted': 'Deleted a product',
   'product.price_changed': 'Changed a price', 'product.bulk_imported': 'Imported products',
-  'stock.adjusted': 'Adjusted stock', 'stock.counted': 'Finished a stock take',
+  'order.stock_mismatch': 'Sold more than in stock', 'stock.adjusted': 'Adjusted stock', 'stock.counted': 'Finished a stock take',
   'user.created': 'Added a staff member', 'user.updated': 'Edited a staff member', 'user.deleted': 'Removed a staff member',
   'expense.created': 'Added an expense', 'expense.updated': 'Edited an expense', 'expense.deleted': 'Deleted an expense',
   'credit.payment_received': 'Received credit payment', 'shift.closed': 'Closed a shift', 'shift.float_set': 'Set opening float',
@@ -38,10 +38,17 @@ const TITLES: Record<string, string> = {
 }
 const title = (a: string) => TITLES[a] ?? a.replace(/[._]/g, ' ')
 const pretty = (k: string) => { const t = k.replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1) }
-function show(v: unknown): string {
+const MONEY = new Set(['amount', 'refund', 'total', 'price', 'cost', 'closing_cash', 'opening_float', 'balance', 'credit_balance'])
+function show(v: unknown, key = ''): string {
   if (v === null || v === undefined || v === '') return '—'
-  if (Array.isArray(v)) return v.map(show).join(', ')
-  if (typeof v === 'object') return Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k}: ${show(x)}`).join(', ')
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No'
+  if (typeof v === 'number') return MONEY.has(key) ? `KES ${v.toLocaleString('en-KE', { maximumFractionDigits: 2 })}` : String(Math.round(v * 100) / 100)
+  if (Array.isArray(v)) return v.map((e) => show(e, key)).join(', ')
+  if (typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    const rest = Object.entries(o).filter(([k]) => k !== 'name' && k !== 'product_id').map(([k, x]) => `${pretty(k).toLowerCase()} ${show(x, k)}`)
+    return o.name != null ? `${String(o.name)}${rest.length ? ` (${rest.join(', ')})` : ''}` : rest.join(', ')
+  }
   return String(v)
 }
 
@@ -52,13 +59,13 @@ function DetailLines({ details }: { details: Record<string, unknown> }) {
       rows.push(
         <div key={k} className="text-xs text-gray-700">
           <span className="font-semibold">{pretty(k)}: </span>
-          <span className="text-gray-400 line-through">{show(v[0])}</span>
+          <span className="text-gray-400 line-through">{show(v[0], k)}</span>
           <span className="mx-1.5">→</span>
-          <span className="font-semibold">{show(v[1])}</span>
+          <span className="font-semibold">{show(v[1], k)}</span>
         </div>,
       )
     } else {
-      rows.push(<div key={k} className="text-xs text-gray-700"><span className="font-semibold">{pretty(k)}: </span>{show(v)}</div>)
+      rows.push(<div key={k} className="text-xs text-gray-700"><span className="font-semibold">{pretty(k)}: </span>{show(v, k)}</div>)
     }
   }
   for (const [k, v] of Object.entries(details)) {
