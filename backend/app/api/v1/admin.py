@@ -98,6 +98,7 @@ async def admin_login(
     admin = result.scalar_one_or_none()
     if not admin or not verify_password(body.password, admin.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+    await _log(session, admin, None, "admin.login")
     token = create_access_token(subject=admin.id, extra={"platform": True}, expire_hours=settings.ADMIN_TOKEN_EXPIRE_HOURS)
     return AdminLoginResponse(access_token=token, full_name=admin.name)
 
@@ -159,7 +160,7 @@ async def _org_out(org: Organization, session: AsyncSession) -> AdminOrgOut:
         select(func.count(Product.id)).where(Product.org_id == org.id, Product.is_active == True)  # noqa: E712
     ) or 0
     last_sale_at = await session.scalar(select(func.max(Order.created_at)).where(Order.org_id == org.id))
-    overdue_invoices = await session.scalar(
+    overdue_invoices = 0 if org.status == OrgStatus.TRIAL else await session.scalar(
         select(func.count(SubscriptionInvoice.id)).where(
             SubscriptionInvoice.organization_id == org.id,
             (SubscriptionInvoice.status == InvoiceStatus.OVERDUE)
@@ -204,7 +205,7 @@ async def list_organizations(
 async def create_organization(
     data: AdminOrgCreate,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> AdminOrgOut:
     existing = await session.scalar(select(Organization.id).where(Organization.slug == data.slug))
     if existing:
@@ -218,6 +219,7 @@ async def create_organization(
     )
     session.add(org)
     await session.flush()
+    await _log(session, admin, org.id, "org.create", f"{org.name} ({org.slug})")
     await session.refresh(org)
     return await _org_out(org, session)
 
@@ -239,7 +241,7 @@ async def update_organization(
     org_id: int,
     data: AdminOrgUpdate,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> AdminOrgOut:
     org = await session.get(Organization, org_id)
     if not org:
@@ -249,6 +251,7 @@ async def update_organization(
         update_data["status"] = OrgStatus(update_data["status"])
     for field, value in update_data.items():
         setattr(org, field, value)
+    await _log(session, admin, org_id, "org.update", ", ".join(f"{k}={v}" for k, v in update_data.items()))
     session.add(org)
     await session.flush()
     await session.refresh(org)
@@ -309,11 +312,12 @@ async def activate_organization(
 async def resend_org_welcome(
     org_id: int,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> None:
     org = await session.get(Organization, org_id)
     if not org:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+    await _log(session, admin, org_id, "org.welcome_resent", org.email or None)
     if org.email:
         await send_welcome_email(
             recipients=[org.email],
@@ -358,7 +362,7 @@ async def create_org_user(
     org_id: int,
     data: AdminUserCreate,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> AdminUserOut:
     org = await session.get(Organization, org_id)
     if not org:
@@ -381,6 +385,7 @@ async def create_org_user(
         role=role_map.get(data.role, UserRole.CASHIER),
     )
     session.add(user)
+    await _log(session, admin, org_id, "user.create", f"{user.name} ({data.role})")
     await session.flush()
     await session.refresh(user)
 
@@ -401,7 +406,7 @@ async def update_org_user(
     user_id: int,
     data: AdminUserUpdate,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> AdminUserOut:
     user = await session.get(User, user_id)
     if not user or user.org_id != org_id:
@@ -428,6 +433,7 @@ async def update_org_user(
     if data.is_active is not None:
         user.is_active = data.is_active
     session.add(user)
+    await _log(session, admin, org_id, "user.update", f"{user.name}")
     await session.flush()
     await session.refresh(user)
     return _user_out(user)
@@ -438,11 +444,12 @@ async def delete_org_user(
     org_id: int,
     user_id: int,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> None:
     user = await session.get(User, user_id)
     if not user or user.org_id != org_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    await _log(session, admin, org_id, "user.delete", f"{user.name}")
     await session.delete(user)
     await session.flush()
 
@@ -511,7 +518,7 @@ async def update_billing_phone(
     org_id: int,
     data: BillingPhoneUpdate,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> SubscriptionOut:
     result = await session.execute(
         select(Subscription).where(Subscription.organization_id == org_id).limit(1)
@@ -519,6 +526,7 @@ async def update_billing_phone(
     sub = result.scalar_one_or_none()
     if not sub:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No subscription found")
+    await _log(session, admin, org_id, "billing.phone_changed")
     sub.billing_phone = data.billing_phone
     session.add(sub)
     await session.flush()
@@ -678,7 +686,7 @@ async def mark_invoice_paid(
     org_id: int,
     invoice_id: int,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> InvoiceOut:
     inv = await session.get(SubscriptionInvoice, invoice_id)
     if not inv or inv.organization_id != org_id:
@@ -686,6 +694,7 @@ async def mark_invoice_paid(
     inv.status = InvoiceStatus.PAID
     inv.paid_at = datetime.now(timezone.utc)
     inv.payment_method = inv.payment_method or "manual"
+    await _log(session, admin, org_id, "invoice.mark_paid", f"{inv.invoice_number or inv.id} KES {inv.amount}")
     await session.commit()
     return _invoice_out(inv)
 
@@ -695,7 +704,7 @@ async def prompt_payment(
     org_id: int,
     body: PaymentPromptIn,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> dict:
     """Send an M-Pesa STK push to the org's billing phone as a payment reminder."""
     s = settings
@@ -723,6 +732,7 @@ async def prompt_payment(
     phone = body.phone or sub.billing_phone
     if not phone:
         raise HTTPException(status_code=422, detail="No billing phone on file. Provide phone in request body.")
+    await _log(session, admin, org_id, "invoice.payment_prompt", phone[-4:].rjust(len(phone), "*"))
 
     amount = int(
         float(plan.price_annual) if sub.billing_interval.value == "annual" else float(plan.price_monthly)
@@ -785,10 +795,26 @@ from pydantic import BaseModel as _BM
 class PlatformAuditLogOut(_BM):
     id: int
     admin_name: str | None
+    org_id: int | None = None
     action: str
     detail: str | None
     created_at: _dt
     model_config = {"from_attributes": True}
+
+
+@router.get("/audit-log", response_model=list[PlatformAuditLogOut])
+async def get_audit_log(
+    limit: int = 200,
+    action: str | None = None,
+    session: AsyncSession = Depends(get_session),
+    _: PlatformAdmin = Depends(require_admin),
+) -> list[PlatformAuditLogOut]:
+    """Everything platform admins did, newest first. `action` filters by prefix, e.g. `org.`"""
+    stmt = select(PlatformAuditLog).order_by(PlatformAuditLog.created_at.desc()).limit(min(max(limit, 1), 500))
+    if action:
+        stmt = stmt.where(PlatformAuditLog.action.like(f"{action}%"))
+    rows = await session.execute(stmt)
+    return [PlatformAuditLogOut.model_validate(r) for r in rows.scalars().all()]
 
 
 @router.get("/organizations/{org_id}/audit-log", response_model=list[PlatformAuditLogOut])
@@ -829,7 +855,7 @@ async def list_plans(
 async def create_plan(
     data: PlanCreate,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> PlanOut:
     existing = await session.scalar(select(Plan.id).where(Plan.slug == data.slug))
     if existing:
@@ -847,6 +873,7 @@ async def create_plan(
         features=data.features,
         sort_order=data.sort_order,
     )
+    await _log(session, admin, None, "plan.create", data.name)
     session.add(plan)
     await session.flush()
     await session.refresh(plan)
@@ -858,7 +885,7 @@ async def update_plan(
     plan_id: int,
     data: PlanUpdate,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> PlanOut:
     plan = await session.get(Plan, plan_id)
     if not plan:
@@ -867,6 +894,7 @@ async def update_plan(
         if field in ("price_monthly", "price_annual") and value is not None:
             value = Decimal(str(value))
         setattr(plan, field, value)
+    await _log(session, admin, None, "plan.update", f"{plan.name}: " + ", ".join(data.model_dump(exclude_unset=True)))
     session.add(plan)
     await session.flush()
     await session.refresh(plan)
@@ -877,7 +905,7 @@ async def update_plan(
 async def delete_plan(
     plan_id: int,
     session: AsyncSession = Depends(get_session),
-    _: PlatformAdmin = Depends(require_admin),
+    admin: PlatformAdmin = Depends(require_admin),
 ) -> None:
     plan = await session.get(Plan, plan_id)
     if not plan:
@@ -892,5 +920,6 @@ async def delete_plan(
             status_code=status.HTTP_409_CONFLICT,
             detail="Cannot delete a plan that has active subscriptions. Deactivate it instead.",
         )
+    await _log(session, admin, None, "plan.delete", plan.name)
     await session.delete(plan)
     await session.flush()

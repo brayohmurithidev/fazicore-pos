@@ -90,6 +90,7 @@ export interface Invoice {
 export interface PlatformAuditEntry {
   id: number;
   admin_name: string | null;
+  org_id: number | null;
   action: string;
   detail: string | null;
   created_at: string;

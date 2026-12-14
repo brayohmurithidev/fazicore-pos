@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.admin import require_admin
+from app.api.v1.admin import _log, require_admin
 from app.core.database import get_session
 from app.licensing import LicenceError, peek
 from app.models.offline_licence import OfflineLicence
@@ -65,7 +65,7 @@ async def list_licences(
 
 @router.post("", response_model=LicenceOut, status_code=status.HTTP_201_CREATED)
 async def add_licence(
-    data: LicenceIn, session: AsyncSession = Depends(get_session), _: PlatformAdmin = Depends(require_admin),
+    data: LicenceIn, session: AsyncSession = Depends(get_session), admin: PlatformAdmin = Depends(require_admin),
 ) -> OfflineLicence:
     try:
         lic = peek(data.licence)
@@ -81,6 +81,7 @@ async def add_licence(
         request_code=(data.request_code or "").strip() or None, price=data.price, notes=data.notes,
     )
     session.add(row)
+    await _log(session, admin, None, "licence.record", f"{row.business} ({row.licence_id})")
     await session.commit()
     await session.refresh(row)
     return row
@@ -89,7 +90,7 @@ async def add_licence(
 @router.patch("/{licence_pk}", response_model=LicenceOut)
 async def update_licence(
     licence_pk: int, data: LicenceUpdate,
-    session: AsyncSession = Depends(get_session), _: PlatformAdmin = Depends(require_admin),
+    session: AsyncSession = Depends(get_session), admin: PlatformAdmin = Depends(require_admin),
 ) -> OfflineLicence:
     row = await session.get(OfflineLicence, licence_pk)
     if not row:
@@ -99,6 +100,7 @@ async def update_licence(
         raise HTTPException(status_code=400, detail="Status must be active or revoked")
     for k, v in changes.items():
         setattr(row, k, v)
+    await _log(session, admin, None, "licence.update", f"{row.business}: " + ", ".join(changes))
     await session.commit()
     await session.refresh(row)
     return row

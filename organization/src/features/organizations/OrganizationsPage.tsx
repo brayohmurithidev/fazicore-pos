@@ -29,9 +29,9 @@ export function attentionReasons(o: Organization, now = Date.now()): string[] {
     const last = o.last_sale_at ? new Date(o.last_sale_at).getTime() : 0
     if (now - last > 14 * DAY) out.push(o.last_sale_at ? "No sale in 14 days" : "Never made a sale")
   }
-  const full = (n: number, max: number | null) => max !== null && n >= max
-  if (full(o.user_count, o.max_users) || full(o.active_product_count, o.max_products) || full(o.branch_count, o.max_branches))
-    out.push("At a plan limit")
+  const over = (n: number, max: number | null) => max !== null && n > max
+  if (over(o.user_count, o.max_users) || over(o.active_product_count, o.max_products) || over(o.branch_count, o.max_branches))
+    out.push("Over plan limit")
   return out
 }
 
@@ -89,8 +89,8 @@ export default function OrganizationsPage() {
             <Building2 className="h-4 w-4 text-zinc-500" />
           </div>
           <div>
-            <p className="font-medium text-zinc-900">{info.getValue()}</p>
-            <p className="text-xs text-zinc-400 font-mono">{info.row.original.slug}</p>
+            <p className="font-medium text-zinc-900 whitespace-nowrap">{info.getValue()}</p>
+            <p className="text-xs text-zinc-400 font-mono whitespace-nowrap">{info.row.original.slug}</p>
           </div>
         </div>
       ),
@@ -123,7 +123,7 @@ export default function OrganizationsPage() {
       header: "Attention",
       cell: ({ row }) => {
         const r = attentionReasons(row.original)
-        return r.length ? <span className="text-xs text-amber-700">{r.join(" · ")}</span> : <span className="text-xs text-zinc-300">—</span>
+        return r.length ? <span className="text-xs text-amber-700 whitespace-nowrap">{r.join(" · ")}</span> : <span className="text-xs text-zinc-300">—</span>
       },
     }),
     col.accessor("last_sale_at", {

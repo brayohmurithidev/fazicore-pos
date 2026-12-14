@@ -10,6 +10,7 @@ const OrgDetailPage       = lazy(() => import("@/features/organizations/OrgDetai
 const CustomerOnboardPage = lazy(() => import("@/features/organizations/CustomerOnboardPage"));
 const PlansPage           = lazy(() => import("@/features/plans/PlansPage"));
 const LicencesPage        = lazy(() => import("@/features/licences/LicencesPage"));
+const ActivityPage        = lazy(() => import("@/features/activity/ActivityPage"));
 
 function Loader() {
   return (
@@ -50,6 +51,7 @@ export function AppRouter() {
             <Route path="organizations/:id"      element={<OrgDetailPage />} />
             <Route path="plans"                  element={<PlansPage />} />
             <Route path="licences"               element={<LicencesPage />} />
+            <Route path="activity"               element={<ActivityPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
