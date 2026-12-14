@@ -177,8 +177,11 @@ async def bulk_create_products(
     inv_service = InventoryService(session)
     created = 0
     for item in data:
-        product_data = item.model_dump(exclude={"initial_stock"})
+        # initial_stock and variant_options are not Product columns
+        product_data = item.model_dump(exclude={"initial_stock", "variant_options"})
         product_data["org_id"] = current_user.org_id
+        if item.variant_options:
+            product_data["attributes"] = {"options": item.variant_options}
         product = Product(**product_data)
         session.add(product)
         await session.flush()

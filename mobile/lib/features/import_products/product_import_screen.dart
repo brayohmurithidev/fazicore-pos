@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/api_client.dart';
 import '../../core/format.dart';
@@ -107,6 +109,18 @@ class _ProductImportScreenState extends ConsumerState<ProductImportScreen> {
   String? _fileName;
   String? _error;
   bool _busy = false;
+
+  /// Hands the user a ready-made CSV (header + 3 example rows) to fill in.
+  Future<void> _shareTemplate() async {
+    const csv = 'name,price,cost,category,sku,barcode,unit,vat_rate,min_stock,stock_quantity,description,units,variant_of\n'
+        'Oxford Shoes,4500,3000,Footwear,SHO-001,,piece,0.16,5,15,Black leather,,\n'
+        'Soda 500ml,60,45,Drinks,,,piece,0.16,24,120,,Crate:24:1300,\n'
+        'Large,1800,1200,Clothing,TSH-L,,piece,0.16,5,10,,,T-Shirt\n';
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile.fromData(Uint8List.fromList(utf8.encode(csv)), mimeType: 'text/csv', name: 'fazistore_products_template.csv')],
+      subject: 'Fazistore products template',
+    ));
+  }
 
   Future<void> _pick() async {
     setState(() => _error = null);
@@ -339,6 +353,12 @@ class _ProductImportScreenState extends ConsumerState<ProductImportScreen> {
               ],
               const SizedBox(height: 24),
               FilledButton.icon(onPressed: _pick, icon: const Icon(Icons.folder_open), label: const Text('Choose CSV file')),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _shareTemplate,
+                icon: const Icon(Icons.download_outlined),
+                label: const Text('Download template'),
+              ),
             ])
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
