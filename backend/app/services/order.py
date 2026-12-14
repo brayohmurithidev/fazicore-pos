@@ -109,9 +109,12 @@ class OrderService:
                 (item_data.unit_price * item_data.quantity) - item_data.discount_amount, 2
             )
             subtotal += item_total
+            line_cost = None
 
             if item_data.product_id:
                 product = await self.product_repo.get(item_data.product_id)
+                if product is not None and product.cost is not None:
+                    line_cost = round(float(product.cost) * float(item_data.conversion_factor or 1), 4)
                 if product and product.track_inventory:
                     inv = await self.inventory_repo.get_by_product_branch(
                         item_data.product_id, branch_id
@@ -179,6 +182,7 @@ class OrderService:
                     unit_id=item_data.unit_id,
                     unit_name=item_data.unit_name,
                     conversion_factor=item_data.conversion_factor,
+                    unit_cost=line_cost,
                 )
             )
 
@@ -568,6 +572,7 @@ class OrderService:
                 (item_data.unit_price * item_data.quantity) - item_data.discount_amount, 2
             )
             subtotal += item_total
+            edit_product = await self.product_repo.get(item_data.product_id) if item_data.product_id else None
             new_order_items.append(OrderItem(
                 order_id=order.id,
                 product_id=item_data.product_id,
@@ -577,6 +582,7 @@ class OrderService:
                 unit_price=item_data.unit_price,
                 discount_amount=item_data.discount_amount,
                 total=item_total,
+                unit_cost=round(float(edit_product.cost), 4) if edit_product is not None and edit_product.cost is not None else None,
             ))
             self.session.add(new_order_items[-1])
 

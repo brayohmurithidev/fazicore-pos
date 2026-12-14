@@ -89,24 +89,34 @@ class DailySummary(BaseModel):
     by_payment: list[PaymentLine]
     by_cashier: list[CashierLine]
     top_products: list[dict]
+    # Profit = what customers paid minus what the items cost, for sales whose cost was known.
+    gross_profit: float | None = None
+    profit_sales: int = 0        # sales counted in gross_profit (all their items had a cost)
+    # Cash that should be in the drawer from today's sales (opening float not included)
+    cash_refunds: float = 0
+    till_expenses: float = 0
+    cash_in_till: float = 0
 
 
 @router.get("/daily", response_model=DailySummary)
 async def daily_summary(
     report_date: str | None = Query(None, description="YYYY-MM-DD, defaults to today"),
     branch_id: int | None = Query(None),
+    tz_offset: int = Query(0, ge=-840, le=840, description="Minutes the shop's clock is ahead of UTC (Nairobi = 180)"),
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> DailySummary:
     await _require_manager(session, current_user)
     effective = _effective_branch(current_user, branch_id)
 
+    offset = timedelta(minutes=tz_offset)
     if report_date:
-        day = datetime.fromisoformat(report_date).replace(tzinfo=UTC)
+        local_day = datetime.fromisoformat(report_date).replace(tzinfo=UTC)
     else:
-        day = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-
-    day_start = day.replace(hour=0, minute=0, second=0, microsecond=0)
+        local_day = (datetime.now(UTC) + offset).replace(hour=0, minute=0, second=0, microsecond=0)
+    local_day = local_day.replace(hour=0, minute=0, second=0, microsecond=0)
+    # The shop's day, as a window in UTC (a sale at 1 AM in Nairobi belongs to that Nairobi day)
+    day_start = local_day - offset
     day_end = day_start + timedelta(days=1)
 
     stmt = (
@@ -169,8 +179,54 @@ async def daily_summary(
         v = by_method.get(method_str, {})
         return round(v.get("total", 0.0), 2)
 
+    # Profit, only from sales where every item has a recorded cost
+    profit = 0.0
+    profit_sales = 0
+    for o in completed:
+        if not o.items or any(i.unit_cost is None for i in o.items):
+            continue
+        p = 0.0
+        for i in o.items:
+            qty = float(i.quantity or 0)
+            if qty <= 0:
+                continue
+            kept = qty - float(i.returned_quantity or 0)
+            p += (float(i.total or 0) / qty - float(i.unit_cost)) * kept
+        profit += p - float(o.discount_amount or 0)
+        profit_sales += 1
+
+    # Cash drawer movement: cash taken (net of change) minus cash refunds and till expenses
+    cash_net = sum(max(0.0, float(o.cash_amount or 0) - float(o.change_given or 0)) for o in completed)
+    ref_stmt = (
+        select(func.coalesce(func.sum(OrderReturn.refund_amount), 0))
+        .join(Order, Order.id == OrderReturn.order_id)
+        .where(
+            OrderReturn.org_id == current_user.org_id,
+            OrderReturn.refund_method == "cash",
+            OrderReturn.created_at >= day_start,
+            OrderReturn.created_at < day_end,
+        )
+    )
+    ref_stmt = _apply_order_branch_filter(ref_stmt, effective)
+    cash_refunds = float((await session.execute(ref_stmt)).scalar() or 0)
+    exp_stmt = select(func.coalesce(func.sum(Expenditure.amount), 0)).where(
+        Expenditure.org_id == current_user.org_id,
+        Expenditure.from_till.is_(True),
+        Expenditure.date == local_day.date(),
+    )
+    if effective != "ALL":
+        exp_stmt = exp_stmt.where(
+            Expenditure.branch_id.is_(None) if effective is None else Expenditure.branch_id == effective
+        )
+    till_expenses = float((await session.execute(exp_stmt)).scalar() or 0)
+
     return DailySummary(
-        report_date=day_start.strftime("%Y-%m-%d"),
+        gross_profit=round(profit, 2) if profit_sales else None,
+        profit_sales=profit_sales,
+        cash_refunds=round(cash_refunds, 2),
+        till_expenses=round(till_expenses, 2),
+        cash_in_till=round(cash_net - cash_refunds - till_expenses, 2),
+        report_date=local_day.strftime("%Y-%m-%d"),
         total_revenue=round(total_revenue, 2),
         total_orders=len(completed),
         avg_order_value=round(total_revenue / len(completed), 2) if completed else 0.0,
