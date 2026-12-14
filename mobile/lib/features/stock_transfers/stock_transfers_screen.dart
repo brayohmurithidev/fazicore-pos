@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_client.dart';
+import '../../core/db/app_database.dart';
 import '../manage/manage_repository.dart';
 import '../sell/catalog_providers.dart';
 import 'stock_transfers_repository.dart';
@@ -229,12 +230,42 @@ class _InitiateTransferSheetState extends State<_InitiateTransferSheet> {
     }
   }
 
+  /// One row per thing that can actually be moved: a plain product, or each
+  /// variant of a product that has them (the parent holds no stock itself).
+  /// Rows with nothing in stock are shown greyed out and can't be picked.
+  List<DropdownMenuItem<int>> _items(
+      List<LocalProduct> products, Map<int, List<Map<String, dynamic>>> variants) {
+    DropdownMenuItem<int> row(int id, String label, bool out) => DropdownMenuItem(
+          value: id,
+          enabled: !out,
+          child: Text(out ? '$label (out of stock)' : label,
+              style: out ? const TextStyle(color: Colors.grey) : null),
+        );
+    final items = <DropdownMenuItem<int>>[];
+    for (final p in products) {
+      final vs = variants[p.id];
+      if (vs != null && vs.isNotEmpty) {
+        for (final v in vs) {
+          final id = v['id'] as int?;
+          if (id == null) continue;
+          final vn = (v['name'] ?? '').toString();
+          final label = vn.startsWith(p.name) ? vn : '${p.name} - $vn';
+          items.add(row(id, label, parseQty(v['stock_quantity']) <= 0));
+        }
+      } else {
+        items.add(row(p.id, p.name, p.trackInventory && p.stockQuantity <= 0));
+      }
+    }
+    return items;
+  }
+
   @override
   Widget build(BuildContext context) {
     final productsAsync = widget.ref.watch(cachedProductsProvider);
     final branchesAsync = widget.ref.watch(branchesProvider);
 
     final products = productsAsync.valueOrNull ?? [];
+    final variantMeta = widget.ref.watch(variantMetaProvider).valueOrNull;
     final branches = branchesAsync.valueOrNull ?? [];
 
     return Padding(
@@ -255,17 +286,7 @@ class _InitiateTransferSheetState extends State<_InitiateTransferSheet> {
             DropdownButtonFormField<int>(
               initialValue: _productId,
               decoration: const InputDecoration(labelText: 'Product *'),
-              items: products
-                  .map((p) {
-                    final out = p.trackInventory && p.stockQuantity <= 0;
-                    return DropdownMenuItem(
-                      value: p.id,
-                      enabled: !out,
-                      child: Text(out ? '${p.name} (out of stock)' : p.name,
-                          style: out ? const TextStyle(color: Colors.grey) : null),
-                    );
-                  })
-                  .toList(),
+              items: _items(products, variantMeta?.variants ?? const {}),
               onChanged: (v) => setState(() => _productId = v),
               validator: (v) => v == null ? 'Select a product' : null,
             ),
