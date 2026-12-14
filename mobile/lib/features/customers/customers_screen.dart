@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../core/text.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -111,7 +112,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                           onTap: () => context.push('/customers/${c.id}'),
                           leading: CircleAvatar(child: Text(c.name.isNotEmpty ? c.name[0].toUpperCase() : '?')),
                           title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: c.phone != null ? Text(c.phone!) : null,
+                          subtitle: c.phone != null ? Text(formatPhone(c.phone)) : null,
                           trailing: c.creditBalance > 0
                               ? Text('Owes ${kes(c.creditBalance)}',
                                   style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600))

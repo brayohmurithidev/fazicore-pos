@@ -6,6 +6,9 @@ import '../../core/theme.dart';
 import 'inventory_repository.dart';
 import '../../core/qty.dart';
 
+final _invSearch = StateProvider.autoDispose<String>((_) => '');
+final _invBranch = StateProvider.autoDispose<String?>((_) => null);
+
 class InventoryScreen extends ConsumerWidget {
   const InventoryScreen({super.key});
 
@@ -13,6 +16,8 @@ class InventoryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(inventoryProvider);
     final lowOnly = ref.watch(inventoryLowOnlyProvider);
+    final q = ref.watch(_invSearch).trim().toLowerCase();
+    final branchSel = ref.watch(_invBranch);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Inventory'),
@@ -45,11 +50,51 @@ class InventoryScreen extends ConsumerWidget {
               ),
             ],
           ),
-          data: (items) {
+          data: (all) {
+            final branches = <String>{for (final i in all) if (i.branchName != null) i.branchName!}.toList()..sort();
+            final items = all.where((i) {
+              if (branchSel != null && i.branchName != branchSel) return false;
+              if (q.isNotEmpty && !(i.productName ?? '').toLowerCase().contains(q)) return false;
+              return true;
+            }).toList();
+            final header = Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: TextField(
+                  onChanged: (v) => ref.read(_invSearch.notifier).state = v,
+                  decoration: InputDecoration(
+                    hintText: 'Search products',
+                    prefixIcon: const Icon(Icons.search),
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+              if (branches.length > 1)
+                SizedBox(
+                  height: 44,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    children: [
+                      for (final b in [null, ...branches])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(b ?? 'All branches'),
+                            selected: branchSel == b,
+                            onSelected: (_) => ref.read(_invBranch.notifier).state = b,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ]);
             if (items.isEmpty) {
               return ListView(
                 children: [
-                  const SizedBox(height: 120),
+                  header,
+                  const SizedBox(height: 100),
                   Center(
                     child: Text(lowOnly ? 'Nothing low on stock' : 'No inventory records',
                         style: const TextStyle(color: Colors.grey)),
@@ -58,12 +103,16 @@ class InventoryScreen extends ConsumerWidget {
               );
             }
             return ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: items.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (_, i) {
-                final it = items[i];
-                return Card(
+              padding: const EdgeInsets.only(bottom: 16),
+              itemCount: items.length + 1,
+              separatorBuilder: (_, i) => SizedBox(height: i == 0 ? 0 : 8),
+              itemBuilder: (_, idx) {
+                if (idx == 0) return header;
+                final it = items[idx - 1];
+                final out = it.quantity <= 0;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Card(
                   margin: EdgeInsets.zero,
                   child: ListTile(
                     onTap: () => _showAdjust(context, ref, it),
@@ -73,14 +122,27 @@ class InventoryScreen extends ConsumerWidget {
                       if (it.branchName != null) it.branchName!,
                       if (it.reservedQuantity > 0) '${fmtQty(it.reservedQuantity)} reserved',
                     ].join(' · ')),
-                    trailing: Text(
-                      fmtQty(it.quantity),
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: it.isLow ? AppColors.warning : null,
-                      ),
+                    trailing: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          fmtQty(it.quantity),
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: out ? Colors.red : (it.isLow ? AppColors.warning : null),
+                          ),
+                        ),
+                        if (out || it.isLow)
+                          Text(out ? 'Out' : 'Low',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  color: out ? Colors.red : AppColors.warning,
+                                  fontWeight: FontWeight.w600)),
+                      ],
                     ),
+                  ),
                   ),
                 );
               },

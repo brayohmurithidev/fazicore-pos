@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../auth/auth_controller.dart';
 import '../manage/manage_repository.dart';
 import '../sell/catalog_providers.dart';
+import '../suppliers/suppliers_repository.dart';
 
 class ManageStoreScreen extends ConsumerWidget {
   const ManageStoreScreen({super.key});
@@ -21,21 +22,23 @@ class ManageStoreScreen extends ConsumerWidget {
     final customers = ref.watch(cachedCustomersProvider).valueOrNull;
     final users = ref.watch(orgUsersProvider).valueOrNull;
     final branches = ref.watch(branchesProvider).valueOrNull;
+    final suppliers = ref.watch(suppliersProvider).valueOrNull;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Manage store')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _quick(context, [
+            if (canManageInventory) _Quick(Icons.inventory_2_outlined, 'Products', products == null ? null : '${products.length}', '/products'),
+            if (canManageInventory) _Quick(Icons.warehouse_outlined, 'Inventory', null, '/inventory'),
+            if (!(user?.isStock ?? false)) _Quick(Icons.people_outline, 'Customers', customers == null ? null : '${customers.length}', '/customers'),
+            if (canManageInventory) _Quick(Icons.fact_check_outlined, 'Stock take', null, '/stock-take'),
+          ]),
+          const SizedBox(height: 20),
           if (canManageInventory) ...[
-            _section('Products'),
+            _section('Catalogue'),
             _group([
-              _Row(
-                icon: Icons.inventory_2_outlined,
-                title: 'Products',
-                trailing: products == null ? null : '${products.length} items',
-                onTap: () => context.push('/products'),
-              ),
               if (canManageProducts)
                 _Row(
                   icon: Icons.category_outlined,
@@ -43,11 +46,6 @@ class ManageStoreScreen extends ConsumerWidget {
                   trailing: categories == null ? null : '${categories.length}',
                   onTap: () => context.push('/categories'),
                 ),
-              _Row(
-                icon: Icons.warehouse_outlined,
-                title: 'Inventory',
-                onTap: () => context.push('/inventory'),
-              ),
             ]),
             const SizedBox(height: 20),
           ],
@@ -73,13 +71,6 @@ class ManageStoreScreen extends ConsumerWidget {
           ],
           _section('People'),
           _group([
-            if (!(user?.isStock ?? false))
-              _Row(
-                icon: Icons.people_outline,
-                title: 'Customers',
-                trailing: customers == null ? null : '${customers.length}',
-                onTap: () => context.push('/customers'),
-              ),
             if (canManageProducts) ...[
               _Row(
                 icon: Icons.badge_outlined,
@@ -102,17 +93,13 @@ class ManageStoreScreen extends ConsumerWidget {
               _Row(
                 icon: Icons.local_shipping_outlined,
                 title: 'Suppliers',
+                trailing: suppliers == null ? null : '${suppliers.length}',
                 onTap: () => context.push('/suppliers'),
               ),
               _Row(
                 icon: Icons.receipt_long_outlined,
                 title: 'Purchase Orders',
                 onTap: () => context.push('/purchase-orders'),
-              ),
-              _Row(
-                icon: Icons.fact_check_outlined,
-                title: 'Stock take',
-                onTap: () => context.push('/stock-take'),
               ),
               if ((branches?.length ?? 0) > 1)
                 _Row(
@@ -146,6 +133,46 @@ class ManageStoreScreen extends ConsumerWidget {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _quick(BuildContext context, List<_Quick> items) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
+      childAspectRatio: 2.2,
+      children: [
+        for (final q in items)
+          Card(
+            margin: EdgeInsets.zero,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => context.push(q.route),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(children: [
+                  Icon(q.icon, color: Theme.of(context).colorScheme.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(q.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        if (q.count != null)
+                          Text(q.count!, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -190,4 +217,12 @@ class _Row extends StatelessWidget {
       onTap: onTap,
     );
   }
+}
+
+class _Quick {
+  final IconData icon;
+  final String title;
+  final String? count;
+  final String route;
+  const _Quick(this.icon, this.title, this.count, this.route);
 }
