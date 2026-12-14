@@ -33,7 +33,7 @@ import {
   localGetOrders, localCommitOrder, localAdjustInventory,
   localCreateExpense, localGetExpenses, localUpdateExpense, localDeleteExpense,
   localUpdateCategory, localDeleteCategory, localVoidOrder, localGetVoids, localSetUnits, localSetVariants,
-  localReturnItems, localVerifyPin, localGetSetting, localSetSetting,
+  localReturnItems, localVerifyPin, localGetSetting, localSetSetting, localGetAudit,
   localClockIn, localSetOpeningFloat, localClockOut, localGetShifts,
   type LocalShift,
   localGetUsers, localCreateUser, localUpdateUser,
@@ -1824,7 +1824,15 @@ export function useNotifications(opts?: { branchId?: number; enabled?: boolean }
 export function useAuditLogs(filters?: { action?: string; entity_type?: string; user_id?: number; date_from?: string; date_to?: string }) {
   return useQuery<ApiAuditLog[]>({
     queryKey: ['audit-logs', filters],
-    queryFn: () => api.get('/audit/', { params: { ...filters, limit: 200 } }).then((r) => r.data),
+    queryFn: async () => {
+      if (isLocalMode) {
+        const rows = await localGetAudit({
+          action: filters?.action, userId: filters?.user_id, dateFrom: filters?.date_from, dateTo: filters?.date_to, limit: 200,
+        })
+        return rows.map((r): ApiAuditLog => ({ ...r }))
+      }
+      return api.get('/audit/', { params: { ...filters, limit: 200 } }).then((r) => r.data)
+    },
     staleTime: 20_000,
   })
 }

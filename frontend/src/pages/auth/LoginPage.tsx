@@ -9,7 +9,7 @@ import { useOfflineAuthStore, type CachedRosterUser } from '@/stores/offlineAuth
 import { hashPin } from '@/lib/pinHash'
 import { useOrgUsers, usePinLogin, useClockIn } from '@/lib/queries'
 import { isLocalMode } from '@/lib/local-mode'
-import { localCountUsers, localGetUsers, localVerifyPin, localCreateUser } from '@/lib/local-commands'
+import { localCountUsers, localGetUsers, localVerifyPin, localCreateUser, localSetSetting } from '@/lib/local-commands'
 import type { LocalUser } from '@/lib/local-commands'
 import type { ApiUser } from '@/types/api'
 import type { User } from '@/types'
@@ -186,6 +186,8 @@ function LocalLoginPage() {
 
     const verified = await localVerifyPin(selectedUser.id, next)
     if (verified) {
+      // the audit trail names whoever is signed in
+      void localSetSetting('audit_actor', `${verified.id}|${verified.name}`).catch(() => {})
       const user: User = {
         id: String(verified.id),
         name: verified.name,
