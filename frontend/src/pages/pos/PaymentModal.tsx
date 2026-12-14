@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Numpad } from '@/components/shared/Numpad'
 import { useFeatureFlags } from '@/hooks/useFeature'
 import { fmtKES } from '@/lib/data'
+import { isLocalMode } from '@/lib/local-mode'
 import {
   useInitiateStkPush, useStkStatus, useMpesaStatus,
   useMpesaTransactions, useCustomers, type MpesaTransactionItem,
@@ -331,7 +332,7 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
   const { data: mpesaStatus } = useMpesaStatus()
   const hasDaraja = !!mpesaStatus?.has_live_credentials
 
-  const hasStk    = settings.mpesaStk    && flags.mpesa_stk    !== false
+  const hasStk    = !isLocalMode && settings.mpesaStk    && flags.mpesa_stk    !== false
   const hasManual = settings.mpesaManual && flags.mpesa_manual !== false
   const hasMpesa  = hasStk || hasManual
 

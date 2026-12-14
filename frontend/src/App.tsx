@@ -17,6 +17,8 @@ import { FullscreenKeys } from '@/components/desktop/FullscreenKeys'
 import { TitleBar } from '@/components/layout/TitleBar'
 import { isTauri } from '@/hooks/useTauri'
 import { useAuthStore } from '@/stores/auth'
+import { RouteError } from '@/components/shared/RouteError'
+import { isLocalMode } from '@/lib/local-mode'
 import { LicenceGate } from '@/components/licence/LicenceGate'
 import type { Role } from '@/types'
 
@@ -72,6 +74,8 @@ const router = createBrowserRouter([
         <AppShell />
       </RequireAuth>
     ),
+    children: [{
+    errorElement: <RouteError />,
     children: [
       { index: true, element: <RoleHome /> },
       { path: '/dashboard',  element: <RequireRole allow={['admin','manager']}><DashboardPage /></RequireRole> },
@@ -81,10 +85,11 @@ const router = createBrowserRouter([
       { path: '/customers',  element: <RequireRole allow={['admin','manager','cashier']}><CustomersPage /></RequireRole> },
       { path: '/reports',    element: <RequireRole allow={['admin','manager','stock']}><ReportsPage /></RequireRole> },
       { path: '/users',      element: <RequireRole allow={['admin']}><UsersPage /></RequireRole> },
-      { path: '/audit',        element: <RequireRole allow={['admin']}><AuditPage /></RequireRole> },
+      { path: '/audit',        element: isLocalMode ? <Navigate to="/settings" replace /> : <RequireRole allow={['admin']}><AuditPage /></RequireRole> },
       { path: '/settings',   element: <RequireRole allow={['admin','manager','cashier','stock']}><SettingsPage /></RequireRole> },
       { path: '/profile',    element: <RequireAuth><ProfilePage /></RequireAuth> },
     ],
+    }],
   },
   {
     path: '*',

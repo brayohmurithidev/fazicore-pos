@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { PayBadge } from '@/components/shared/PayBadge'
+import { isLocalMode } from '@/lib/local-mode'
 import { useOrders, useBranches, useVoidOrder, useReturnItems, useEditOrder, useProducts } from '@/lib/queries'
 import { useAuthStore } from '@/stores/auth'
 import { fmtKES } from '@/lib/data'
@@ -896,7 +897,7 @@ export function SalesPage() {
         onReturn={() => { setReturnTarget(selected); setSelected(null) }}
         onReprint={() => selected && handleReprint(selected)}
         canVoid={canVoid}
-        canEdit={canEdit}
+        canEdit={canEdit && !isLocalMode}
         isCashierRole={isCashier}
       />
 

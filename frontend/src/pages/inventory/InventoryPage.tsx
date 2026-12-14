@@ -43,6 +43,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { toast } from '@/lib/toast'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { isLocalMode } from '@/lib/local-mode'
 import { useFeature } from '@/hooks/useFeature'
 import { fmtKES } from '@/lib/data'
 import { resolveImageUrl } from '@/lib/api'
@@ -3993,9 +3994,9 @@ export function InventoryPage() {
   const TABS: { id: Tab; label: string; count?: number }[] = [
     { id: 'products', label: 'Products', count: productCount },
     { id: 'categories', label: 'Categories', count: categories.length || undefined },
-    ...(isManagerOrAbove && hasSupplierMgmt ? [{ id: 'orders' as Tab, label: 'Purchase Orders', count: pendingPOs || undefined }] : []),
-    ...(isManagerOrAbove && isMultiBranch ? [{ id: 'transfers' as Tab, label: 'Transfers' }] : []),
-    ...(isManagerOrAbove && hasSupplierMgmt ? [{ id: 'suppliers' as Tab, label: 'Suppliers' }] : []),
+    ...(!isLocalMode && isManagerOrAbove && hasSupplierMgmt ? [{ id: 'orders' as Tab, label: 'Purchase Orders', count: pendingPOs || undefined }] : []),
+    ...(!isLocalMode && isManagerOrAbove && isMultiBranch ? [{ id: 'transfers' as Tab, label: 'Transfers' }] : []),
+    ...(!isLocalMode && isManagerOrAbove && hasSupplierMgmt ? [{ id: 'suppliers' as Tab, label: 'Suppliers' }] : []),
     ...(canStockTake ? [{ id: 'stocktake' as Tab, label: 'Stock take' }] : []),
     { id: 'reports', label: 'Reports', count: lowCount + outCount || undefined },
   ]

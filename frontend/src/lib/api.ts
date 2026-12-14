@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { useAuthStore } from '@/stores/auth'
+import { isLocalMode } from '@/lib/local-mode'
 
 const MINIO_INTERNAL = 'http://minio:9000/'
 const MINIO_PUBLIC = import.meta.env.VITE_MINIO_PUBLIC_URL ?? 'http://localhost:9002/'
@@ -16,6 +17,10 @@ export const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
+  // The offline edition has no server. Without this, a screen that still asks the server gets the
+  // app's own index.html back (a string) and crashes on `.filter`. Fail fast instead, so the
+  // screen falls back to its empty/default state.
+  if (isLocalMode) return Promise.reject(new Error('This needs the online edition'))
   const raw = localStorage.getItem('fazi-auth')
   if (raw) {
     const state = JSON.parse(raw)?.state
