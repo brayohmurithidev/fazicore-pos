@@ -135,31 +135,6 @@ class _BusinessInfoScreenState extends ConsumerState<BusinessInfoScreen> {
               ),
             ),
           ),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(biz.shopName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  if (biz.phone.isNotEmpty) _line(Icons.phone_outlined, biz.phone),
-                  if (biz.email.isNotEmpty) _line(Icons.email_outlined, biz.email),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Icon(Icons.cloud_done_outlined, size: 14, color: Colors.grey),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text('Synced from your business profile. Edit name/phone on the web admin.',
-                            style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
           const SizedBox(height: 20),
           const Text('Tax details (printed on receipts)',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.grey)),
