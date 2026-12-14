@@ -69,7 +69,7 @@ import type {
   ApiExpenditure, ApiExpenditureSummary, ApiLoyaltySettings,
   ApiEtimsConfig, ApiEtimsSubmission,
   ApiDailySummary, ApiShiftReport, ApiStockLevel, ApiVoidLog,
-  ApiProductUnit, ApiProductVariant,
+  ApiProductUnit, ApiProductVariant, ApiMyInvoice,
 } from '@/types/api'
 
 // ── Local-mode adapters ───────────────────────────────────────────────────────
@@ -323,6 +323,14 @@ export function useOrgInfo() {
         } as ApiOrgInfo)
       : api.get('/org/info').then((r) => r.data),
     staleTime: 30_000,
+  })
+}
+
+export function useMyInvoices() {
+  return useQuery<ApiMyInvoice[]>({
+    queryKey: ['my-invoices'],
+    queryFn: () => api.get('/org/invoices').then((r) => r.data),
+    staleTime: 60_000,
   })
 }
 
