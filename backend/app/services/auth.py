@@ -21,7 +21,8 @@ class AuthService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Organization not found",
             )
-        return await self.user_repo.get_by_org(org.id)
+        users = await self.user_repo.get_by_org(org.id)
+        return [u for u in users if not u.branch_closed]
 
     async def pin_login(
         self, org_slug: str, user_id: int, pin: str
@@ -45,6 +46,11 @@ class AuthService:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="User does not belong to this organization",
             )
+        if user.branch_closed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This branch is closed. Ask your admin to reopen it.",
+            )
 
         extra = {"org_id": org.id, "role": user.role}
         access_token = create_access_token(subject=user.id, extra=extra)
@@ -56,7 +62,7 @@ class AuthService:
         if not org or not org.is_active:
             return False, None
         user = await self.user_repo.authenticate(user_id, pin)
-        if not user or user.org_id != org.id:
+        if not user or user.org_id != org.id or user.branch_closed:
             return False, None
         return True, user
 
@@ -76,7 +82,7 @@ class AuthService:
             raise credentials_exception
 
         user = await self.user_repo.get(int(user_id))
-        if not user or not user.is_active:
+        if not user or not user.is_active or user.branch_closed:
             raise credentials_exception
 
         extra = {"org_id": user.org_id, "role": user.role}

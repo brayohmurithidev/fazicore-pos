@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/u
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { PayBadge } from '@/components/shared/PayBadge'
 import { isLocalMode } from '@/lib/local-mode'
-import { useOrders, useBranches, useVoidOrder, useReturnItems, useEditOrder, useProducts } from '@/lib/queries'
+import { useOrders, useVoidOrder, useReturnItems, useEditOrder, useProducts } from '@/lib/queries'
 import { useAuthStore } from '@/stores/auth'
 import { fmtKES } from '@/lib/data'
 import { toast } from '@/lib/toast'
@@ -630,14 +630,12 @@ export function SalesPage() {
   const [paymentMethod, setPaymentMethod] = useState('')
   const [search, setSearch] = useState('')
   const branchFilter = useBranchStore((s) => s.branchId)
-  const setBranchFilter = useBranchStore((s) => s.setBranchId)
 
   const [selected, setSelected] = useState<ApiOrder | null>(null)
   const [voidTarget, setVoidTarget] = useState<ApiOrder | null>(null)
   const [editTarget, setEditTarget] = useState<ApiOrder | null>(null)
   const [returnTarget, setReturnTarget] = useState<ApiOrder | null>(null)
 
-  const { data: branches = [] } = useBranches()
   const { data: allProducts = [] } = useProducts()
   const voidOrder = useVoidOrder()
   const editOrder = useEditOrder()
@@ -663,11 +661,11 @@ export function SalesPage() {
     return { revenue, count, avg }
   }, [orders])
 
-  const hasFilters = !!(paymentMethod || search || dateFrom !== todayISO() || dateTo !== todayISO() || branchFilter)
+  const hasFilters = !!(paymentMethod || search || dateFrom !== todayISO() || dateTo !== todayISO())
 
   function clearFilters() {
     setDateFrom(todayISO()); setDateTo(todayISO())
-    setPaymentMethod(''); setSearch(''); setBranchFilter(null)
+    setPaymentMethod(''); setSearch('')
   }
 
   async function handleReprint(order: ApiOrder) {
@@ -804,17 +802,6 @@ export function SalesPage() {
             <SelectItem value="other">Other</SelectItem>
           </SelectContent>
         </Select>
-        {isAdmin && branches.length > 0 && (
-          <Select value={branchFilter ? String(branchFilter) : '__all__'} onValueChange={(v) => setBranchFilter(v === '__all__' ? null : Number(v))}>
-            <SelectTrigger className="w-40 h-9 text-sm">
-              <span>{branchFilter ? (branches.find((b) => b.id === branchFilter)?.name ?? String(branchFilter)) : 'All branches'}</span>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">All branches</SelectItem>
-              {branches.map((b) => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        )}
         {hasFilters && (
           <Button variant="ghost" size="sm" onClick={clearFilters} className="text-gray-500">
             <X size={13} className="mr-1" /> Clear

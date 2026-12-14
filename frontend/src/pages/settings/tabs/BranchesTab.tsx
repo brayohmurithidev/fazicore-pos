@@ -164,7 +164,7 @@ export function BranchesTab() {
       <Dialog open={!!selected} onOpenChange={(v) => !v && setSelected(null)}>
         <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Edit {selected?.name}</DialogTitle></DialogHeader>
-          {selected && <EditBranchForm key={selected.id} branch={selected} onClose={() => setSelected(null)} />}
+          {selected && <EditBranchForm key={selected.id} branch={selected} onClose={() => setSelected(null)} onLimit={setLimitError} />}
         </DialogContent>
       </Dialog>
 
@@ -184,7 +184,7 @@ export function BranchesTab() {
   )
 }
 
-function EditBranchForm({ branch, onClose }: { branch: ApiBranch; onClose: () => void }) {
+function EditBranchForm({ branch, onClose, onLimit }: { branch: ApiBranch; onClose: () => void; onLimit: (l: LimitError) => void }) {
   const update = useUpdateBranch(branch.id)
   const [form, setForm] = useState({
     name: branch.name,
@@ -207,6 +207,8 @@ function EditBranchForm({ branch, onClose }: { branch: ApiBranch; onClose: () =>
       toast.success('Branch saved')
       onClose()
     } catch (e) {
+      const limit = parseLimitError(e)
+      if (limit) { onClose(); onLimit(limit); return }
       toast.error(apiErrorText(e, 'Could not save the branch'))
     }
   }
@@ -232,8 +234,13 @@ function EditBranchForm({ branch, onClose }: { branch: ApiBranch; onClose: () =>
       </div>
       <label className="flex items-center gap-2 text-sm pt-1">
         <input type="checkbox" checked={form.is_active} onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))} />
-        Branch is active
+        Branch is open
       </label>
+      {!form.is_active && branch.is_active && (
+        <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-2">
+          Closing this branch stops its staff from signing in and frees their plan slots. Past sales and stock are kept. You can reopen it any time if your plan has room.
+        </p>
+      )}
       <div className="flex gap-2 pt-2">
         <Button variant="outline" size="sm" className="flex-1" onClick={onClose} disabled={update.isPending}>Cancel</Button>
         <Button size="sm" className="flex-1" onClick={save} disabled={!form.name.trim() || update.isPending}>

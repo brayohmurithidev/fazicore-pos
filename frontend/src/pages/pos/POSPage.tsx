@@ -5,7 +5,6 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { PaymentModal } from './PaymentModal'
 import { ReceiptModal } from './ReceiptModal'
 import { ManagerApprovalModal } from '@/components/shared/ManagerApprovalModal'
@@ -696,16 +695,15 @@ export function POSPage() {
 
   // ── Data ─────────────────────────────────────────────────────────────────
   const { data: apiCategories = [] } = useCategories()
-  const { data: apiBranches = [] } = useBranches()
+  const { data: allBranches = [] } = useBranches()
+  const apiBranches = allBranches.filter((b) => b.is_active !== false)
   const isMultiBranch = apiBranches.length > 1
 
   // Admins in multi-branch shops can pick which branch they're selling at.
   // Auto-select when there is exactly one branch so single-location admins
   // are never asked to "pick" something with only one option.
   const storeBranchId = useBranchStore((s) => s.branchId)
-  const setStoreBranchId = useBranchStore((s) => s.setBranchId)
   const adminBranchId: number | undefined = storeBranchId ?? (apiBranches.length === 1 ? apiBranches[0]?.id : undefined)
-  const setAdminBranchId = (id: number | undefined) => setStoreBranchId(id ?? null)
   useEffect(() => {
   }, [apiBranches])
   const effectiveBranchId = isAdmin && isMultiBranch ? adminBranchId : userBranchId
@@ -1219,23 +1217,11 @@ export function POSPage() {
           <div className={`px-4 py-1.5 border-b flex items-center gap-2.5 ${adminBranchId ? 'bg-amber-50 border-amber-100' : 'bg-red-50 border-red-200'}`}>
             <Building2 size={13} className={adminBranchId ? 'text-amber-600' : 'text-red-500'} />
             <span className={`text-xs font-medium shrink-0 ${adminBranchId ? 'text-amber-700' : 'text-red-600'}`}>
-              {adminBranchId ? 'Selling at:' : 'Select a branch to start selling:'}
+              {adminBranchId ? 'Selling at:' : 'Pick a branch to start selling:'}
             </span>
-            <Select
-              value={adminBranchId ? String(adminBranchId) : ''}
-              onValueChange={(v) => setAdminBranchId(v ? Number(v) : undefined)}
-            >
-              <SelectTrigger className={`h-7 text-xs w-44 bg-white ${adminBranchId ? 'border-amber-200' : 'border-red-300'}`}>
-                <span className={adminBranchId ? undefined : 'text-muted-foreground'}>
-                  {adminBranchId ? (apiBranches.find((b) => b.id === adminBranchId)?.name ?? 'Pick a branch…') : 'Pick a branch…'}
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                {apiBranches.map((b) => (
-                  <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <span className={`text-xs font-semibold ${adminBranchId ? 'text-amber-800' : 'text-red-600'}`}>
+              {adminBranchId ? (apiBranches.find((b) => b.id === adminBranchId)?.name ?? '') : 'use the branch box at the top of the screen'}
+            </span>
           </div>
         )}
 
@@ -1307,7 +1293,7 @@ export function POSPage() {
                 <Building2 size={24} className="text-red-500" />
               </div>
               <p className="font-semibold text-gray-700 mb-1">No branch selected</p>
-              <p className="text-sm text-gray-400">Choose a branch from the bar above to load products and start selling.</p>
+              <p className="text-sm text-gray-400">Pick a branch in the box at the top of the screen to load products and start selling.</p>
             </div>
           ) : productsLoading ? (
             <div className="flex items-center justify-center h-32 text-gray-400 text-sm">Loading products...</div>

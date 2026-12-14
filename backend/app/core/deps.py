@@ -47,6 +47,11 @@ async def get_current_active_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Inactive user",
         )
+    if user.branch_closed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This branch is closed. Ask your admin to reopen it.",
+        )
     return user
 
 

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.branch_scope import limit_error, seat_count
 from app.core.database import get_session
 from app.core.deps import get_current_active_user, require_roles
 from app.models.catalog_change import mark_full_resync
@@ -100,6 +101,28 @@ async def update_branch(
     branch = await repo.get(branch_id)
     if not branch or branch.org_id != current_user.org_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Branch not found")
+    if data.is_active is False and branch.is_active and current_user.branch_id == branch.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You work at this branch, so you cannot close it. Ask another admin.",
+        )
+    reopening = data.is_active is True and not branch.is_active
+    if reopening:
+        org = await session.get(Organization, current_user.org_id)
+        if org and org.max_branches is not None:
+            open_branches = await session.scalar(
+                select(func.count(Branch.id)).where(Branch.org_id == current_user.org_id, Branch.is_active == True)  # noqa: E712
+            ) or 0
+            if open_branches >= org.max_branches:
+                raise limit_error("branches", open_branches, org.max_branches)
+        if org and org.max_users is not None:
+            # its staff take their plan slots back when it reopens
+            used = await seat_count(session, current_user.org_id)
+            back = await session.scalar(
+                select(func.count(User.id)).where(User.branch_id == branch.id, User.is_active == True)  # noqa: E712
+            ) or 0
+            if used + back > org.max_users:
+                raise limit_error("users", used + back, org.max_users)
     updated = await repo.update(branch, data)
     return BranchOut.model_validate(updated)
 
