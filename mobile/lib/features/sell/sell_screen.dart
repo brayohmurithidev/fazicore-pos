@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../auth/permissions.dart';
 import '../../core/api_client.dart';
 import '../../core/db/app_database.dart';
 import '../../core/format.dart';
@@ -45,6 +46,9 @@ class _SellScreenState extends ConsumerState<SellScreen> {
     final products = ref.watch(cachedProductsProvider);
     final cart = ref.watch(cartProvider);
     final grid = ref.watch(sellGridViewProvider);
+    if (!ref.watch(capsProvider).canSell) {
+      return const PermissionOff(title: 'Sell', message: 'Selling is turned off for your role. Ask the owner.');
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Sell')),

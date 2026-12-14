@@ -12,6 +12,7 @@ import '../../core/qty.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/app_select.dart';
 import '../../core/widgets/barcode_scanner_page.dart';
+import '../auth/permissions.dart';
 import '../manage/manage_repository.dart';
 import '../manage/plan_provider.dart';
 import '../sync/sync_engine.dart';
@@ -30,6 +31,9 @@ class ProductFormScreen extends ConsumerStatefulWidget {
 }
 
 class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
+  /// Editing an existing product while the owner has switched off price changes for this role.
+  bool get _pricesLocked => widget.product != null && !ref.read(capsProvider).canEditPrices;
+
   late final _name = TextEditingController(text: widget.product?.name ?? '');
   late final _price = TextEditingController(text: widget.product?.price.toStringAsFixed(0) ?? '');
   late final _cost = TextEditingController(text: widget.product?.cost?.toStringAsFixed(0) ?? '');
@@ -301,8 +305,13 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             const SizedBox(height: 16),
           ],
           _field(_name, 'Product name'),
-          _field(_price, 'Selling price', number: true, prefix: 'KES '),
-          _field(_cost, 'Capital price (cost)', number: true, prefix: 'KES '),
+          _field(_price, 'Selling price', number: true, prefix: 'KES ', readOnly: _pricesLocked),
+          _field(_cost, 'Capital price (cost)', number: true, prefix: 'KES ', readOnly: _pricesLocked),
+          if (_pricesLocked)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('Changing prices is turned off for your role.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            ),
           AppSelect<int>(
             label: 'Category',
             hint: 'Choose category',
@@ -454,11 +463,13 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         child: Text(t, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
       );
 
-  Widget _field(TextEditingController c, String label, {bool number = false, String? prefix, bool scan = false}) {
+  Widget _field(TextEditingController c, String label,
+      {bool number = false, String? prefix, bool scan = false, bool readOnly = false}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: c,
+        readOnly: readOnly,
         keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
         inputFormatters: number ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))] : null,
         decoration: InputDecoration(
