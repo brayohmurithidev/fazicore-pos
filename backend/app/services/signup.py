@@ -179,7 +179,7 @@ async def complete_signup(
     )
     owner = User(
         org_id=org.id, name=owner_name.strip(), pin_hash=hash_password(pin),
-        role=UserRole.ADMIN, branch_id=branch.id,
+        role=UserRole.ADMIN, branch_id=None,
     )
     session.add(owner)
     session.add(Subscription(

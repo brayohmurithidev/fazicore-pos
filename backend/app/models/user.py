@@ -33,7 +33,11 @@ class User(Base, TimestampMixin):
 
     @property
     def branch_closed(self) -> bool:
-        """True when this person works at a branch the owner has closed."""
+        """True when this person works at a branch the owner has closed.
+
+        Admins belong to the whole business, so a closed branch never locks them out."""
+        if self.role == UserRole.ADMIN:
+            return False
         return self.branch is not None and not self.branch.is_active
 
     @property

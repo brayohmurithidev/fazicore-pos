@@ -286,7 +286,7 @@ function UserForm({ initial, branches, isPending, onClose, onSave }: {
     const payload: Record<string, unknown> = {
       name: form.name.trim(),
       role: form.role,
-      branch_id: form.branch_id ? Number(form.branch_id) : null,
+      branch_id: form.role !== 'admin' && form.branch_id ? Number(form.branch_id) : null,
     }
     if (form.pin) payload.pin = form.pin
     await onSave(payload)
@@ -319,7 +319,9 @@ function UserForm({ initial, branches, isPending, onClose, onSave }: {
         </div>
       </div>
 
-      {branches.length > 1 ? (
+      {form.role === 'admin' ? (
+        <p className="text-xs text-gray-500 mb-3.5">Admins belong to the whole business, so they are not tied to one branch.</p>
+      ) : branches.length > 1 ? (
         <div className="mb-3.5">
           <Label className="mb-1.5 block">Assigned Branch</Label>
           <Select value={form.branch_id} onValueChange={(v) => set('branch_id', v ?? '')}>
