@@ -6,6 +6,8 @@
          installs on devices without one. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <!-- Android 13+: without this the phone never shows the "allow notifications" prompt. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
 
     <!-- Bluetooth thermal printing (print_bluetooth_thermal). Legacy perms for

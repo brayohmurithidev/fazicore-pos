@@ -7,6 +7,7 @@ from app.core.database import get_session
 from app.core.deps import get_current_active_user
 from app.models.device_token import DeviceToken
 from app.models.user import User
+from app.services.push import send_now
 
 router = APIRouter(prefix="/devices", tags=["devices"])
 
@@ -39,3 +40,18 @@ async def unregister_device(
 ) -> None:
     await session.execute(delete(DeviceToken).where(DeviceToken.token == data.token, DeviceToken.user_id == current_user.id))
     await session.commit()
+
+
+@router.post("/test")
+async def test_push(
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_active_user),
+) -> dict:
+    """Send a test notification to this person's own phones and say what happened."""
+    tokens = list((await session.execute(
+        select(DeviceToken.token).where(DeviceToken.user_id == current_user.id)
+    )).scalars().all())
+    if not tokens:
+        return {"ok": False, "devices": 0, "detail": "This phone has not registered for notifications yet. Sign out, sign in, and allow notifications."}
+    problem = await send_now(tokens, "Fazistore POS", "Test notification: push is working.")
+    return {"ok": problem is None, "devices": len(tokens), "detail": problem or "Sent. It should arrive in a few seconds."}

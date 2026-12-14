@@ -63,10 +63,12 @@ async def _access_token(client: httpx.AsyncClient, acct: dict) -> str:
     return j["access_token"]
 
 
-async def _send(tokens: list[str], title: str, body: str, data: dict[str, str]) -> None:
+async def _send(tokens: list[str], title: str, body: str, data: dict[str, str]) -> str | None:
+    """Sends to each phone. Returns None when all went, else a short reason (also logged)."""
     acct = _account()
     if not acct or not tokens:
-        return
+        return "Push is not set up on the server" if not acct else "No phone is registered"
+    problem: str | None = None
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             access = await _access_token(client, acct)
@@ -78,8 +80,16 @@ async def _send(tokens: list[str], title: str, body: str, data: dict[str, str]) 
                 }})
                 if r.status_code >= 400:
                     log.warning("FCM refused a message (%s): %s", r.status_code, r.text[:200])
-    except Exception:
+                    problem = f"Firebase refused it ({r.status_code}): {r.text[:160]}"
+    except Exception as e:
         log.exception("Push send failed")
+        problem = f"Could not reach Firebase: {type(e).__name__}"
+    return problem
+
+
+async def send_now(tokens: list[str], title: str, body: str) -> str | None:
+    """Like notify, but waits and reports what went wrong (used by the test button)."""
+    return await _send(tokens, title, body, {})
 
 
 def notify(tokens: list[str], title: str, body: str, data: dict[str, str] | None = None) -> None:
