@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../auth/app_lock.dart';
 import '../auth/permissions.dart';
 import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
@@ -31,11 +32,18 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   DateTime _lastTouch = DateTime.now();
   Timer? _idleTimer;
 
-  void _checkIdle() {
-    if (DateTime.now().difference(_lastTouch) >= _idleLimit) {
-      _idleTimer?.cancel();
-      ref.read(authControllerProvider.notifier).logout();
+  Future<void> _checkIdle() async {
+    if (DateTime.now().difference(_lastTouch) < _idleLimit) return;
+    if (ref.read(appLockedProvider)) return;
+    final id = ref.read(authControllerProvider).user?.id;
+    // Fingerprint unlock turned on: lock the screen and keep the session.
+    // Otherwise sign out, which needs the PIN again.
+    if (id != null && await AppLock.enabledFor(ref, id)) {
+      ref.read(appLockedProvider.notifier).state = true;
+      return;
     }
+    _idleTimer?.cancel();
+    ref.read(authControllerProvider.notifier).logout();
   }
 
   @override
@@ -103,7 +111,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _lastTouch = DateTime.now(),
       onPointerMove: (_) => _lastTouch = DateTime.now(),
-      child: Scaffold(
+      child: Stack(children: [
+      Scaffold(
       body: IndexedStack(index: safeIndex, children: tabs),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: isStock ? null : SizedBox(
@@ -147,6 +156,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
         ),
       ),
       ),
+      if (ref.watch(appLockedProvider)) const Positioned.fill(child: LockScreen()),
+      ]),
     );
   }
 
