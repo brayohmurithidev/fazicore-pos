@@ -13,8 +13,31 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { Organization, OrgStatus } from "@/types"
 
-const TABS: { label: string; value: OrgStatus | "all" }[] = [
+type Tab = OrgStatus | "all" | "attention"
+
+const DAY = 86_400_000
+
+/** Reasons a client needs a look: trial ending, unpaid invoice, gone quiet, at a plan limit. */
+export function attentionReasons(o: Organization, now = Date.now()): string[] {
+  const out: string[] = []
+  if (o.status === "trial" && o.trial_ends_at) {
+    const left = (new Date(o.trial_ends_at).getTime() - now) / DAY
+    if (left <= 3) out.push(left < 0 ? "Trial ended" : `Trial ends in ${Math.ceil(left)}d`)
+  }
+  if (o.overdue_invoices > 0) out.push(`${o.overdue_invoices} unpaid invoice${o.overdue_invoices > 1 ? "s" : ""}`)
+  if (o.status !== "suspended" && o.status !== "cancelled" && now - new Date(o.created_at).getTime() > 14 * DAY) {
+    const last = o.last_sale_at ? new Date(o.last_sale_at).getTime() : 0
+    if (now - last > 14 * DAY) out.push(o.last_sale_at ? "No sale in 14 days" : "Never made a sale")
+  }
+  const full = (n: number, max: number | null) => max !== null && n >= max
+  if (full(o.user_count, o.max_users) || full(o.active_product_count, o.max_products) || full(o.branch_count, o.max_branches))
+    out.push("At a plan limit")
+  return out
+}
+
+const TABS: { label: string; value: Tab }[] = [
   { label: "All",       value: "all" },
+  { label: "Needs attention", value: "attention" },
   { label: "Active",    value: "active" },
   { label: "Trial",     value: "trial" },
   { label: "Suspended", value: "suspended" },
@@ -25,7 +48,7 @@ const col = createColumnHelper<Organization>()
 export default function OrganizationsPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [tab, setTab]       = useState<OrgStatus | "all">("all")
+  const [tab, setTab]       = useState<Tab>("all")
   const [search, setSearch] = useState("")
   const [sorting, setSorting] = useState<SortingState>([])
 
@@ -44,7 +67,10 @@ export default function OrganizationsPage() {
   })
 
   const filtered = useMemo(() => {
-    let list = tab === "all" ? orgs : orgs.filter((o) => o.status === tab)
+    let list =
+      tab === "all" ? orgs
+      : tab === "attention" ? orgs.filter((o) => attentionReasons(o).length > 0)
+      : orgs.filter((o) => o.status === tab)
     if (search.trim()) {
       const q = search.toLowerCase()
       list = list.filter(
@@ -91,6 +117,18 @@ export default function OrganizationsPage() {
           <span>{o.active_product_count}/{o.max_products === null ? "∞" : o.max_products} prod</span>
         </div>
       ),
+    }),
+    col.display({
+      id: "attention",
+      header: "Attention",
+      cell: ({ row }) => {
+        const r = attentionReasons(row.original)
+        return r.length ? <span className="text-xs text-amber-700">{r.join(" · ")}</span> : <span className="text-xs text-zinc-300">—</span>
+      },
+    }),
+    col.accessor("last_sale_at", {
+      header: "Last sale",
+      cell: (info) => <span className="text-zinc-400 text-xs">{info.getValue() ? fmtDate(info.getValue()!) : "—"}</span>,
     }),
     col.accessor("created_at", {
       header: "Joined",

@@ -17,6 +17,8 @@ export interface Organization {
   max_branches: number | null;
   max_users: number | null;
   max_products: number | null;
+  last_sale_at: string | null;
+  overdue_invoices: number;
 }
 
 export interface PlatformStats {

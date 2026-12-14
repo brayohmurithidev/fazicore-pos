@@ -39,6 +39,8 @@ class AdminOrgOut(BaseModel):
     max_branches: int | None = 1
     max_users: int | None = 5
     max_products: int | None = 500
+    last_sale_at: datetime | None = None
+    overdue_invoices: int = 0
 
 
 class AdminOrgCreate(BaseModel):
