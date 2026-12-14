@@ -40,6 +40,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
     ref.read(secureStoreProvider).orgSlug.then((slug) {
       if (slug != null && slug.isNotEmpty && mounted) {
         setState(() => _slugCtrl.text = slug);
+        // Known business on this phone: go straight to "who is signing in".
+        // If the server can't be reached the slug step stays, with the error.
+        _loadUsers();
       }
     });
   }
