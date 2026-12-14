@@ -73,6 +73,7 @@ async def list_inventory(
         for product, inv in rows:
             out = InventoryOut.model_validate(inv)
             out.product_name = product.name
+            out.parent_product_id = product.parent_product_id
             out.branch_id = inv.branch_id
             out.branch_name = inv.branch.name if inv.branch else None
             result.append(out)
@@ -83,6 +84,7 @@ async def list_inventory(
         out = InventoryOut.model_validate(inv)
         if inv.product:
             out.product_name = inv.product.name
+            out.parent_product_id = inv.product.parent_product_id
         out.branch_id = inv.branch_id
         out.branch_name = inv.branch.name if inv.branch else None
         result.append(out)

@@ -102,48 +102,86 @@ class InventoryScreen extends ConsumerWidget {
                 ],
               );
             }
+            Widget tile(InventoryItem it, {bool variant = false}) {
+              final out = it.quantity <= 0;
+              final name = it.productName ?? 'Product #${it.productId}';
+              final cut = name.indexOf(' - ');
+              final title = variant && cut > 0 ? name.substring(cut + 3) : name;
+              return ListTile(
+                onTap: () => _showAdjust(context, ref, it),
+                title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text([
+                  if (it.branchName != null) it.branchName!,
+                  if (it.reservedQuantity > 0) '${fmtQty(it.reservedQuantity)} reserved',
+                ].join(' · ')),
+                trailing: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      fmtQty(it.quantity),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: out ? Colors.red : (it.isLow ? AppColors.warning : null),
+                      ),
+                    ),
+                    if (out || it.isLow)
+                      Text(out ? 'Out' : 'Low',
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: out ? Colors.red : AppColors.warning,
+                              fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              );
+            }
+
+            // Variants of one product are folded under a single row.
+            final groups = <int, List<InventoryItem>>{};
+            for (final it in items) {
+              if (it.parentProductId != null) {
+                groups.putIfAbsent(it.parentProductId!, () => []).add(it);
+              }
+            }
+            final seen = <int>{};
+            final rows = <Widget>[];
+            for (final it in items) {
+              final pid = it.parentProductId;
+              if (pid == null) {
+                rows.add(Card(margin: EdgeInsets.zero, child: tile(it)));
+              } else if (seen.add(pid)) {
+                final list = groups[pid]!;
+                final first = list.first.productName ?? 'Product';
+                final cut = first.indexOf(' - ');
+                final parentName = cut > 0 ? first.substring(0, cut) : first;
+                final total = list.fold<double>(0, (a, e) => a + e.quantity);
+                final lowCount = list.where((e) => e.isLow).length;
+                rows.add(Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    title: Text(parentName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                        '${list.length} variants${lowCount > 0 ? ' · $lowCount low or out' : ''}'),
+                    trailing: Text(fmtQty(total),
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    children: [for (final v in list) tile(v, variant: true)],
+                  ),
+                ));
+              }
+            }
             return ListView.separated(
               padding: const EdgeInsets.only(bottom: 16),
-              itemCount: items.length + 1,
+              itemCount: rows.length + 1,
               separatorBuilder: (_, i) => SizedBox(height: i == 0 ? 0 : 8),
               itemBuilder: (_, idx) {
                 if (idx == 0) return header;
-                final it = items[idx - 1];
-                final out = it.quantity <= 0;
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Card(
-                  margin: EdgeInsets.zero,
-                  child: ListTile(
-                    onTap: () => _showAdjust(context, ref, it),
-                    title: Text(it.productName ?? 'Product #${it.productId}',
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text([
-                      if (it.branchName != null) it.branchName!,
-                      if (it.reservedQuantity > 0) '${fmtQty(it.reservedQuantity)} reserved',
-                    ].join(' · ')),
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          fmtQty(it.quantity),
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: out ? Colors.red : (it.isLow ? AppColors.warning : null),
-                          ),
-                        ),
-                        if (out || it.isLow)
-                          Text(out ? 'Out' : 'Low',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: out ? Colors.red : AppColors.warning,
-                                  fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                  ),
-                  ),
+                  child: rows[idx - 1],
                 );
               },
             );
