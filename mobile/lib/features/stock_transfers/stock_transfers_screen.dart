@@ -185,6 +185,8 @@ class _InitiateTransferSheetState extends State<_InitiateTransferSheet> {
   int? _fromBranchId;
   int? _toBranchId;
   bool _loading = false;
+  // Shown inside the sheet: a snackbar would sit behind it and never be seen.
+  String? _error;
 
   @override
   void dispose() {
@@ -197,21 +199,18 @@ class _InitiateTransferSheetState extends State<_InitiateTransferSheet> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_productId == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Select a product')));
+      setState(() => _error = 'Select a product');
       return;
     }
     if (_fromBranchId == null || _toBranchId == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Select both branches')));
+      setState(() => _error = 'Select both branches');
       return;
     }
     if (_fromBranchId == _toBranchId) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Source and destination must differ')));
+      setState(() => _error = 'Source and destination must differ');
       return;
     }
-    setState(() => _loading = true);
+    setState(() { _loading = true; _error = null; });
     try {
       await initiateTransfer(
         widget.ref,
@@ -224,9 +223,7 @@ class _InitiateTransferSheetState extends State<_InitiateTransferSheet> {
       widget.ref.invalidate(stockTransfersProvider);
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiError(e))));
-      }
+      if (mounted) setState(() => _error = apiError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -259,7 +256,15 @@ class _InitiateTransferSheetState extends State<_InitiateTransferSheet> {
               initialValue: _productId,
               decoration: const InputDecoration(labelText: 'Product *'),
               items: products
-                  .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
+                  .map((p) {
+                    final out = p.trackInventory && p.stockQuantity <= 0;
+                    return DropdownMenuItem(
+                      value: p.id,
+                      enabled: !out,
+                      child: Text(out ? '${p.name} (out of stock)' : p.name,
+                          style: out ? const TextStyle(color: Colors.grey) : null),
+                    );
+                  })
                   .toList(),
               onChanged: (v) => setState(() => _productId = v),
               validator: (v) => v == null ? 'Select a product' : null,
@@ -302,6 +307,10 @@ class _InitiateTransferSheetState extends State<_InitiateTransferSheet> {
               maxLines: 2,
               textCapitalization: TextCapitalization.sentences,
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
             const SizedBox(height: 20),
             FilledButton(
               onPressed: _loading ? null : _submit,
