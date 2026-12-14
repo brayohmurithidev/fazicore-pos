@@ -8,6 +8,7 @@ class InventoryItem {
   final int id;
   final int productId;
   final String? productName;
+  final int? parentProductId;
   final int? branchId;
   final String? branchName;
   final double quantity;
@@ -18,6 +19,7 @@ class InventoryItem {
     required this.id,
     required this.productId,
     this.productName,
+    this.parentProductId,
     this.branchId,
     this.branchName,
     required this.quantity,
@@ -31,6 +33,7 @@ class InventoryItem {
         id: j['id'] as int,
         productId: j['product_id'] as int,
         productName: j['product_name'] as String?,
+        parentProductId: j['parent_product_id'] as int?,
         branchId: j['branch_id'] as int?,
         branchName: j['branch_name'] as String?,
         quantity: parseQty(j['quantity']),

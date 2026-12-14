@@ -24,6 +24,7 @@ class InventoryOut(BaseModel):
     id: int
     product_id: int
     product_name: str | None = None
+    parent_product_id: int | None = None
     branch_id: int | None = None
     branch_name: str | None = None
     quantity: Qty

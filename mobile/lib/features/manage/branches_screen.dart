@@ -62,6 +62,18 @@ class BranchesScreen extends ConsumerWidget {
                     leading: const Icon(Icons.store_outlined),
                     title: Text(b.name),
                     subtitle: sub.isEmpty ? null : Text(sub),
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: (b.isActive ? Colors.green : Colors.grey).withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(b.isActive ? 'Active' : 'Closed',
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: b.isActive ? Colors.green.shade800 : Colors.grey.shade700)),
+                    ),
                   ),
                 );
               },
