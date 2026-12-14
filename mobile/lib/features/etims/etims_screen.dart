@@ -56,6 +56,39 @@ class _EtimsScreenState extends ConsumerState<EtimsScreen> {
     }
   }
 
+  Widget _steps(EtimsConfig? config) {
+    final step1 = config != null && config.kraPin.isNotEmpty;
+    final step2 = _testOk;
+    final step3 = config != null && config.isActive;
+    Widget row(bool done, String title, String hint) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(done ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 20, color: done ? Colors.green : Colors.grey),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (!done) Text(hint, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+              ]),
+            ),
+          ]),
+        );
+    if (step1 && step3) return const SizedBox.shrink();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Set up eTIMS', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 6),
+          row(step1, '1. Enter your KRA PIN', 'Tap Edit below and fill in your KRA PIN and branch ID.'),
+          row(step2, '2. Test the connection', 'Tap Test Connection to check KRA accepts your details.'),
+          row(step3, '3. Go live', 'Switch the configuration to Active in Edit once the test passes.'),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final configAsync = ref.watch(etimsConfigProvider);
@@ -71,6 +104,7 @@ class _EtimsScreenState extends ConsumerState<EtimsScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            _steps(configAsync.valueOrNull),
             // Config card
             configAsync.when(
               loading: () => const Card(
