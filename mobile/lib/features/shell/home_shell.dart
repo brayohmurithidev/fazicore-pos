@@ -190,7 +190,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     final t = _shownTab;
     if (t == null || !ref.read(isOnlineProvider)) return;
     final last = _tabShownAt[t] ?? _openedAt; // every tab loads once at start
-    if (last != null && DateTime.now().difference(last) < const Duration(seconds: 30)) return;
+    if (DateTime.now().difference(last) < const Duration(seconds: 30)) return;
     _tabShownAt[t] = DateTime.now();
     if (t == SellScreen) {
       ref.read(syncControllerProvider.notifier).syncIfStale();
