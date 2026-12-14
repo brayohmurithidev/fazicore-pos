@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../auth/auth_controller.dart';
+import '../auth/permissions.dart';
 import '../manage/manage_repository.dart';
 import '../sell/catalog_providers.dart';
 import '../suppliers/suppliers_repository.dart';
@@ -13,7 +14,7 @@ class ManageStoreScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).user;
-    final canManageInventory = user?.canManageInventory ?? false;
+    final canManageInventory = ref.watch(capsProvider).canManageInventory;
     final canManageProducts = user?.canManageProducts ?? false;
     final isAdmin = user?.isAdmin ?? false;
 
