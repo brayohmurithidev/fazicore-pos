@@ -86,3 +86,27 @@ Future<bool> addExpense(
     return false;
   }
 }
+
+/// PATCH /expenditures/{id}. Needs a connection.
+Future<void> updateExpense(
+  WidgetRef ref,
+  int id, {
+  required String category,
+  required double amount,
+  String? description,
+  required DateTime date,
+  required bool fromTill,
+}) async {
+  await ref.read(apiClientProvider).dio.patch('/expenditures/$id', data: {
+    'category': category,
+    'amount': amount,
+    'description': description ?? '',
+    'date': _d(date),
+    'from_till': fromTill,
+  });
+}
+
+/// DELETE /expenditures/{id}. Needs a connection.
+Future<void> deleteExpense(WidgetRef ref, int id) async {
+  await ref.read(apiClientProvider).dio.delete('/expenditures/$id');
+}

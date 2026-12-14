@@ -93,6 +93,11 @@ class ExpensesScreen extends ConsumerWidget {
                       for (final p in pending) _pendingTile(p),
                       for (final e in items)
                         ListTile(
+                          onTap: () async {
+                            final changed = await Navigator.of(context)
+                                .push<bool>(MaterialPageRoute(builder: (_) => _ExpenseForm(existing: e)));
+                            if (changed == true) ref.invalidate(expensesProvider);
+                          },
                           title: Text(capFirst(e.category)),
                           subtitle: Text([
                             dateTimeShort(e.date).split(',').first,
@@ -121,20 +126,52 @@ class ExpensesScreen extends ConsumerWidget {
 }
 
 class _ExpenseForm extends ConsumerStatefulWidget {
-  const _ExpenseForm();
+  final Expense? existing; // set when editing
+  const _ExpenseForm({this.existing});
 
   @override
   ConsumerState<_ExpenseForm> createState() => _ExpenseFormState();
 }
 
 class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
-  String _category = 'supplies';
-  final _amount = TextEditingController();
-  final _desc = TextEditingController();
-  DateTime _date = DateTime.now();
-  bool _fromTill = false;
+  late String _category = widget.existing?.category ?? 'supplies';
+  late final _amount = TextEditingController(
+      text: widget.existing == null ? '' : widget.existing!.amount.toStringAsFixed(widget.existing!.amount % 1 == 0 ? 0 : 2));
+  late final _desc = TextEditingController(text: widget.existing?.description ?? '');
+  late DateTime _date = widget.existing?.date ?? DateTime.now();
+  late bool _fromTill = widget.existing?.fromTill ?? false;
   bool _saving = false;
   String? _error;
+
+  Future<void> _delete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Delete this expense?'),
+        content: const Text('It will be removed from your records and from the cash you expect at cash-up.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _saving = true);
+    final nav = Navigator.of(context);
+    final msg = ScaffoldMessenger.of(context);
+    try {
+      await deleteExpense(ref, widget.existing!.id);
+      nav.pop(true);
+      msg.showSnackBar(const SnackBar(content: Text('Expense deleted')));
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = isNoConnection(e) ? 'You need internet to delete an expense' : apiError(e);
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -156,6 +193,13 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     final nav = Navigator.of(context);
     final msg = ScaffoldMessenger.of(context);
     try {
+      if (widget.existing != null) {
+        await updateExpense(ref, widget.existing!.id,
+            category: _category, amount: amount, description: _desc.text.trim(), date: _date, fromTill: _fromTill);
+        nav.pop(true);
+        msg.showSnackBar(const SnackBar(content: Text('Expense updated')));
+        return;
+      }
       final sent = await addExpense(ref,
           category: _category,
           amount: amount,
@@ -168,7 +212,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     } catch (e) {
       if (mounted) setState(() {
         _saving = false;
-        _error = apiError(e);
+        _error = isNoConnection(e) && widget.existing != null ? 'You need internet to change an expense' : apiError(e);
       });
     }
   }
@@ -176,7 +220,13 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add expense')),
+      appBar: AppBar(
+        title: Text(widget.existing == null ? 'Add expense' : 'Edit expense'),
+        actions: [
+          if (widget.existing != null)
+            IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: _saving ? null : _delete),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -237,7 +287,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
             onPressed: _saving ? null : _save,
             child: _saving
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Text('Save expense'),
+                : Text(widget.existing == null ? 'Save expense' : 'Save changes'),
           ),
         ],
       ),
