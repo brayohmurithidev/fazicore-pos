@@ -119,6 +119,10 @@ async def get_org_info(
 class OrgSettingsUpdate(BaseModel):
     currency: str | None = None
     custom_units: list[str] | None = None
+    # Business details printed on receipts. Admin only.
+    name: str | None = None
+    phone: str | None = None
+    email: str | None = None
 
 
 @router.patch("/settings", response_model=OrgInfo)
@@ -134,6 +138,18 @@ async def update_org_settings(
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
 
+    if any(v is not None for v in (data.name, data.phone, data.email)):
+        if current_user.role.value != "admin":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the owner can change business details")
+        if data.name is not None:
+            name = data.name.strip()
+            if not name:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Business name cannot be empty")
+            org.name = name
+        if data.phone is not None:
+            org.phone = data.phone.strip() or None
+        if data.email is not None:
+            org.email = data.email.strip() or None
     if data.currency is not None:
         org.currency = data.currency.upper()
     if data.custom_units is not None:
