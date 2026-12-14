@@ -32,7 +32,7 @@ export function Numpad({ value, onChange }: NumpadProps) {
 
   return (
     <div>
-      <div className="text-3xl font-bold text-center py-3.5 bg-gray-50 rounded-md mb-2.5 tracking-widest tabular-nums">
+      <div className="text-3xl font-bold text-center py-2.5 bg-gray-50 rounded-md mb-2 tracking-widest tabular-nums">
         {value || '0'}
       </div>
       <div className="grid grid-cols-3 gap-1.5">
@@ -41,7 +41,7 @@ export function Numpad({ value, onChange }: NumpadProps) {
             key={k}
             variant="outline"
             onClick={() => press(k)}
-            className={`py-3.5 text-lg font-semibold h-auto ${k === 'del' ? 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100' : 'bg-gray-50 hover:bg-gray-100'}`}
+            className={`py-2.5 text-lg font-semibold h-auto ${k === 'del' ? 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100' : 'bg-gray-50 hover:bg-gray-100'}`}
           >
             {k === 'del' ? <Delete size={16} /> : k}
           </Button>
