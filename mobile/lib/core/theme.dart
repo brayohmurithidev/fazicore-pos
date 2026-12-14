@@ -56,7 +56,7 @@ final appTheme = ThemeData(
       foregroundColor: AppColors.ink,
       backgroundColor: AppColors.brand.withValues(alpha: 0.06),
       side: const BorderSide(color: AppColors.brand, width: 1.4),
-      textStyle: const TextStyle(fontWeight: FontWeight.w600),
+      textStyle: const TextStyle(fontFamily: 'Rubik', fontWeight: FontWeight.w600),
     ),
   ),
 );

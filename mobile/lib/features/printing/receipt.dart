@@ -60,15 +60,58 @@ class Receipt {
   });
 }
 
+/// Split [text] between words so no line is longer than [max]. A word longer than [max] is cut.
+List<String> wrapWords(String text, int max) {
+  final lines = <String>[];
+  var cur = '';
+  for (var word in text.trim().split(RegExp(r'\s+'))) {
+    if (word.isEmpty) continue;
+    while (word.length > max) {
+      if (cur.isNotEmpty) {
+        lines.add(cur);
+        cur = '';
+      }
+      lines.add(word.substring(0, max));
+      word = word.substring(max);
+    }
+    if (cur.isEmpty) {
+      cur = word;
+    } else if (cur.length + 1 + word.length <= max) {
+      cur = '$cur $word';
+    } else {
+      lines.add(cur);
+      cur = word;
+    }
+  }
+  if (cur.isNotEmpty) lines.add(cur);
+  return lines;
+}
+
 /// Render a receipt to ESC/POS bytes for [paperMm] (58 or 80).
 Future<List<int>> buildReceiptBytes(Receipt r, {int paperMm = 80}) async {
   final profile = await CapabilityProfile.load();
   final g = Generator(paperMm == 58 ? PaperSize.mm58 : PaperSize.mm80, profile);
   var bytes = <int>[];
 
-  bytes += g.text(r.shopName,
-      styles: const PosStyles(
-          align: PosAlign.center, bold: true, height: PosTextSize.size2, width: PosTextSize.size2));
+  // The shop name prints double size, which holds half as many characters as a normal line
+  // (16 on 58mm paper). A longer name is split between words onto two or three big lines
+  // instead of letting one letter spill onto the next line. A single very long word is
+  // printed tall but not wide so it still fits.
+  final cols = paperMm == 58 ? 32 : 48;
+  final nameLines = wrapWords(r.shopName, cols ~/ 2);
+  if (nameLines.length <= 3 && nameLines.every((l) => l.length <= cols ~/ 2)) {
+    for (final line in nameLines) {
+      bytes += g.text(line,
+          styles: const PosStyles(
+              align: PosAlign.center, bold: true, height: PosTextSize.size2, width: PosTextSize.size2));
+    }
+  } else {
+    for (final line in wrapWords(r.shopName, cols)) {
+      bytes += g.text(line,
+          styles: const PosStyles(
+              align: PosAlign.center, bold: true, height: PosTextSize.size2, width: PosTextSize.size1));
+    }
+  }
   if (r.address.isNotEmpty) {
     bytes += g.text(r.address, styles: const PosStyles(align: PosAlign.center));
   }
