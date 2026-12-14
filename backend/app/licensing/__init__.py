@@ -184,3 +184,37 @@ def verify(public_key: str, licence: str, *, fingerprint: str | None = None,
 def update_allowed(lic: Licence, release_date: date) -> bool:
     """One-time price = this version + updates released up to `updates_until`."""
     return release_date <= lic.updates_until
+
+
+# ── Offline PIN reset ─────────────────────────────────────────────────────────
+# A shop owner who forgot their PIN on the offline edition sees a request code (FZR-...) that holds
+# this computer's fingerprint, the user id and a one-time number. Fazilabs checks it is really the
+# owner (e.g. WhatsApp), then signs it. The app verifies the signature with the public key only.
+_RESET_TAG = b"fazistore-pin-reset-v1"
+
+
+def read_reset_request(code: str) -> bytes:
+    c = code.strip()
+    if not re.match(r"(?i)fzr[\s-]", c):
+        raise ValueError("Not a PIN reset request")
+    raw = b32d(c[4:])[:18]
+    if len(raw) != 18:
+        raise ValueError("Not a PIN reset request")
+    return raw
+
+
+def make_reset_code(private_key: str, request: str) -> str:
+    """Reset code for a request. Only the holder of the private key can make one."""
+    raw = read_reset_request(request)
+    key = Ed25519PrivateKey.from_private_bytes(_b64d(private_key))
+    return _group(b32e(key.sign(_RESET_TAG + raw)), 5)
+
+
+def verify_reset_code(public_key: str, request: str, code: str) -> bool:
+    raw = read_reset_request(request)
+    try:
+        sig = b32d(code)[:64]
+        Ed25519PublicKey.from_public_bytes(_b64d(public_key)).verify(sig, _RESET_TAG + raw)
+        return True
+    except (InvalidSignature, ValueError):
+        return False

@@ -117,3 +117,18 @@ def test_cli_issue_accepts_the_short_request_code(tmp_path, capsys):
     assert main(["issue", "--key-file", str(key), "--business", "Shop", "--request", make_request_code(FP, "windows"), "--id", "L1"]) == 0
     out = capsys.readouterr().out.strip()
     assert verify(PUB, out, fingerprint=FP).business == "Shop"
+
+
+def test_offline_pin_reset_code_roundtrip():
+    from app.licensing import generate_keypair, make_reset_code, verify_reset_code, b32e
+    priv, pub = generate_keypair()
+    raw = bytes(range(18))
+    request = "FZR-" + b32e(raw)
+    code = make_reset_code(priv, request)
+    assert verify_reset_code(pub, request, code)
+    # a different request (other user or other one-time number) does not accept it
+    other = "FZR-" + b32e(bytes(range(1, 19)))
+    assert not verify_reset_code(pub, other, code)
+    # a different key does not either
+    _, pub2 = generate_keypair()
+    assert not verify_reset_code(pub2, request, code)
