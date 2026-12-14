@@ -11,6 +11,8 @@ import '../auth/auth_controller.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../reports/reports_screen.dart';
 import '../sales/sales_screen.dart';
+import '../sales/sales_repository.dart';
+import '../reports/reports_repository.dart';
 import '../sell/sell_screen.dart';
 import '../sync/connectivity.dart';
 import '../sync/sync_engine.dart';
@@ -27,6 +29,9 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
   int _index = 0;
+  Type? _shownTab; // which screen the current tab holds (set in build)
+  final _tabShownAt = <Type, DateTime>{};
+  final _openedAt = DateTime.now();
 
   /// Sign out after this long with no touch, so a till left on the counter locks itself.
   static const _idleLimit = Duration(minutes: 10);
@@ -78,7 +83,10 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _checkIdle();
-      ref.read(syncControllerProvider.notifier).syncNow();
+      if (ref.read(isOnlineProvider)) {
+        ref.read(syncControllerProvider.notifier).syncIfStale(const Duration(seconds: 15));
+        _refreshTab();
+      }
     }
   }
 
@@ -115,6 +123,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     if (safeIndex != _index) WidgetsBinding.instance.addPostFrameCallback((_) => setState(() => _index = safeIndex));
 
     final onSell = !isStock && safeIndex == 0;
+    _shownTab = tabs[safeIndex].runtimeType;
 
     return Listener(
       behavior: HitTestBehavior.translucent,
@@ -170,7 +179,30 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     );
   }
 
-  void _select(int i) => setState(() => _index = i);
+  void _select(int i) {
+    setState(() => _index = i);
+    // Opening a tab re-reads its data, at most every 30 s per tab.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshTab());
+  }
+
+  /// Fresh data for the tab on screen. Sell/catalogue: a quick delta sync. Server-backed tabs: re-fetch.
+  void _refreshTab() {
+    final t = _shownTab;
+    if (t == null || !ref.read(isOnlineProvider)) return;
+    final last = _tabShownAt[t] ?? _openedAt; // every tab loads once at start
+    if (DateTime.now().difference(last) < const Duration(seconds: 30)) return;
+    _tabShownAt[t] = DateTime.now();
+    if (t == SellScreen) {
+      ref.read(syncControllerProvider.notifier).syncIfStale();
+    } else if (t == DashboardScreen) {
+      refreshDashboardData(ref);
+    } else if (t == SalesScreen) {
+      ref.invalidate(salesProvider);
+    } else if (t == ReportsScreen) {
+      ref.invalidate(dailyReportProvider);
+      ref.invalidate(salesTrendEndingProvider);
+    }
+  }
 }
 
 /// The gap under the centre Sell button, with its label so the icon is clear.

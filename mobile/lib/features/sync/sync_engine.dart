@@ -112,6 +112,15 @@ class SyncController extends StateNotifier<SyncState> {
 
   /// Push queued sales, then pull catalog + customers. Safe to call repeatedly.
   bool _again = false;
+  DateTime? _lastRun;
+
+  /// Sync only when the last one is older than [maxAge]: for screen focus and app resume, so
+  /// moving around never fires a request every time but data never stays old for long.
+  Future<void> syncIfStale([Duration maxAge = const Duration(seconds: 30)]) async {
+    final last = _lastRun;
+    if (state.isSyncing || (last != null && DateTime.now().difference(last) < maxAge)) return;
+    await syncNow();
+  }
 
   Future<void> syncNow() async {
     if (state.isSyncing) {
@@ -140,6 +149,7 @@ class SyncController extends StateNotifier<SyncState> {
       error = apiError(e);
     }
     await refreshStatus();
+    if (error == null) _lastRun = DateTime.now();
     state = state.copyWith(isSyncing: false, lastError: error);
     if (_again) {
       _again = false;

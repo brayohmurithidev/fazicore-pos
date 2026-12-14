@@ -120,6 +120,13 @@ class _MoneyToday {
   const _MoneyToday(this.profit, this.profitSales, this.totalSales, this.cashInTill);
 }
 
+/// Re-read everything the Dashboard shows (called when its tab is opened again).
+void refreshDashboardData(WidgetRef ref) {
+  ref.invalidate(dashboardProvider);
+  ref.invalidate(_moneyTodayProvider);
+  ref.invalidate(salesTrendProvider);
+}
+
 final _moneyTodayProvider = FutureProvider.autoDispose<_MoneyToday?>((ref) async {
   try {
     final now = DateTime.now();

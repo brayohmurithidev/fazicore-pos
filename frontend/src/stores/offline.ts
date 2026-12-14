@@ -1,3 +1,5 @@
+import { queryClient } from '@/lib/queryClient'
+import { isLocalMode } from '@/lib/local-mode'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { create } from 'zustand'
@@ -96,6 +98,8 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
     try {
       const result = await invoke<SyncResult>('sync_now')
       await get().refreshSyncStatus()
+      // The local catalogue may have changed: make open screens re-read it
+      for (const k of ['products', 'inventory', 'categories', 'customers']) queryClient.invalidateQueries({ queryKey: [k] })
       return result
     } catch (e) {
       console.warn('[offline] syncNow:', e)
@@ -143,6 +147,17 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
 
     window.addEventListener('online', handleOnline)
     window.addEventListener('offline', handleOffline)
+
+    // Coming back to the window: pull fresh catalogue/stock, at most once every 30 s
+    let lastFocusSync = Date.now()
+    const handleFocus = () => {
+      if (!isTauri() || isLocalMode || document.visibilityState !== 'visible') return
+      if (!get().isOnline || get().isSyncing || Date.now() - lastFocusSync < 30_000) return
+      lastFocusSync = Date.now()
+      void store.syncNow()
+    }
+    window.addEventListener('focus', handleFocus)
+    document.addEventListener('visibilitychange', handleFocus)
 
     // navigator.onLine only knows whether a network interface is up, not whether
     // our API is reachable (captive portal, dead uplink, server down, API blocked).
@@ -228,6 +243,8 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
     return () => {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
+      window.removeEventListener('focus', handleFocus)
+      document.removeEventListener('visibilitychange', handleFocus)
       if (probeTimer) clearInterval(probeTimer)
       unlisten?.()
       unlistenExpired?.()
