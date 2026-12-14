@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,10 +26,23 @@ class HomeShell extends ConsumerStatefulWidget {
 class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
   int _index = 0;
 
+  /// Sign out after this long with no touch, so a till left on the counter locks itself.
+  static const _idleLimit = Duration(minutes: 10);
+  DateTime _lastTouch = DateTime.now();
+  Timer? _idleTimer;
+
+  void _checkIdle() {
+    if (DateTime.now().difference(_lastTouch) >= _idleLimit) {
+      _idleTimer?.cancel();
+      ref.read(authControllerProvider.notifier).logout();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _idleTimer = Timer.periodic(const Duration(seconds: 30), (_) => _checkIdle());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(syncControllerProvider.notifier).syncNow();
       promptShiftOnLogin(context, ref,
@@ -37,6 +52,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
 
   @override
   void dispose() {
+    _idleTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -44,6 +60,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _checkIdle();
       ref.read(syncControllerProvider.notifier).syncNow();
     }
   }
@@ -82,7 +99,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
 
     final onSell = !isStock && safeIndex == 0;
 
-    return Scaffold(
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _lastTouch = DateTime.now(),
+      onPointerMove: (_) => _lastTouch = DateTime.now(),
+      child: Scaffold(
       body: IndexedStack(index: safeIndex, children: tabs),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: isStock ? null : SizedBox(
@@ -124,6 +145,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                   _NavItem(icon: Icons.more_horiz,            activeIcon: Icons.more_horiz,    label: 'More',      index: 4, current: safeIndex, onTap: _select),
                 ],
         ),
+      ),
       ),
     );
   }
