@@ -11,6 +11,7 @@ import '../../core/api_client.dart';
 import '../../core/widgets/app_select.dart';
 import 'auth_controller.dart';
 
+// Shops that sell stock: the app has no tables, kitchen or recipes yet, so no restaurant type.
 const _types = <(String, String)>[
   ('shop', 'General shop'),
   ('minimart', 'Minimart'),
@@ -20,8 +21,6 @@ const _types = <(String, String)>[
   ('wholesale', 'Wholesale'),
   ('boutique', 'Boutique / clothes'),
   ('bar', 'Bar / liquor'),
-  ('restaurant', 'Restaurant / cafe'),
-  ('other', 'Other'),
 ];
 
 enum _Step { phone, code, details }
