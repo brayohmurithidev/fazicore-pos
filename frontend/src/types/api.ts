@@ -438,6 +438,24 @@ export interface ApiSubscriptionInfo {
   active_product_count: number
   feature_flags: Record<string, boolean>
   available_plans: ApiPlanInfo[]
+  renews_at?: string | null
+  billing_interval?: string | null
+}
+
+export interface ApiMyInvoice {
+  id: number
+  invoice_number: string | null
+  plan_name: string
+  amount: string
+  currency: string
+  billing_interval: string
+  period_start: string
+  period_end: string
+  due_date: string
+  status: string
+  paid_at: string | null
+  payment_method: string | null
+  mpesa_receipt: string | null
 }
 
 export interface ApiLoyaltySettings {

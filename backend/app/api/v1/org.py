@@ -197,6 +197,8 @@ class SubscriptionInfo(BaseModel):
     active_product_count: int
     feature_flags: dict[str, bool]
     available_plans: list[PlanInfo]
+    renews_at: str | None = None
+    billing_interval: str | None = None
 
 
 @router.get("/subscription", response_model=SubscriptionInfo)
@@ -219,12 +221,13 @@ async def get_subscription(
     ) or 0
 
     # Use the Subscription table as the authoritative source for the current plan slug
-    sub_plan_id = await session.scalar(
-        select(Subscription.plan_id)
+    latest_sub = (await session.scalars(
+        select(Subscription)
         .where(Subscription.organization_id == org.id)
         .order_by(Subscription.created_at.desc())
         .limit(1)
-    )
+    )).first()
+    sub_plan_id = latest_sub.plan_id if latest_sub else None
     if sub_plan_id:
         sub_plan = await session.get(Plan, sub_plan_id)
         current_slug = sub_plan.slug if sub_plan else org.plan.value
@@ -293,6 +296,8 @@ async def get_subscription(
         active_product_count=active_product_count,
         feature_flags=feature_flags,
         available_plans=plans,
+        renews_at=latest_sub.current_period_end.isoformat() if latest_sub and latest_sub.current_period_end else None,
+        billing_interval=latest_sub.billing_interval.value if latest_sub and latest_sub.billing_interval else None,
     )
 
 
