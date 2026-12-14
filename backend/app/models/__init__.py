@@ -24,6 +24,7 @@ from app.models.catalog_change import CatalogChange
 from app.models.trial_claim import TrialClaim
 from app.models.stock_count import StockCount, StockCountLine
 from app.models.promotion import Promotion
+from app.models.device_token import DeviceToken  # noqa: F401
 
 __all__ = [
     "TrialClaim",

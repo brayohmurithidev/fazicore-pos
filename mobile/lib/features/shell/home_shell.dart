@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/app_lock.dart';
+import '../push/push.dart';
 import '../auth/permissions.dart';
 import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
@@ -53,6 +54,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     _idleTimer = Timer.periodic(const Duration(seconds: 30), (_) => _checkIdle());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(syncControllerProvider.notifier).syncNow();
+      startPush(ref);
       promptShiftOnLogin(context, ref,
           isAdmin: ref.read(authControllerProvider).user?.isAdmin ?? false);
     });

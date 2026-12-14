@@ -7,7 +7,10 @@ from fastapi import HTTPException, status
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.audit_log import AuditLog
+from app.models.user import UserRole
+from app.services import push
 from app.models.customer import Customer
 from app.models.inventory import TransactionType
 from app.models.loyalty import LoyaltySettings, PointsTransaction, PointsTransactionType
@@ -103,6 +106,7 @@ class OrderService:
         subtotal = 0.0
         tax_amount = 0.0
         order_items = []
+        low_hits: list[tuple[str, int | None, float]] = []
 
         for item_data in data.items:
             item_total = round(
@@ -162,6 +166,7 @@ class OrderService:
                                     "available": max(inv.available_quantity, 0),
                                 })
                         from app.models.inventory import TransactionType
+                        qty_before = float(inv.quantity)
                         await self.inventory_repo.adjust(
                             inv,
                             -base_qty,
@@ -169,6 +174,9 @@ class OrderService:
                             cashier_id,
                             f"Order {order_number}",
                         )
+                        # Just dropped to or below the low-stock line: worth a buzz for the owner
+                        if qty_before > float(inv.low_stock_threshold) >= float(inv.quantity):
+                            low_hits.append((product.name, inv.branch_id, float(inv.quantity)))
 
             order_items.append(
                 OrderItem(
@@ -185,6 +193,18 @@ class OrderService:
                     unit_cost=line_cost,
                 )
             )
+
+        if low_hits and settings.FCM_SERVICE_ACCOUNT_B64:
+            try:
+                for name, hit_branch, left in low_hits:
+                    push.notify(
+                        await push.tokens_for(self.session, org_id, roles=(UserRole.ADMIN, UserRole.MANAGER), branch_id=hit_branch),
+                        "Running low" if left > 0 else "Out of stock",
+                        f"{name}: {left:g} left.",
+                        {"route": "/inventory"},
+                    )
+            except Exception:  # a failed buzz must never fail a sale
+                pass
 
         subtotal = round(subtotal, 2)
         discount_amount = round(data.discount_amount, 2)

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../push/push.dart';
 import 'auth_models.dart';
 import 'auth_repository.dart';
 
@@ -121,6 +122,7 @@ class AuthController extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
+    await stopPush(ref); // needs the tokens, so before they are cleared
     await ref.read(secureStoreProvider).clearTokens();
     try {
       await ref.read(appDatabaseProvider).setMeta(_kCurrentUser, '');
