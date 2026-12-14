@@ -25,6 +25,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Annotated
 from urllib.parse import urlparse
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -266,6 +267,34 @@ async def set_live_environment_path(
         c.is_live = (c.environment == environment)
     await session.commit()
     return {"ok": True, "live_environment": environment.value}
+
+
+@router.post("/credentials/{environment}/test", status_code=200)
+async def test_credentials(
+    environment: MpesaEnvironment,
+    user: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    session: AsyncSession = Depends(get_session),
+):
+    """Check the saved keys by asking Safaricom for an access token.
+
+    No money moves and nothing is changed. Always answers 200 with
+    `{ok, message}` so the UI can show the reason in plain words.
+    """
+    creds = await _get_creds(user.org_id, session, environment=environment)
+    if not creds:
+        raise HTTPException(status_code=404, detail=f"No credentials saved for {environment.value}")
+    try:
+        await _build_client(creds).get_access_token()
+    except httpx.HTTPStatusError as e:
+        code = e.response.status_code
+        if code in (400, 401):
+            return {"ok": False, "message": "Safaricom rejected these keys. Check the Consumer Key and Secret, and that they belong to the " + environment.value + " app."}
+        return {"ok": False, "message": f"Safaricom returned an error ({code}). Try again in a minute."}
+    except (httpx.TimeoutException, httpx.TransportError):
+        return {"ok": False, "message": "Could not reach Safaricom. Try again in a minute."}
+    except Exception:
+        return {"ok": False, "message": "Could not read the saved keys. Save them again."}
+    return {"ok": True, "message": "Connected. Safaricom accepted your keys."}
 
 
 @router.delete("/credentials/{environment}", status_code=status.HTTP_204_NO_CONTENT)
