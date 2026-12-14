@@ -48,6 +48,7 @@ import { BranchesTab } from '@/pages/settings/tabs/BranchesTab'
 import { ExpendituresTab } from '@/pages/settings/tabs/ExpendituresTab'
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
+import { apiErrorText } from '@/lib/api-error'
 import type { Settings as SettingsType } from '@/types'
 import type { ApiPlanInfo } from '@/types/api'
 
@@ -1505,7 +1506,7 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
       setErrorMsg(
         err.code === 'ECONNABORTED'
           ? 'Payment provider took too long to respond. Please try again.'
-          : err.response?.data?.detail ?? 'Could not start payment.'
+          : apiErrorText(err, 'Could not start payment.')
       )
       setStep('idle')
     } finally {
@@ -1548,7 +1549,7 @@ function UpgradeModal({ plan, isDowngrade, onClose }: { plan: ApiPlanInfo; isDow
       setInitiated(result)
       setStep('polling')
     } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? 'Failed to initiate payment.'
+      const msg = apiErrorText(e, 'Failed to initiate payment.')
       setErrorMsg(msg)
       setStep('idle')
     }

@@ -12,6 +12,7 @@ import {
   useEtimsSubmissions, useRetryEtimsSubmission,
 } from '@/lib/queries'
 import { toast } from '@/lib/toast'
+import { apiErrorText } from '@/lib/api-error'
 import { useAuthStore } from '@/stores/auth'
 import type { ApiEtimsSubmission } from '@/types/api'
 import { cn } from '@/lib/utils'
@@ -60,10 +61,12 @@ function ConfigCard({ isAdmin }: { isAdmin: boolean }) {
   }
 
   const handleSave = async () => {
-    if (!form.kra_pin.trim()) { toast.error('KRA PIN is required'); return }
+    const pin = form.kra_pin.trim().toUpperCase()
+    if (!pin) { toast.error('KRA PIN is required'); return }
+    if (!/^[AP]\d{9}[A-Z]$/.test(pin)) { toast.error('KRA PIN looks wrong. It has 11 characters, like P051234567A.'); return }
     try {
       await update.mutateAsync({
-        kra_pin: form.kra_pin.trim(),
+        kra_pin: pin,
         bhf_id: form.bhf_id.trim() || '00',
         device_serial: form.device_serial.trim() || null,
         sandbox_mode: form.sandbox_mode,
@@ -72,7 +75,7 @@ function ConfigCard({ isAdmin }: { isAdmin: boolean }) {
       toast.success('eTIMS configuration saved')
       setEditOpen(false)
     } catch (e: unknown) {
-      toast.error((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? 'Failed to save config')
+      toast.error(apiErrorText(e, 'Failed to save config'))
     }
   }
 
@@ -277,7 +280,7 @@ function SubmissionRow({ sub, isAdmin }: { sub: ApiEtimsSubmission; isAdmin: boo
       await retry.mutateAsync(sub.id)
       toast.success('Retry queued')
     } catch (e: unknown) {
-      toast.error((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? 'Retry failed')
+      toast.error(apiErrorText(e, 'Retry failed'))
     }
   }
 
