@@ -2036,6 +2036,13 @@ export function useSetLiveMpesaEnvironment() {
   })
 }
 
+export function useTestMpesaCredentials() {
+  return useMutation({
+    mutationFn: (environment: 'sandbox' | 'production') =>
+      api.post<{ ok: boolean; message: string }>(`/mpesa/credentials/${environment}/test`).then((r) => r.data),
+  })
+}
+
 export interface MpesaStatus {
   has_live_credentials: boolean
 }

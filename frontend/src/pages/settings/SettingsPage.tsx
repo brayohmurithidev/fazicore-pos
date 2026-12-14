@@ -30,7 +30,7 @@ import { invoke } from '@tauri-apps/api/core'
 import {
   useSubscription, usePermissions, useUpdatePermissions, FEATURE_CATALOG,
   useMpesaCredentials, useSaveMpesaCredentials, useDeleteMpesaCredentials,
-  useSetLiveMpesaEnvironment, useRegisterC2bUrls, useSimulateC2b,
+  useSetLiveMpesaEnvironment, useTestMpesaCredentials, useRegisterC2bUrls, useSimulateC2b,
   useOrgInfo, useUpgradeSubscription, useStkStatus, useQueryUpgradeStatus,
   useBillingConfig, usePaystackCheckout, useVerifyPaystack,
   usePaystackCredentials, useSavePaystackCredentials, useDeletePaystackCredentials,
@@ -1099,6 +1099,7 @@ function MpesaCredentialsSection() {
   const { data: orgInfo } = useOrgInfo()
   const orgSlug = orgInfo?.slug ?? 'your-org'
   const setLive = useSetLiveMpesaEnvironment()
+  const testKeys = useTestMpesaCredentials()
   const [tab, setTab] = useState<'sandbox' | 'production'>('sandbox')
 
   if (isLoading) return null
@@ -1157,6 +1158,18 @@ function MpesaCredentialsSection() {
             {liveEnv === tab
               ? <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-green-700"><span className="w-2 h-2 rounded-full bg-green-500" />Live now</span>
               : <span className="text-xs text-gray-400">Not live</span>}
+            <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={testKeys.isPending}
+              onClick={() => testKeys.mutate(tab, {
+                onSuccess: (r) => (r.ok ? toast.success(r.message) : toast.error(r.message)),
+                onError: (e) => toast.error(apiErrorText(e, 'Could not test the keys')),
+              })}
+            >
+              {testKeys.isPending ? 'Testing…' : 'Test connection'}
+            </Button>
             {liveEnv !== tab && (
               <Button
                 size="sm"
@@ -1170,6 +1183,7 @@ function MpesaCredentialsSection() {
                 Make {tab === 'production' ? 'Production' : 'Sandbox'} live
               </Button>
             )}
+            </div>
           </div>
         )
       })()}
