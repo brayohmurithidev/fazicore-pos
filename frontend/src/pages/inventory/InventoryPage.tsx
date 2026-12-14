@@ -33,10 +33,10 @@ import {
   useInventoryTransactions, useProductInventory,
   useSuppliers, useCreateSupplier, useUpdateSupplier, useDeleteSupplier,
   useStockTransfers, useInitiateTransfer, useTransferAction, useUploadProductImage,
-  useReorderSuggestions, useInventoryAging, usePermissions, useBulkCreateProducts,
+  useReorderSuggestions, useInventoryAging, usePermissions,
   useAdjustPrice, usePriceHistory, type ApiPriceHistory,
   useProductUnits, useCreateProductUnit, useDeleteProductUnit,
-  useProductVariants, useGenerateVariants, useDeleteVariant, useBulkVariantStock,
+  useProductVariants, useGenerateVariants, useDeleteVariant, useBulkVariantStock, useImportProducts, type ImportRow,
 } from '@/lib/queries'
 import { usePlanLimits, atPlanLimit } from '@/hooks/usePlanLimits'
 import { useAuthStore } from '@/stores/auth'
@@ -1684,12 +1684,20 @@ function ProductsTab({ branchId }: { branchId?: number }) {
   const updateProduct = useUpdateProductById()
   const deleteProduct = useDeleteProduct()
   const adjustInventory = useAdjustInventory()
-  const bulkCreateProducts = useBulkCreateProducts()
+  const importProducts = useImportProducts()
   const hasProductImages = useFeature('product_images')
   const importRef = useRef<HTMLInputElement>(null)
 
-  const TEMPLATE_HEADERS = ['name', 'price', 'description', 'sku', 'barcode', 'category', 'cost', 'unit', 'vat_rate', 'min_stock', 'stock_quantity']
-  const TEMPLATE_ROW = [['Sample Product', '100', 'Optional description', 'SKU-001', '', 'Electronics', '70', 'piece', '0.16', '5', '20']]
+  // units: extra ways to sell it, written Name:HowManyInOne:Price and separated by ;  (e.g. Crate:24:1800;Pack:6:480)
+  // variant_of: on a variant row, the name of the product it belongs to; name is then the option (e.g. Large, Red)
+  const TEMPLATE_HEADERS = ['name', 'price', 'description', 'sku', 'barcode', 'category', 'cost', 'unit', 'vat_rate', 'min_stock', 'stock_quantity', 'units', 'variant_of']
+  const TEMPLATE_ROW = [
+    ['Sample Product', '100', 'Optional description', 'SKU-001', '', 'Electronics', '70', 'piece', '0.16', '5', '20', '', ''],
+    ['Soda 500ml', '60', '', 'SODA-500', '', 'Drinks', '45', 'bottle', '0', '24', '48', 'Crate:24:1300;Pack:6:340', ''],
+    ['T-Shirt', '800', '', '', '', 'Clothing', '500', 'piece', '0.16', '3', '', '', ''],
+    ['Small', '800', '', 'TS-S', '', '', '500', '', '', '', '10', '', 'T-Shirt'],
+    ['Large', '850', '', 'TS-L', '', '', '520', '', '', '', '6', '', 'T-Shirt'],
+  ]
 
   const downloadTemplateCSV = () => downloadCSV('products_template.csv', TEMPLATE_HEADERS, TEMPLATE_ROW)
   const downloadTemplateXlsx = () => void downloadXlsx('products_template.xlsx', TEMPLATE_HEADERS, TEMPLATE_ROW)
@@ -1732,13 +1740,22 @@ function ProductsTab({ branchId }: { branchId?: number }) {
     }
 
     const col = (cols: string[], key: string) => { const i = headers.indexOf(key); return i === -1 ? '' : cols[i]?.trim() ?? '' }
-    const rows: Record<string, unknown>[] = []
+    const num = (v: string, fallback: number | null) => { const n = parseFloat(v); return Number.isNaN(n) ? fallback : n }
+    const rows: ImportRow[] = []
+    const bad: string[] = []
     for (const cols of dataRows) {
       const name = col(cols, 'name')
       const price = parseFloat(col(cols, 'price'))
-      if (!name || isNaN(price)) continue
+      if (!name) continue
+      if (isNaN(price)) { bad.push(name); continue }
       const catName = col(cols, 'category')
       const cat = categories.find((c) => c.name.toLowerCase() === catName.toLowerCase())
+      const units = col(cols, 'units').split(';').map((u) => u.trim()).filter(Boolean).flatMap((u) => {
+        const [uname, factor, uprice] = u.split(':').map((x) => x.trim())
+        const f = parseFloat(factor)
+        if (!uname || !(f > 0)) { bad.push(`${name}: unit "${u}"`); return [] }
+        return [{ name: uname, conversion_factor: f, price: num(uprice ?? '', null) }]
+      })
       rows.push({
         name,
         price,
@@ -1746,16 +1763,25 @@ function ProductsTab({ branchId }: { branchId?: number }) {
         sku: col(cols, 'sku') || null,
         barcode: col(cols, 'barcode') || null,
         category_id: cat?.id ?? null,
-        cost: parseFloat(col(cols, 'cost')) || null,
+        category_name: cat?.name ?? null,
+        cost: num(col(cols, 'cost'), null),
         unit: col(cols, 'unit') || 'piece',
-        vat_rate: parseFloat(col(cols, 'vat_rate')) || 0.16,
-        min_stock: parseFloat(col(cols, 'min_stock')) || 10,
-        initial_stock: parseFloat(col(cols, 'stock_quantity')) || 0,
+        vat_rate: num(col(cols, 'vat_rate'), 0.16) as number,
+        min_stock: num(col(cols, 'min_stock'), 10) as number,
+        initial_stock: num(col(cols, 'stock_quantity'), 0) as number,
+        units,
+        variant_of: col(cols, 'variant_of') || null,
       })
     }
     if (rows.length === 0) { toast.error('No valid rows found in file'); return }
-    bulkCreateProducts.mutate(rows, {
-      onSuccess: (res: { created: number }) => toast.success(`Imported ${res.created} product${res.created !== 1 ? 's' : ''}`),
+    importProducts.mutate({ rows, existing: products }, {
+      onSuccess: (res) => {
+        const parts = [`Imported ${res.created} product${res.created !== 1 ? 's' : ''}`]
+        if (res.variants) parts.push(`${res.variants} variant${res.variants !== 1 ? 's' : ''}`)
+        toast.success(parts.join(' and '))
+        const problems = [...res.skipped, ...bad]
+        if (problems.length) toast.error(`Not imported: ${problems.slice(0, 5).join(', ')}${problems.length > 5 ? ` and ${problems.length - 5} more` : ''}`)
+      },
       onError: (err) => {
         const limit = parseLimitError(err)
         if (limit) setLimitError(limit)
@@ -2005,8 +2031,8 @@ function ProductsTab({ branchId }: { branchId?: number }) {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button variant="outline" size="sm" onClick={() => importRef.current?.click()} disabled={bulkCreateProducts.isPending}>
-                {bulkCreateProducts.isPending ? <Loader2 size={13} className="mr-1.5 animate-spin" /> : <Upload size={13} className="mr-1.5" />}
+              <Button variant="outline" size="sm" onClick={() => importRef.current?.click()} disabled={importProducts.isPending}>
+                {importProducts.isPending ? <Loader2 size={13} className="mr-1.5 animate-spin" /> : <Upload size={13} className="mr-1.5" />}
                 Import
               </Button>
               <Button size="sm" disabled={atLimit} title={atLimit ? 'Product limit reached' : undefined}

@@ -674,6 +674,31 @@ pub fn local_set_units(conn: &Connection, product_id: i64, units_json: &str) -> 
     Ok(())
 }
 
+/// Replace a product's variants (JSON array). The parent's own stock and variant count follow the
+/// active variants, so every screen that reads the parent shows the right total.
+pub fn local_set_variants(conn: &Connection, product_id: i64, variants_json: &str) -> SqlResult<()> {
+    let list: Vec<serde_json::Value> = serde_json::from_str(variants_json).unwrap_or_default();
+    let active: Vec<&serde_json::Value> = list
+        .iter()
+        .filter(|v| v.get("is_active").and_then(|x| x.as_bool()).unwrap_or(true))
+        .collect();
+    let total: f64 = active.iter().map(|v| v.get("stock_quantity").and_then(|x| x.as_f64()).unwrap_or(0.0)).sum();
+    if list.is_empty() {
+        conn.execute("UPDATE products SET variants_json = NULL, variant_count = 0 WHERE id = ?1", params![product_id])?;
+    } else if active.is_empty() {
+        conn.execute(
+            "UPDATE products SET variants_json = ?2, variant_count = 0 WHERE id = ?1",
+            params![product_id, variants_json],
+        )?;
+    } else {
+        conn.execute(
+            "UPDATE products SET variants_json = ?2, variant_count = ?3, stock_quantity = ROUND(?4, 3) WHERE id = ?1",
+            params![product_id, variants_json, active.len() as i64, total],
+        )?;
+    }
+    Ok(())
+}
+
 pub fn update_local_category(conn: &Connection, id: i64, name: &str) -> SqlResult<()> {
     conn.execute("UPDATE local_categories SET name=?2 WHERE id=?1", params![id, name])?;
     conn.execute("UPDATE products SET category_name=?2 WHERE category_id=?1", params![id, name])?;
@@ -1825,5 +1850,26 @@ mod receipt_number_tests {
         let mut nos: Vec<i64> = all.iter().filter_map(|o| o.receipt_no).collect();
         nos.sort();
         assert_eq!(nos, vec![1, 2, 3]);
+    }
+}
+
+#[cfg(test)]
+mod set_variants_tests {
+    use super::*;
+
+    #[test]
+    fn parent_follows_its_active_variants() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE products (id INTEGER PRIMARY KEY, stock_quantity REAL NOT NULL DEFAULT 0, variants_json TEXT, variant_count INTEGER NOT NULL DEFAULT 0);
+             INSERT INTO products (id, stock_quantity) VALUES (7, 3);",
+        ).unwrap();
+        let j = r#"[{"id":700001,"stock_quantity":4,"is_active":true},{"id":700002,"stock_quantity":6,"is_active":true},{"id":700003,"stock_quantity":9,"is_active":false}]"#;
+        local_set_variants(&c, 7, j).unwrap();
+        let (n, st): (i64, f64) = c.query_row("SELECT variant_count, stock_quantity FROM products WHERE id=7", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!((n, st), (2, 10.0));
+        local_set_variants(&c, 7, "[]").unwrap();
+        let n: i64 = c.query_row("SELECT variant_count FROM products WHERE id=7", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 0);
     }
 }
