@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 from app.core.database import get_session
 from app.core.branch_scope import sees_all_branches
 from app.core.deps import get_current_active_user
+from app.core.permissions import require_permission
 from app.models.attendance import Attendance
 from app.models.branch import Branch
 from app.models.expenditure import Expenditure
@@ -26,10 +27,12 @@ from app.models.user import User, UserRole
 router = APIRouter(prefix="/reports", tags=["reports"])
 
 
-def _require_manager(current_user: User) -> None:
+async def _require_manager(session: AsyncSession, current_user: User) -> None:
     if current_user.role not in (UserRole.ADMIN, UserRole.MANAGER):
         from fastapi import HTTPException, status
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Manager or admin access required")
+    # The owner can switch reports off for managers (Settings > Permissions).
+    await require_permission(session, current_user, "view_reports", "Reports are turned off for your role")
 
 
 def _require_stock_report_access(current_user: User) -> None:
@@ -95,7 +98,7 @@ async def daily_summary(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> DailySummary:
-    _require_manager(current_user)
+    await _require_manager(session, current_user)
     effective = _effective_branch(current_user, branch_id)
 
     if report_date:
@@ -219,7 +222,7 @@ async def shift_report(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> list[ShiftReportItem]:
-    _require_manager(current_user)
+    await _require_manager(session, current_user)
     branch_id = branch_id if sees_all_branches(current_user) else current_user.branch_id
 
     if report_date:
@@ -443,7 +446,7 @@ async def void_log(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> list[VoidLogItem]:
-    _require_manager(current_user)
+    await _require_manager(session, current_user)
     effective = _effective_branch(current_user, branch_id)
 
     now = datetime.now(UTC)

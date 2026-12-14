@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_session
 from app.core.branch_scope import scoped_branch, sees_all_branches
 from app.core.deps import get_current_active_user
+from app.core.permissions import require_permission
 from app.core.security import verify_password
 from app.models.user import User, UserRole
 from app.repositories.order import OrderRepository
@@ -62,6 +63,7 @@ async def create_order(
     current_user: User = Depends(get_current_active_user),
 ) -> OrderOut:
     from app.models.order import Order as OrderModel
+    await require_permission(session, current_user, "process_sales", "Selling is turned off for your role")
     org_repo = OrganizationRepository(session)
     org = await org_repo.get(current_user.org_id)
     if not org:
@@ -175,6 +177,7 @@ async def void_order(
         actor = await _verify_elevated_pin(body.pin, current_user.org_id, session)
     else:
         actor = current_user
+    await require_permission(session, actor, "delete_sales", "Voiding sales is turned off for your role")
 
     service = OrderService(session)
     order = await service.void_order(order, actor.id, actor.name, body)
