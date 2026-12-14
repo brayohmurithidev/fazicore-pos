@@ -83,11 +83,23 @@ class _SuccessScreenState extends ConsumerState<SuccessScreen> {
                       ),
                       child: Column(
                         children: [
+                          if (widget.receipt.ref != null && widget.receipt.ref!.isNotEmpty) ...[
+                            _row('Receipt no.', Text(widget.receipt.ref!, style: const TextStyle(fontWeight: FontWeight.bold))),
+                            const SizedBox(height: 8),
+                          ],
                           _row('Payment', _methodWidget()),
-                          if (widget.change > 0) ...[
+                          if (widget.method == 'cash') ...[
                             const SizedBox(height: 8),
                             _row('Change', Text(kes(widget.change), style: const TextStyle(fontWeight: FontWeight.bold))),
                           ],
+                          if (widget.receipt.onCredit) ...[
+                            const SizedBox(height: 8),
+                            _row('Amount due', Text(kes(widget.receipt.due), style: const TextStyle(fontWeight: FontWeight.bold))),
+                          ],
+                          const SizedBox(height: 8),
+                          _row('Items', Text('${widget.receipt.items.length}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                          const SizedBox(height: 8),
+                          _row('Time', Text(_time(widget.receipt.dateTime), style: const TextStyle(fontWeight: FontWeight.bold))),
                         ],
                       ),
                     ),
@@ -137,12 +149,19 @@ class _SuccessScreenState extends ConsumerState<SuccessScreen> {
     );
   }
 
+  String _time(DateTime d) {
+    final t = d.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(t.day)}/${two(t.month)} ${two(t.hour)}:${two(t.minute)}';
+  }
+
   Widget _whiteOutlined({required Widget icon, required String label, required VoidCallback? onPressed}) {
     return OutlinedButton.icon(
       style: OutlinedButton.styleFrom(
         foregroundColor: Colors.white,
-        backgroundColor: Colors.transparent,
-        side: const BorderSide(color: Colors.white),
+        backgroundColor: Colors.white.withValues(alpha: 0.18),
+        side: const BorderSide(color: Colors.white, width: 1.5),
+        textStyle: const TextStyle(fontFamily: 'Rubik', fontWeight: FontWeight.w700),
         padding: const EdgeInsets.symmetric(vertical: 16),
       ),
       icon: icon,
