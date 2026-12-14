@@ -218,7 +218,7 @@ function LocalLoginPage() {
         })
       }, 200)
     } else if (next.length >= 4) {
-      const rem = await recordWrongPin(selectedUser.id)
+      const rem = await recordWrongPin(selectedUser.id, selectedUser.name)
       setTimeout(() => {
         setPin('')
         setShakeKey((k) => k + 1)
