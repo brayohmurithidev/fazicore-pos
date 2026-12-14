@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Outlet, NavLink, useNavigate } from "react-router"
-import { LayoutDashboard, Building2, CreditCard, LogOut, ShieldCheck, Menu, X } from "lucide-react"
+import { LayoutDashboard, Building2, CreditCard, KeyRound, LogOut, ShieldCheck, Menu, X } from "lucide-react"
 import { useAuthStore } from "@/stores/authStore"
 import { cn } from "@/lib/utils"
 
@@ -8,6 +8,7 @@ const NAV = [
   { to: "/dashboard",     icon: LayoutDashboard, label: "Dashboard" },
   { to: "/organizations", icon: Building2,        label: "Customers" },
   { to: "/plans",         icon: CreditCard,       label: "Plans" },
+  { to: "/licences",      icon: KeyRound,         label: "Licences" },
 ]
 
 export default function AdminLayout() {
