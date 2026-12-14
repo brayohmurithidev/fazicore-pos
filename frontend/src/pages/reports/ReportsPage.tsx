@@ -1,8 +1,10 @@
 import { useActiveBranchId } from '@/stores/branch'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
+import { useNavigate } from 'react-router'
+import type { ApiDailySummary } from '@/types/api'
 import {
   BarChart3, TrendingUp, Package, CreditCard, Download, Loader2,
-  ArrowUpRight, ArrowDownRight, CalendarDays, Users, Layers, Ban,
+  ArrowUpRight, ArrowDownRight, CalendarDays, Users, Layers, Ban, ChevronLeft, ChevronRight,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import {
   useAnalyticsSummary, useAnalyticsByPayment, useAnalyticsByCashier,
   useReorderSuggestions, useInventoryAging,
-  useDailySummary, useShiftReport, useStockLevels, useVoidLog,
+  useDailySummary, useShiftReport, useOrders, useExpenditures, useStockLevels, useVoidLog,
   useMpesaTransactionsByDate,
 } from '@/lib/queries'
 import { useFeature, useFeatureFlags } from '@/hooks/useFeature'
@@ -73,26 +75,139 @@ function Stat({ label, value, sub, color }: { label: string; value: string; sub?
 
 // ── Daily Summary Tab ─────────────────────────────────────────────────────────
 
+const isoLocal = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const shiftDay = (iso: string, delta: number) => {
+  const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + delta); return isoLocal(d)
+}
+
+function Delta({ now, before }: { now: number; before: number }) {
+  if (before <= 0) return null
+  const change = ((now - before) / before) * 100
+  const up = change >= 0
+  return (
+    <span className={cn('inline-flex items-center gap-0.5 text-[11px] font-semibold', up ? 'text-green-600' : 'text-red-600')}>
+      {up ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}{Math.abs(change).toFixed(0)}% vs previous day
+    </span>
+  )
+}
+
+function HourlyChart({ date }: { date: string }) {
+  const { data: orders = [] } = useOrders({ date_from: date, date_to: date, limit: 500 })
+  const hours = Array<number>(24).fill(0)
+  for (const o of orders) {
+    if (o.status === 'voided' || o.status === 'cancelled') continue
+    const h = new Date(o.created_at).getHours()
+    if (!isNaN(h)) hours[h] += o.total
+  }
+  const first = hours.findIndex((v) => v > 0)
+  if (first < 0) return null
+  const last = hours.length - 1 - [...hours].reverse().findIndex((v) => v > 0)
+  const from = Math.max(0, Math.min(first, 7)), to = Math.min(23, Math.max(last, 19))
+  const slice = hours.slice(from, to + 1)
+  const max = Math.max(...slice, 1)
+  return (
+    <Card>
+      <CardHeader className="pb-3"><CardTitle className="text-sm">Sales by hour</CardTitle></CardHeader>
+      <CardContent>
+        <div className="flex items-end gap-1 h-32">
+          {slice.map((v, i) => (
+            <div key={i} className="flex-1 flex flex-col items-center justify-end h-full" title={`${String(from + i).padStart(2, '0')}:00 — ${fmt(v)}`}>
+              <div className="w-full rounded-t bg-amber-500/80" style={{ height: `${(v / max) * 100}%`, minHeight: v > 0 ? 3 : 0 }} />
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-1 mt-1">
+          {slice.map((_, i) => (
+            <div key={i} className="flex-1 text-center text-[9px] text-gray-400">{(from + i) % 2 === 0 ? String(from + i).padStart(2, '0') : ''}</div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function downloadDailyCsv(d: ApiDailySummary, expenses: number) {
+  const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
+  const rows: (string | number)[][] = [
+    ['Date', d.report_date], ['Revenue', d.total_revenue], ['Orders', d.total_orders], ['Average order', d.avg_order_value],
+    ['Discounts', d.total_discount], ['Voids', d.total_voids], ['Expenses', expenses], ['Revenue minus expenses', d.total_revenue - expenses], [],
+    ['Payment method', 'Transactions', 'Total'], ...d.by_payment.map((r) => [r.method, r.count, r.total]), [],
+    ['Product', 'Qty', 'Revenue'], ...d.top_products.map((r) => [r.name, r.qty, r.revenue]),
+  ]
+  const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `daily-report-${d.report_date}.csv`
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
 function DailyTab() {
+  const navigate = useNavigate()
   const [reportDate, setReportDate] = useState(today())
   const { data, isLoading } = useDailySummary({ report_date: reportDate })
+  const { data: before } = useDailySummary({ report_date: shiftDay(reportDate, -1) })
+  const { data: expenseRows } = useExpenditures({ date_from: reportDate, date_to: reportDate })
+  const expenses = (expenseRows ?? []).reduce((s, x) => s + x.amount, 0)
+  const isToday = reportDate === isoLocal(new Date())
+  const isYesterday = reportDate === shiftDay(isoLocal(new Date()), -1)
+  const chip = (active: boolean) => cn(
+    'px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
+    active ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400',
+  )
 
   return (
     <div id="print-area" className="space-y-5">
-      <div className="flex items-center gap-3 no-print">
-        <Input type="date" value={reportDate} onChange={e => setReportDate(e.target.value)} className="w-44 h-8 text-sm" />
+      <div className="flex flex-wrap items-center gap-2 no-print">
+        <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setReportDate(shiftDay(reportDate, -1))}><ChevronLeft size={15} /></Button>
+        <Button size="sm" variant="outline" className="h-8 w-8 p-0" disabled={isToday} onClick={() => setReportDate(shiftDay(reportDate, 1))}><ChevronRight size={15} /></Button>
+        <button className={chip(isToday)} onClick={() => setReportDate(isoLocal(new Date()))}>Today</button>
+        <button className={chip(isYesterday)} onClick={() => setReportDate(shiftDay(isoLocal(new Date()), -1))}>Yesterday</button>
+        <Input type="date" value={reportDate} max={isoLocal(new Date())} onChange={e => e.target.value && setReportDate(e.target.value)} className="w-40 h-8 text-sm" />
+        <span className="text-sm font-semibold text-gray-700 ml-1">
+          {new Date(reportDate + 'T00:00:00').toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+        </span>
+        {data && (
+          <Button size="sm" variant="outline" className="h-8 gap-1.5 ml-auto" onClick={() => downloadDailyCsv(data, expenses)}>
+            <Download size={13} />CSV
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
         <div className="flex items-center gap-2 text-gray-400"><Loader2 size={16} className="animate-spin" /> Loading…</div>
-      ) : !data ? null : (
+      ) : !data ? null : data.total_orders === 0 && expenses === 0 ? (
+        <Card>
+          <CardContent className="py-14 text-center">
+            <CalendarDays size={30} className="mx-auto text-gray-300 mb-3" />
+            <p className="text-sm font-semibold text-gray-700">{isToday ? 'No sales yet today' : 'No sales on this day'}</p>
+            <p className="text-xs text-gray-400 mt-1">Completed sales show up here as soon as they are paid.</p>
+            {isToday && <Button size="sm" className="mt-4" onClick={() => navigate('/pos')}>New Sale</Button>}
+          </CardContent>
+        </Card>
+      ) : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <Stat label="Revenue" value={fmt(data.total_revenue)} sub={`${data.total_orders} orders`} />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Card><CardContent className="p-4">
+              <div className="text-xs text-gray-500 font-semibold uppercase tracking-wide mb-1">Revenue</div>
+              <div className="text-2xl font-bold">{fmt(data.total_revenue)}</div>
+              <div className="text-xs text-gray-400 mt-0.5">{data.total_orders} orders</div>
+              {before && <Delta now={data.total_revenue} before={before.total_revenue} />}
+            </CardContent></Card>
             <Stat label="Avg Order" value={fmt(data.avg_order_value)} />
-            <Stat label="Discounts" value={fmt(data.total_discount)} color="text-amber-600" />
-            <Stat label="Voids" value={`${data.total_voids}`} sub={fmt(data.void_amount)} color="text-red-600" />
+            <Stat label="Expenses" value={fmt(expenses)} sub={expenseRows ? `${expenseRows.length} ${expenseRows.length === 1 ? 'entry' : 'entries'}` : undefined} color="text-red-600" />
+            <Stat label="Revenue − expenses" value={fmt(data.total_revenue - expenses)} sub="Before cost of goods" color={data.total_revenue - expenses < 0 ? 'text-red-600' : 'text-green-700'} />
           </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Stat label="Cash" value={fmt(data.cash_total)} />
+            <Stat label="M-Pesa" value={fmt(data.mpesa_total + (data.mpesa_cash_total ?? 0))} />
+            <Stat label="On credit" value={fmt(data.credit_total)} color="text-amber-600" />
+            <Stat label="Discounts / Voids" value={fmt(data.total_discount)} sub={`${data.total_voids} voids · ${fmt(data.void_amount)}`} />
+          </div>
+
+          <HourlyChart date={reportDate} />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Card>
@@ -758,16 +873,16 @@ function MpesaTab() {
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
-const TABS: { id: ReportTab; label: string; icon: React.ElementType; roles: string[]; featureFlag?: string }[] = [
-  { id: 'daily',     label: 'Daily',     icon: CalendarDays, roles: ['admin', 'manager'] },
-  { id: 'shift',     label: 'Shift',     icon: Users,        roles: ['admin', 'manager'] },
-  { id: 'sales',     label: 'Sales',     icon: TrendingUp,   roles: ['admin', 'manager'] },
-  { id: 'products',  label: 'Products',  icon: BarChart3,    roles: ['admin', 'manager'] },
-  { id: 'stock',     label: 'Stock',     icon: Layers,       roles: ['admin', 'manager', 'stock'], featureFlag: 'inventory_analytics' },
-  { id: 'inventory', label: 'Reorder',   icon: Package,      roles: ['admin', 'manager', 'stock'], featureFlag: 'inventory_analytics' },
-  { id: 'voids',     label: 'Voids',     icon: Ban,          roles: ['admin', 'manager'] },
-  { id: 'credit',    label: 'Credit',    icon: CreditCard,   roles: ['admin', 'manager'], featureFlag: 'credit_system' },
-  { id: 'mpesa',     label: 'M-Pesa',    icon: CreditCard,   roles: ['admin', 'manager'] },
+const TABS: { id: ReportTab; label: string; icon: React.ElementType; roles: string[]; featureFlag?: string; group: 'Sales' | 'Stock' | 'Money' }[] = [
+  { id: 'daily',     label: 'Daily',     icon: CalendarDays, roles: ['admin', 'manager'], group: 'Sales' },
+  { id: 'shift',     label: 'Shift',     icon: Users,        roles: ['admin', 'manager'], group: 'Sales' },
+  { id: 'sales',     label: 'Sales',     icon: TrendingUp,   roles: ['admin', 'manager'], group: 'Sales' },
+  { id: 'products',  label: 'Products',  icon: BarChart3,    roles: ['admin', 'manager'], group: 'Sales' },
+  { id: 'stock',     label: 'Stock',     icon: Layers,       roles: ['admin', 'manager', 'stock'], featureFlag: 'inventory_analytics', group: 'Stock' },
+  { id: 'inventory', label: 'Reorder',   icon: Package,      roles: ['admin', 'manager', 'stock'], featureFlag: 'inventory_analytics', group: 'Stock' },
+  { id: 'voids',     label: 'Voids',     icon: Ban,          roles: ['admin', 'manager'], group: 'Money' },
+  { id: 'credit',    label: 'Credit',    icon: CreditCard,   roles: ['admin', 'manager'], featureFlag: 'credit_system', group: 'Money' },
+  { id: 'mpesa',     label: 'M-Pesa',    icon: CreditCard,   roles: ['admin', 'manager'], group: 'Money' },
 ]
 
 export function ReportsPage() {
@@ -832,11 +947,13 @@ export function ReportsPage() {
 
       <div className="overflow-x-auto no-print shrink-0 mb-4">
         <div className="flex gap-1 bg-gray-100 rounded-xl p-1 w-max">
-          {allowedTabs.map((t) => {
+          {allowedTabs.map((t, i) => {
             const Icon = t.icon
+            const newGroup = i > 0 && allowedTabs[i - 1].group !== t.group
             return (
+              <Fragment key={t.id}>
+              {newGroup && <span className="w-px bg-gray-300 mx-1 my-1.5 shrink-0" />}
               <button
-                key={t.id}
                 onClick={() => setTab(t.id)}
                 className={cn(
                   'flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap',
@@ -845,6 +962,7 @@ export function ReportsPage() {
               >
                 <Icon size={13} />{t.label}
               </button>
+              </Fragment>
             )
           })}
         </div>
