@@ -17,6 +17,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useThemeStore } from '@/stores/theme'
 import { useBranchStore } from '@/stores/branch'
 import { useBranches } from '@/lib/queries'
+import { isLocalMode } from '@/lib/local-mode'
 import {
   connectPrinter, forgetPort, getPort, getTauriPort, getAvailablePorts, getSystemPrinters, testPrint,
   connectBluetooth, forgetBluetooth, getBluetoothDevice,
@@ -1884,13 +1885,14 @@ export function SettingsPage() {
   const [searchParams] = useSearchParams()
   const [tab, setTab] = useState<TabId>(() => {
     const t = searchParams.get('tab') as TabId | null
-    return t && ['plan'].includes(t) ? t : 'general'
+    return !isLocalMode && t && ['plan'].includes(t) ? t : 'general'
   })
 
   const isAdmin = user?.role === 'admin'
 
   const isManagerOrAbove = isAdmin || user?.role === 'manager'
 
+  const LOCAL_TABS: TabId[] = ['general', 'users', 'expenditures', 'promotions', 'attendance']
   const TABS = ([
     { id: 'general',      label: 'General',        icon: Settings },
     { id: 'payments',     label: 'Payments',        icon: CreditCard,    managerOnly: true },
@@ -1906,6 +1908,7 @@ export function SettingsPage() {
     { id: 'branches',     label: 'Branches',        icon: Building2,      adminOnly: true, hidden: flags.multi_branch === false },
   ] as { id: TabId; label: string; icon: React.ElementType; adminOnly?: boolean; managerOnly?: boolean; hidden?: boolean }[])
     .filter((t) => !t.hidden && (!t.adminOnly || isAdmin) && (!t.managerOnly || isManagerOrAbove))
+    .filter((t) => !isLocalMode || LOCAL_TABS.includes(t.id))
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
@@ -1967,7 +1970,7 @@ export function SettingsPage() {
 
         {/* Tab content */}
         <div key={tab} className="flex-1 overflow-y-auto animate-page-in">
-          {!['general', 'expenditures', 'promotions', 'attendance'].includes(tab) && <NeedsInternet what={TABS.find((t) => t.id === tab)?.label} />}
+          {!isLocalMode && !['general', 'expenditures', 'promotions', 'attendance'].includes(tab) && <NeedsInternet what={TABS.find((t) => t.id === tab)?.label} />}
           {tab === 'general'     && <GeneralTab />}
           {tab === 'payments'    && <PaymentsTab />}
           {tab === 'users'       && <UsersPage />}

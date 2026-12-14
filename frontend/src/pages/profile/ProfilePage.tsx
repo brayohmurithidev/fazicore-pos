@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { RoleBadge } from '@/components/shared/RoleBadge'
 import { useAuthStore } from '@/stores/auth'
 import { useUpdateMe, useUploadAvatar } from '@/lib/queries'
+import { isLocalMode } from '@/lib/local-mode'
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
@@ -32,7 +33,7 @@ export function ProfilePage() {
 
   if (!user) return null
 
-  const handlePhotoClick = () => fileInputRef.current?.click()
+  const handlePhotoClick = isLocalMode ? () => {} : () => fileInputRef.current?.click()
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]

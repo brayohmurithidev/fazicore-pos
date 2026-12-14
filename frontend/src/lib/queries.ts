@@ -35,7 +35,7 @@ import {
   localReturnItems, localVerifyPin, localGetSetting, localSetSetting,
   localClockIn, localSetOpeningFloat, localClockOut, localGetShifts,
   type LocalShift,
-  localGetUsers, localCreateUser,
+  localGetUsers, localCreateUser, localUpdateUser,
   type LocalProduct, type LocalOrder, type LocalCategory, type LocalCustomer, type LocalUser,
 } from '@/lib/local-commands'
 
@@ -657,19 +657,44 @@ export function useUpdateUser(id: number) {
   })
 }
 
+async function guardLastAdmin(id: number, role: string, active: boolean) {
+  if (role === 'admin' && active) return
+  const others = (await localGetUsers()).filter((u) => u.id !== id && u.role === 'admin' && u.is_active)
+  if (others.length === 0) throw new Error('There must be at least one active admin')
+}
+
 export function useUpdateUserById() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Record<string, unknown> }) =>
-      api.patch(`/users/${id}`, data).then((r) => r.data),
+    mutationFn: async ({ id, data }: { id: number; data: Record<string, unknown> }) => {
+      if (isLocalMode) {
+        const cur = (await localGetUsers()).find((u) => u.id === id)
+        if (!cur) throw new Error('User not found')
+        const role = (data.role as string | undefined) ?? cur.role
+        const isActive = (data.is_active as boolean | undefined) ?? cur.is_active
+        await guardLastAdmin(id, role, isActive)
+        const pin = typeof data.pin === 'string' && data.pin ? data.pin : null
+        await localUpdateUser(id, (data.name as string | undefined) ?? cur.name, pin, role, isActive)
+        return { id }
+      }
+      return api.patch(`/users/${id}`, data).then((r) => r.data)
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   })
 }
 
 export function useUpdateMe() {
   return useMutation({
-    mutationFn: (data: { name?: string; pin?: string }) =>
-      api.patch('/users/me', data).then((r) => r.data),
+    mutationFn: async (data: { name?: string; pin?: string }) => {
+      if (isLocalMode) {
+        const me = useAuthStore.getState().user
+        const cur = me ? (await localGetUsers()).find((u) => u.id === Number(me.id)) : undefined
+        if (!cur) throw new Error('User not found')
+        await localUpdateUser(cur.id, data.name ?? cur.name, data.pin ?? null, cur.role, cur.is_active)
+        return { id: cur.id }
+      }
+      return api.patch('/users/me', data).then((r) => r.data)
+    },
   })
 }
 
@@ -689,7 +714,17 @@ export function useUploadAvatar() {
 export function useDeleteUser() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api.delete(`/users/${id}`).then((r) => r.data),
+    mutationFn: async (id: number) => {
+      if (isLocalMode) {
+        // Sales point at their cashier, so a person is switched off, not erased.
+        const cur = (await localGetUsers()).find((u) => u.id === id)
+        if (!cur) throw new Error('User not found')
+        await guardLastAdmin(id, cur.role, false)
+        await localUpdateUser(id, cur.name, null, cur.role, false)
+        return { id }
+      }
+      return api.delete(`/users/${id}`).then((r) => r.data)
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   })
 }
