@@ -14,6 +14,7 @@ import 'features/stock_take/offline_stock_take.dart';
 import 'features/stock_take/stock_take_screen.dart';
 import 'features/loyalty/loyalty_screen.dart';
 import 'features/manage/branches_screen.dart';
+import 'features/manage/audit_log_screen.dart';
 import 'features/manage/business_info_screen.dart';
 import 'features/manage/categories_screen.dart';
 import 'features/manage/mpesa_settings_screen.dart';
@@ -68,6 +69,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/users', builder: (_, __) => const UsersScreen()),
       GoRoute(path: '/branches', builder: (_, __) => const BranchesScreen()),
       GoRoute(path: '/business', builder: (_, __) => const BusinessInfoScreen()),
+      GoRoute(path: '/audit', builder: (_, __) => const AuditLogScreen()),
       GoRoute(path: '/subscription', builder: (_, __) => const SubscriptionScreen()),
       GoRoute(path: '/inventory', builder: (_, __) => const InventoryScreen()),
       GoRoute(path: '/printer', builder: (_, __) => const PrinterSettingsScreen()),
