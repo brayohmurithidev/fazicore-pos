@@ -125,6 +125,11 @@ class ManageStoreScreen extends ConsumerWidget {
                 onTap: () => context.push('/etims'),
               ),
               _Row(
+                icon: Icons.local_offer_outlined,
+                title: 'Offers',
+                onTap: () => context.push('/offers'),
+              ),
+              _Row(
                 icon: Icons.card_giftcard_outlined,
                 title: 'Loyalty Program',
                 onTap: () => context.push('/loyalty'),
