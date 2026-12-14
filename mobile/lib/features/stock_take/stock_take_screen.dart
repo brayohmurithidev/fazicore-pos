@@ -76,12 +76,30 @@ class _StockTakeScreenState extends ConsumerState<StockTakeScreen> {
                   ),
                 ),
               )
-            : ListView.separated(
+            : Builder(builder: (context) {
+                final open = counts.where((c) => c.isOpen).toList();
+                final past = counts.where((c) => !c.isOpen).toList();
+                // One flat list: a header row, then its counts.
+                final rows = <Object>[
+                  if (open.isNotEmpty) 'In progress',
+                  ...open,
+                  if (past.isNotEmpty) 'History',
+                  ...past,
+                ];
+                return ListView.builder(
                 padding: const EdgeInsets.only(bottom: 88),
-                itemCount: counts.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemCount: rows.length,
                 itemBuilder: (_, i) {
-                  final c = counts[i];
+                  final r = rows[i];
+                  if (r is String) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                      child: Text(r,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700, fontSize: 13, color: Colors.grey)),
+                    );
+                  }
+                  final c = r as StockCountInfo;
                   return ListTile(
                     title: Text(c.name?.isNotEmpty == true ? c.name! : 'Stock take #${c.id}'),
                     subtitle: Text(
@@ -94,7 +112,8 @@ class _StockTakeScreenState extends ConsumerState<StockTakeScreen> {
                     onTap: () => context.push('/stock-take/${c.id}'),
                   );
                 },
-              ),
+              );
+              }),
       ),
     );
   }
