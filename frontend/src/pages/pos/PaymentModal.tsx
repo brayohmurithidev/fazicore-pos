@@ -490,8 +490,7 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
                       </button>
                     ))}
                   </div>
-                  <Numpad value={cashStr} onChange={setCashStr} />
-                  <div className="mt-3 grid grid-cols-2 gap-2">
+                  <div className="mb-3 grid grid-cols-2 gap-2">
                     <div className="bg-gray-50 rounded-lg px-3 py-2.5">
                       <div className="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Tendered</div>
                       <div className="text-base font-bold text-gray-900">{fmtKES(cash)}</div>
@@ -501,6 +500,7 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
                       <div className={`text-base font-bold ${change > 0 ? 'text-green-700' : 'text-gray-900'}`}>{fmtKES(change)}</div>
                     </div>
                   </div>
+                  <Numpad value={cashStr} onChange={setCashStr} />
                 </div>
               )}
 

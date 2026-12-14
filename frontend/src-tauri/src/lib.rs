@@ -911,6 +911,21 @@ pub fn run() {
             local_set_setting,
         ])
         .setup(|app| {
+            // Fit the window to small screens (1366x768 laptops, or Windows scaling at 125%+),
+            // otherwise the bottom of the till and the Pay button sit off-screen.
+            if let Some(win) = app.get_webview_window("main") {
+                if let Ok(Some(mon)) = win.current_monitor() {
+                    let m = mon.size();
+                    if let Ok(cur) = win.outer_size() {
+                        let max_w = (m.width as f64 * 0.96) as u32;
+                        let max_h = (m.height as f64 * 0.92) as u32;
+                        if cur.width > max_w || cur.height > max_h {
+                            let _ = win.set_size(tauri::PhysicalSize::new(cur.width.min(max_w), cur.height.min(max_h)));
+                            let _ = win.center();
+                        }
+                    }
+                }
+            }
             // ── Init SQLite ──
             let data_dir = app.path().app_data_dir()
                 .expect("failed to get app data dir");
