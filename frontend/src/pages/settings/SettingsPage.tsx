@@ -667,7 +667,7 @@ function GeneralTab() {
   return (
     <div className="p-4 sm:p-6 max-w-2xl">
       <AppearanceSection />
-      <TillBranchSection />
+      {!isLocalMode && <TillBranchSection />}
       {isTauri && <BackupSection />}
       {isAdmin && <BusinessInfoSection />}
       <Section title="POS Behaviour">
@@ -695,10 +695,10 @@ function GeneralTab() {
         </div>
         <Toggle label="Show VAT Breakdown" sub="Print VAT amounts on receipt" value={settings.showVat} onChange={(v) => patch('showVat', v)} locked={!isAdmin} lockedReason="Admin only" />
         <Toggle label="Show Business Logo" sub="Include logo on printed receipts" value={settings.showLogo} onChange={(v) => patch('showLogo', v)} locked={!isAdmin} lockedReason="Admin only" />
-        <Toggle label="Digital Receipt (SMS)" sub="Send receipt via SMS to customer" value={settings.smsReceipt} onChange={(v) => patch('smsReceipt', v)} locked={!isAdmin || flags.sms_receipts === false} lockedReason={!isAdmin ? 'Admin only' : 'Upgrade'} />
+        {!isLocalMode && <Toggle label="Digital Receipt (SMS)" sub="Send receipt via SMS to customer" value={settings.smsReceipt} onChange={(v) => patch('smsReceipt', v)} locked={!isAdmin || flags.sms_receipts === false} lockedReason={!isAdmin ? 'Admin only' : 'Upgrade'} />}
       </Section>
       {(isTauri || flags.thermal_printing !== false) && <PrinterSetupSection />}
-      {isTauri && <MultiTerminalSection />}
+      {isTauri && !isLocalMode && <MultiTerminalSection />}
       {isAdmin && (
         <Section title="Branches">
           <Toggle label="Branch-level Inventory" sub="Each branch tracks its own stock separately" value={settings.branchInventory} onChange={(v) => patch('branchInventory', v)} locked={flags.multi_branch === false} />
