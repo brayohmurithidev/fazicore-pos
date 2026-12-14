@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { RoleBadge } from '@/components/shared/RoleBadge'
 import { LimitReachedDialog, parseLimitError, type LimitError } from '@/components/shared/LimitReachedDialog'
 import { useUsers, useCreateUser, useDeleteUser, useUpdateUserById, useBranches } from '@/lib/queries'
+import { isLocalMode } from '@/lib/local-mode'
 import { usePlanLimits, atPlanLimit } from '@/hooks/usePlanLimits'
 import { toast } from '@/lib/toast'
 import type { ApiUser, ApiBranch, ApiRole } from '@/types/api'
@@ -92,7 +93,7 @@ export function UsersPage() {
       <div className="flex justify-between items-center mb-5 sm:mb-6">
         <div>
           <h1 className="text-xl font-bold text-gray-900">User Management</h1>
-          <p className="text-sm text-gray-400 mt-0.5">Create and manage staff accounts across all branches</p>
+          <p className="text-sm text-gray-400 mt-0.5">{isLocalMode ? 'Create and manage staff accounts' : 'Create and manage staff accounts across all branches'}</p>
         </div>
         <div className="flex items-center gap-3">
           {maxUsers !== undefined && (
@@ -126,7 +127,7 @@ export function UsersPage() {
             <TableRow className="bg-gray-50">
               <TableHead>User</TableHead>
               <TableHead>Role</TableHead>
-              <TableHead>Branch</TableHead>
+              {!isLocalMode && <TableHead>Branch</TableHead>}
               <TableHead>Access</TableHead>
               <TableHead />
             </TableRow>
@@ -161,15 +162,17 @@ export function UsersPage() {
                     </div>
                   </TableCell>
                   <TableCell><RoleBadge role={u.role} /></TableCell>
-                  <TableCell>
-                    {u.branch_name
-                      ? <div className="font-medium text-sm">{u.branch_name}</div>
-                      : <span className="text-gray-400 text-xs">—</span>
-                    }
-                  </TableCell>
+                  {!isLocalMode && (
+                    <TableCell>
+                      {u.branch_name
+                        ? <div className="font-medium text-sm">{u.branch_name}</div>
+                        : <span className="text-gray-400 text-xs">—</span>
+                      }
+                    </TableCell>
+                  )}
                   <TableCell>
                     <div className="flex gap-1 flex-wrap">
-                      {(ROLE_SCREENS[u.role] ?? []).map((s) => (
+                      {(ROLE_SCREENS[u.role] ?? []).filter((x) => !isLocalMode || x !== 'Branches').map((s) => (
                         <Badge key={s} variant="secondary" className="text-[10px]">{s}</Badge>
                       ))}
                     </div>
