@@ -181,6 +181,28 @@ def verify(public_key: str, licence: str, *, fingerprint: str | None = None,
     )
 
 
+def peek(licence: str) -> Licence:
+    """Read a licence's fields WITHOUT checking the signature (the server has no key; the admin who
+    pastes it is trusted). Never use this to decide whether a licence is genuine."""
+    text = licence.strip()
+    try:
+        if re.match(r"(?i)fz[\s-]", text):
+            raw = b32d(text[3:])
+            body = raw[:-64]
+            n = body[16]
+            return Licence(
+                id=body[17:17 + n].decode(), business=body[17 + n:].decode(), fingerprint=body[2:12].hex(),
+                platform="windows" if body[1] == 1 else "android",
+                issued=_EPOCH + timedelta(days=int.from_bytes(body[12:14], "big")),
+                updates_until=_EPOCH + timedelta(days=int.from_bytes(body[14:16], "big")),
+            )
+        p = json.loads(_b64d(text.split(".")[0]))
+        return Licence(id=p["id"], business=p["business"], fingerprint=p["fp"], platform=p["platform"],
+                       issued=date.fromisoformat(p["issued"]), updates_until=date.fromisoformat(p["updates_until"]))
+    except Exception:
+        raise LicenceError("This is not a licence")
+
+
 def update_allowed(lic: Licence, release_date: date) -> bool:
     """One-time price = this version + updates released up to `updates_until`."""
     return release_date <= lic.updates_until
