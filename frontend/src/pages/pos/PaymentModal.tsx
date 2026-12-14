@@ -423,7 +423,7 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-[480px] flex flex-col max-h-[92vh] overflow-hidden">
+      <DialogContent className="sm:max-w-[760px] flex flex-col max-h-[92vh] overflow-hidden">
         <DialogHeader className="shrink-0">
           <DialogTitle>Charge Customer</DialogTitle>
         </DialogHeader>
@@ -462,7 +462,8 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
 
               {/* ── Cash ── */}
               {method === 'cash' && (
-                <div>
+                <div className="md:grid md:grid-cols-2 md:gap-6 md:items-start">
+                  <div>
                   <div className="flex gap-1.5 mb-3 flex-wrap">
                     {[
                       { label: 'Exact', value: total },
@@ -493,14 +494,17 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
                   <div className="mb-3 grid grid-cols-2 gap-2">
                     <div className="bg-gray-50 rounded-lg px-3 py-2.5">
                       <div className="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Tendered</div>
-                      <div className="text-base font-bold text-gray-900">{fmtKES(cash)}</div>
+                      <div className="text-xl font-bold text-gray-900">{fmtKES(cash)}</div>
                     </div>
                     <div className={`rounded-lg px-3 py-2.5 ${change > 0 ? 'bg-green-50' : 'bg-gray-50'}`}>
                       <div className="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Change</div>
-                      <div className={`text-base font-bold ${change > 0 ? 'text-green-700' : 'text-gray-900'}`}>{fmtKES(change)}</div>
+                      <div className={`text-xl font-bold ${change > 0 ? 'text-green-700' : 'text-gray-900'}`}>{fmtKES(change)}</div>
                     </div>
                   </div>
+                  </div>
+                  <div>
                   <Numpad value={cashStr} onChange={setCashStr} />
+                  </div>
                 </div>
               )}
 
