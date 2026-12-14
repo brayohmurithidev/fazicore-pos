@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../../core/providers.dart';
+import '../auth/app_lock.dart';
 import '../auth/auth_controller.dart';
 
 class AccountSettingsScreen extends ConsumerStatefulWidget {
@@ -18,7 +19,31 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
   final _pin = TextEditingController();
   final _curPin = TextEditingController();
   bool _saving = false;
+  bool _bioSupported = false;
+  bool _bioOn = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBio();
+  }
+
+  Future<void> _loadBio() async {
+    final id = ref.read(authControllerProvider).user?.id;
+    final sup = await AppLock.isSupported();
+    final on = sup && id != null && await AppLock.enabledFor(ref, id);
+    if (mounted) setState(() { _bioSupported = sup; _bioOn = on; });
+  }
+
+  Future<void> _toggleBio(bool v) async {
+    final id = ref.read(authControllerProvider).user?.id;
+    if (id == null) return;
+    // Prove it works before turning it on, so nobody is locked out of the screen.
+    if (v && !await AppLock.prompt('Turn on fingerprint unlock')) return;
+    await AppLock.setEnabled(ref, id, v);
+    if (mounted) setState(() => _bioOn = v);
+  }
 
   @override
   void dispose() {
@@ -82,6 +107,16 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
             decoration: const InputDecoration(labelText: 'Your name', border: OutlineInputBorder(), isDense: true),
           ),
           const SizedBox(height: 16),
+          if (_bioSupported) ...[
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Fingerprint unlock'),
+              subtitle: const Text('After 10 minutes idle, unlock with your fingerprint or face instead of the PIN. Only on this phone.'),
+              value: _bioOn,
+              onChanged: _toggleBio,
+            ),
+            const SizedBox(height: 8),
+          ],
           const Text('Change PIN', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.grey)),
           const SizedBox(height: 8),
           TextField(
