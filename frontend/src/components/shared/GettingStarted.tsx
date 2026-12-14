@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Check, X } from 'lucide-react'
 import { useProducts, useOrders } from '@/lib/queries'
+import { isLocalMode } from '@/lib/local-mode'
 
 const DISMISS_KEY = 'fazi-getting-started-dismissed'
 
@@ -29,7 +30,7 @@ export function GettingStarted() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-bold text-gray-900">Get ready to sell</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Your 14-day trial starts with your first sale.</p>
+          {!isLocalMode && <p className="text-sm text-gray-500 mt-0.5">Your 14-day trial starts with your first sale.</p>}
         </div>
         <button
           aria-label="Hide checklist"
