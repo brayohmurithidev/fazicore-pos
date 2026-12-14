@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Clock, Loader2, LogIn, LogOut, CalendarDays, User, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Clock, Loader2, CalendarDays, User, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useAttendanceList } from '@/lib/queries'
-import type { ApiAttendance } from '@/types/api'
+import { useAttendanceList, useShiftReport } from '@/lib/queries'
+import type { ApiAttendance, ApiShiftReport } from '@/types/api'
 import { cn } from '@/lib/utils'
 
 // Moved here from the standalone /attendance page — content unchanged, just
@@ -27,76 +27,96 @@ function shiftDuration(clockIn: string, clockOut: string | null): string {
   return m > 0 ? `${h}h ${m}m` : `${h}h`
 }
 
-function ShiftCard({ record }: { record: ApiAttendance }) {
+function Row({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: 'good' | 'bad' }) {
+  return (
+    <div className="flex justify-between gap-3 text-xs">
+      <span className="text-gray-500">{label}</span>
+      <span className={cn('tabular-nums', strong ? 'font-bold text-gray-900' : 'font-medium text-gray-700',
+        tone === 'good' && 'text-green-700', tone === 'bad' && 'text-red-600')}>{value}</span>
+    </div>
+  )
+}
+
+function ShiftCard({ record, report }: { record: ApiAttendance; report?: ApiShiftReport }) {
+  const [open, setOpen] = useState(false)
   const active = !record.clock_out
   const duration = shiftDuration(record.clock_in, record.clock_out)
+  const float = report?.opening_float ?? record.opening_float
+  const counted = report?.closing_cash ?? record.closing_cash
+  const notes = report?.shift_notes ?? record.shift_notes
+  const variance = report?.variance
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className={cn(
-            'w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-sm font-bold',
-            active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
-          )}>
-            {record.user_name ? record.user_name.charAt(0).toUpperCase() : <User size={16} />}
-          </div>
-          <div className="min-w-0">
-            <div className="font-semibold text-sm text-gray-900 truncate">
-              {record.user_name ?? `User #${record.user_id}`}
-            </div>
+    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 transition-colors"
+      >
+        <div className={cn(
+          'w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-sm font-bold',
+          active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
+        )}>
+          {record.user_name ? record.user_name.charAt(0).toUpperCase() : <User size={16} />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-sm text-gray-900 truncate">{record.user_name ?? `User #${record.user_id}`}</span>
             {active && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-green-700 bg-green-50 px-1.5 py-0.5 rounded-full">
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-green-700 bg-green-50 px-1.5 py-0.5 rounded-full shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />Clocked In
               </span>
             )}
           </div>
-        </div>
-
-        <div className="text-right shrink-0">
-          <div className={cn('text-lg font-bold', active ? 'text-green-700' : 'text-gray-900')}>
-            {duration}
+          <div className="text-xs text-gray-500 mt-0.5">
+            {fmtTime(record.clock_in)} – {record.clock_out ? fmtTime(record.clock_out) : 'now'}
           </div>
+        </div>
+        <div className="text-right shrink-0">
+          <div className={cn('text-base font-bold', active ? 'text-green-700' : 'text-gray-900')}>{duration}</div>
           <div className="text-[10px] text-gray-400 uppercase tracking-wide">Duration</div>
         </div>
-      </div>
+        <ChevronDown size={16} className={cn('text-gray-400 shrink-0 transition-transform', open && 'rotate-180')} />
+      </button>
 
-      <div className="grid grid-cols-2 gap-3 mt-3 pt-3 border-t border-gray-100">
-        <div className="flex items-center gap-2">
-          <LogIn size={13} className="text-gray-400 shrink-0" />
-          <div>
-            <div className="text-[10px] text-gray-400 uppercase tracking-wide">Clock In</div>
-            <div className="text-sm font-semibold text-gray-900">{fmtTime(record.clock_in)}</div>
+      {open && (
+        <div className="px-4 pb-4 pt-3 border-t border-gray-100 grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Shift</div>
+            <Row label="Clocked in" value={fmtTime(record.clock_in)} />
+            <Row label="Clocked out" value={record.clock_out ? fmtTime(record.clock_out) : 'Still working'} />
+            <Row label="Time worked" value={duration === 'Active' ? 'In progress' : duration} />
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <LogOut size={13} className="text-gray-400 shrink-0" />
-          <div>
-            <div className="text-[10px] text-gray-400 uppercase tracking-wide">Clock Out</div>
-            <div className="text-sm font-semibold text-gray-900">
-              {record.clock_out ? fmtTime(record.clock_out) : '—'}
-            </div>
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Sales during shift</div>
+            {report ? (
+              <>
+                <Row label="Sales" value={`${report.sales_count} · ${fmtKES(report.sales_total)}`} strong />
+                <Row label="Cash sales" value={fmtKES(report.cash_sales)} />
+                <Row label="M-Pesa sales" value={fmtKES(report.mpesa_sales)} />
+              </>
+            ) : (
+              <div className="text-xs text-gray-400">No sales details available.</div>
+            )}
           </div>
-        </div>
-      </div>
-
-      {(record.opening_float != null || record.closing_cash != null || record.shift_notes) && (
-        <div className="mt-3 pt-3 border-t border-gray-100 space-y-1.5">
-          {record.opening_float != null && (
-            <div className="flex justify-between text-xs">
-              <span className="text-gray-400">Opening Float</span>
-              <span className="font-medium text-gray-700">{fmtKES(record.opening_float)}</span>
-            </div>
-          )}
-          {record.closing_cash != null && (
-            <div className="flex justify-between text-xs">
-              <span className="text-gray-400">Closing Cash</span>
-              <span className="font-medium text-gray-700">{fmtKES(record.closing_cash)}</span>
-            </div>
-          )}
-          {record.shift_notes && (
-            <div className="text-xs text-gray-500 italic mt-1">"{record.shift_notes}"</div>
-          )}
+          <div className="space-y-1.5 sm:col-span-2 pt-3 border-t border-gray-100">
+            <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Till cash</div>
+            <Row label="Opening float" value={float != null ? fmtKES(float) : 'Not entered'} />
+            {report && (report.cash_refunds ?? 0) > 0 && <Row label="Cash refunds" value={`− ${fmtKES(report.cash_refunds ?? 0)}`} />}
+            {report && (report.till_expenses ?? 0) > 0 && <Row label="Paid out of till (expenses)" value={`− ${fmtKES(report.till_expenses ?? 0)}`} />}
+            {report && <Row label="Expected in drawer" value={fmtKES(report.expected_cash)} strong />}
+            <Row label="Counted at clock out" value={counted != null ? fmtKES(counted) : active ? 'Not yet' : 'Not entered'} />
+            {variance != null && (
+              <Row
+                label={variance === 0 ? 'Balanced' : variance > 0 ? 'Over' : 'Short'}
+                value={variance === 0 ? 'KES 0' : fmtKES(Math.abs(variance))}
+                strong
+                tone={variance === 0 ? 'good' : 'bad'}
+              />
+            )}
+            {notes && <div className="text-xs text-gray-500 italic pt-1">"{notes}"</div>}
+          </div>
         </div>
       )}
     </div>
@@ -135,6 +155,8 @@ export function AttendanceTab() {
   const [date, setDate] = useState(toDateStr(new Date()))
 
   const { data: records = [], isLoading } = useAttendanceList(date)
+  const { data: reports = [] } = useShiftReport({ report_date: date })
+  const reportFor = (id: number) => reports.find((x) => x.attendance_id === id)
 
   const stepDate = (delta: number) => {
     const d = new Date(date)
@@ -202,7 +224,7 @@ export function AttendanceTab() {
                 Currently Clocked In ({active.length})
               </div>
               <div className="space-y-2">
-                {active.map((r) => <ShiftCard key={r.id} record={r} />)}
+                {active.map((r) => <ShiftCard key={r.id} record={r} report={reportFor(r.id)} />)}
               </div>
             </div>
           )}
@@ -213,7 +235,7 @@ export function AttendanceTab() {
                 Completed Shifts ({completed.length})
               </div>
               <div className="space-y-2">
-                {completed.map((r) => <ShiftCard key={r.id} record={r} />)}
+                {completed.map((r) => <ShiftCard key={r.id} record={r} report={reportFor(r.id)} />)}
               </div>
             </div>
           )}
