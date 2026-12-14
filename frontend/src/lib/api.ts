@@ -23,15 +23,14 @@ api.interceptors.request.use((config) => {
   // app's own index.html back (a string) and crashes on `.filter`. Fail fast instead, so the
   // screen falls back to its empty/default state.
   if (isLocalMode) return Promise.reject(new Error('This needs the online edition'))
-  const raw = localStorage.getItem('fazi-auth')
-  if (raw) {
-    const state = JSON.parse(raw)?.state
-    if (state?.accessToken && state.accessToken !== 'local') {
-      config.headers.Authorization = `Bearer ${state.accessToken}`
-    }
-    if (state?.orgSlug) {
-      config.headers['X-Org-Slug'] = state.orgSlug
-    }
+  // Read the live store, not localStorage: the desktop app deliberately keeps the session out of
+  // localStorage (closing the app signs you out), so the saved copy has no token there.
+  const state = useAuthStore.getState()
+  if (state.accessToken && state.accessToken !== 'local') {
+    config.headers.Authorization = `Bearer ${state.accessToken}`
+  }
+  if (state.orgSlug) {
+    config.headers['X-Org-Slug'] = state.orgSlug
   }
   return config
 })
@@ -42,10 +41,9 @@ api.interceptors.response.use(
     const original = error.config
     if (error.response?.status === 401 && !original._retry) {
       original._retry = true
-      const raw = localStorage.getItem('fazi-auth')
-      if (raw) {
-        const state = JSON.parse(raw)?.state
-        if (state?.refreshToken) {
+      {
+        const state = useAuthStore.getState()
+        if (state.refreshToken) {
           try {
             const { data } = await axios.post(
               `${import.meta.env.VITE_API_URL ?? ''}/api/v1/auth/refresh`,

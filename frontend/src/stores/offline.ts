@@ -193,12 +193,11 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
         // Only logout on a real auth rejection (401/403); a network error
         // means we're offline and the cashier should keep working locally.
         const { default: axios } = await import('axios')
-        const raw = localStorage.getItem('fazi-auth')
-        if (!raw) return
-        const state = JSON.parse(raw)?.state
-        if (!state?.refreshToken) {
+        const { useAuthStore } = await import('@/stores/auth')
+        const state = useAuthStore.getState()
+        if (!state.user) return
+        if (!state.refreshToken) {
           // No refresh token at all — session is unrecoverable.
-          const { useAuthStore } = await import('@/stores/auth')
           useAuthStore.getState().logout()
           window.location.href = '/login'
           return
