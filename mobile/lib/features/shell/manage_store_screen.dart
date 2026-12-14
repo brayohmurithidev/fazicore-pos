@@ -31,7 +31,7 @@ class ManageStoreScreen extends ConsumerWidget {
         children: [
           _quick(context, [
             if (canManageInventory) _Quick(Icons.inventory_2_outlined, 'Products', products == null ? null : '${products.length}', '/products'),
-            if (canManageInventory) _Quick(Icons.warehouse_outlined, 'Inventory', null, '/inventory'),
+            if (canManageInventory) _Quick(Icons.warehouse_outlined, 'Stock', null, '/inventory'),
             if (!(user?.isStock ?? false)) _Quick(Icons.people_outline, 'Customers', customers == null ? null : '${customers.length}', '/customers'),
             if (canManageInventory) _Quick(Icons.fact_check_outlined, 'Stock take', null, '/stock-take'),
           ]),
@@ -90,6 +90,12 @@ class ManageStoreScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             _section('Operations'),
             _group([
+              if (canManageProducts)
+                _Row(
+                  icon: Icons.payments_outlined,
+                  title: 'Expenses',
+                  onTap: () => context.push('/expenses'),
+                ),
               _Row(
                 icon: Icons.local_shipping_outlined,
                 title: 'Suppliers',

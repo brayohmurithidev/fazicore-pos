@@ -20,7 +20,7 @@ class InventoryScreen extends ConsumerWidget {
     final branchSel = ref.watch(_invBranch);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Inventory'),
+        title: const Text('Stock'),
         actions: [
           Row(
             children: [
