@@ -1,3 +1,4 @@
+from app.services.activity import touch_login
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +31,7 @@ async def pin_login(
     access_token, refresh_token, user = await service.pin_login(
         body.org_slug, body.user_id, body.pin
     )
+    await touch_login(session, user.org_id, user.name)
     return TokenResponse(
         access_token=access_token,
         refresh_token=refresh_token,

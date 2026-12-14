@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+from app.services.activity import touch_sync
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select
@@ -43,6 +44,7 @@ async def catalog_changes(
     current_user: User = Depends(get_current_active_user),
 ) -> CatalogChanges:
     org_id = current_user.org_id
+    await touch_sync(session, org_id)
     effective_branch = scoped_branch(current_user, branch_id)
 
     # Read the cursor before anything else so a change that lands while we
@@ -155,6 +157,7 @@ async def customer_changes(
     """Same contract as /catalog-changes, for customers. Customers are
     hard-deleted, so the device is told which ids to drop."""
     org_id = current_user.org_id
+    await touch_sync(session, org_id)
     mine = (CatalogChange.org_id == org_id, CatalogChange.customer_id.is_not(None))
 
     latest = int(await session.scalar(select(func.max(CatalogChange.id)).where(*mine)) or 0)

@@ -19,6 +19,11 @@ export interface Organization {
   max_products: number | null;
   last_sale_at: string | null;
   overdue_invoices: number;
+  last_login_at: string | null;
+  last_login_name: string | null;
+  last_login_source: string | null;
+  last_sync_at: string | null;
+  last_sync_source: string | null;
 }
 
 export interface PlatformStats {

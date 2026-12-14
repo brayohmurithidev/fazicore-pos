@@ -41,6 +41,11 @@ class AdminOrgOut(BaseModel):
     max_products: int | None = 500
     last_sale_at: datetime | None = None
     overdue_invoices: int = 0
+    last_login_at: datetime | None = None
+    last_login_name: str | None = None
+    last_login_source: str | None = None
+    last_sync_at: datetime | None = None
+    last_sync_source: str | None = None
 
 
 class AdminOrgCreate(BaseModel):

@@ -10,7 +10,7 @@ import {
   Send, RefreshCw,
 } from "lucide-react"
 import api from "@/lib/api"
-import { cn, fmtDate, fmtMoney } from "@/lib/utils"
+import { ago, cn, fmtDate, fmtMoney } from "@/lib/utils"
 import { Field, FormError, StatusBadge, selectCls } from "@/components/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -615,13 +615,16 @@ export default function OrgDetailPage() {
           </div>
 
           {/* Stats row */}
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 mt-5 pt-4 border-t border-zinc-100">
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-3 mt-5 pt-4 border-t border-zinc-100">
             {[
               { label: "Users",    value: org.max_users === null    ? `${org.user_count} / ∞`             : `${org.user_count} / ${org.max_users}` },
               { label: "Branches", value: org.max_branches === 1    ? "Single"                             : org.max_branches === null ? `${org.branch_count} / ∞` : `${org.branch_count} / ${org.max_branches}` },
               { label: "Products", value: org.max_products === null ? `${org.active_product_count} / ∞`    : `${org.active_product_count} / ${org.max_products}` },
               { label: "Status",   value: org.status },
               { label: "Joined",   value: fmtDate(org.created_at) },
+              { label: "Last login", value: org.last_login_at ? `${ago(org.last_login_at)}${org.last_login_name ? ` · ${org.last_login_name}` : ""}` : "—" },
+              { label: "Last sync",  value: org.last_sync_at ? `${ago(org.last_sync_at)}${org.last_sync_source ? ` · ${org.last_sync_source}` : ""}` : "—" },
+              { label: "Last sale",  value: org.last_sale_at ? ago(org.last_sale_at) : "—" },
               { label: org.trial_ends_at || org.status === "trial" ? "Trial ends" : "Country", value: org.trial_ends_at ? fmtDate(org.trial_ends_at) : org.status === "trial" ? "At first sale" : (org.country || "—") },
             ].map(({ label, value }) => (
               <div key={label}>

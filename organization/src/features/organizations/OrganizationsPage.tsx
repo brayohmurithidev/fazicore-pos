@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-table"
 import { Building2, Search, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight, UserPlus } from "lucide-react"
 import api from "@/lib/api"
-import { cn, fmtDate } from "@/lib/utils"
+import { ago, cn, fmtDate } from "@/lib/utils"
 import { StatusBadge } from "@/components/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -125,6 +125,26 @@ export default function OrganizationsPage() {
         const r = attentionReasons(row.original)
         return r.length ? <span className="text-xs text-amber-700">{r.join(" · ")}</span> : <span className="text-xs text-zinc-300">—</span>
       },
+    }),
+    col.accessor("last_login_at", {
+      header: "Last login",
+      cell: (info) => (
+        <div className="text-xs whitespace-nowrap">
+          <p className="text-zinc-600">{ago(info.getValue())}</p>
+          {info.row.original.last_login_name && (
+            <p className="text-zinc-400">{info.row.original.last_login_name}{info.row.original.last_login_source ? ` · ${info.row.original.last_login_source}` : ""}</p>
+          )}
+        </div>
+      ),
+    }),
+    col.accessor("last_sync_at", {
+      header: "Last sync",
+      cell: (info) => (
+        <div className="text-xs whitespace-nowrap">
+          <p className="text-zinc-600">{ago(info.getValue())}</p>
+          {info.row.original.last_sync_source && <p className="text-zinc-400">{info.row.original.last_sync_source}</p>}
+        </div>
+      ),
     }),
     col.accessor("last_sale_at", {
       header: "Last sale",
