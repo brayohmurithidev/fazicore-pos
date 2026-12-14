@@ -1,5 +1,6 @@
-import { useState, useMemo } from 'react'
-import { Plus, Building2, Receipt, CheckCircle2, Search, UserPlus, ChevronDown } from 'lucide-react'
+import { useState, useMemo, useEffect } from 'react'
+import { useNavigate } from 'react-router'
+import { Plus, Building2, Receipt, CheckCircle2, Search, UserPlus, ChevronDown, MapPin, Phone, Users as UsersIcon, UserCog } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -8,7 +9,9 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { LimitReachedDialog, parseLimitError, type LimitError } from '@/components/shared/LimitReachedDialog'
-import { useBranches, useCreateBranch, useCreateUser, useUpdateUserById, useUsers } from '@/lib/queries'
+import { useBranches, useCreateBranch, useCreateUser, useUpdateUserById, useUsers, useDailySummary, useAnalyticsSummary } from '@/lib/queries'
+import { formatPhone } from '@/lib/phone'
+import { isLocalMode } from '@/lib/local-mode'
 import { usePlanLimits, atPlanLimit } from '@/hooks/usePlanLimits'
 import { toast } from '@/lib/toast'
 import type { ApiBranch, ApiUser } from '@/types/api'
@@ -34,66 +37,126 @@ function StatCard({ label, value, icon: Icon, accent = '#111827' }: { label: str
   )
 }
 
+const fmtKES = (n: number) => `KES ${n.toLocaleString('en-KE', { maximumFractionDigits: 0 })}`
+const todayLocal = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function BranchCard({ branch, staff, onOpen, onStats }: {
+  branch: ApiBranch; staff: number; onOpen: () => void
+  onStats: (id: number, today: number, month: number) => void
+}) {
+  const { data: day } = useDailySummary({ report_date: todayLocal(), branch_id: branch.id })
+  const { data: month } = useAnalyticsSummary({ period: 'month', branch_id: branch.id })
+  const today = day?.total_revenue ?? 0
+  const monthTotal = (month ?? []).reduce((s, x) => s + x.revenue, 0)
+  useEffect(() => { onStats(branch.id, today, monthTotal) }, [branch.id, today, monthTotal, onStats])
+
+  return (
+    <Card className="p-0 overflow-hidden">
+      <div className="px-[18px] py-4 border-b border-gray-100 flex justify-between items-start gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-gray-900 text-amber-400 flex items-center justify-center shrink-0 font-bold">
+            {branch.name.charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="font-bold text-[15px] truncate">{branch.name}</div>
+            <div className="text-xs mt-0.5 flex items-center gap-1 truncate">
+              <MapPin size={11} className="shrink-0 text-gray-400" />
+              {branch.location ? <span className="text-gray-500 truncate">{branch.location}</span> : <span className="text-amber-600">No address yet</span>}
+            </div>
+          </div>
+        </div>
+        <Badge className={branch.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}>{branch.status}</Badge>
+      </div>
+      <CardContent className="p-[14px_18px]">
+        <div className="grid grid-cols-2 gap-3 mb-3.5">
+          <div className="rounded-lg bg-gray-50 px-3 py-2">
+            <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Today</div>
+            <div className="text-sm font-bold text-gray-900">{fmtKES(today)}</div>
+          </div>
+          <div className="rounded-lg bg-gray-50 px-3 py-2">
+            <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">This month</div>
+            <div className="text-sm font-bold text-gray-900">{fmtKES(monthTotal)}</div>
+          </div>
+        </div>
+        <div className="space-y-1.5 text-xs text-gray-600 mb-3.5">
+          <div className="flex items-center gap-2"><UserCog size={12} className="text-gray-400" />
+            {branch.manager_name ? <span>Manager: <strong>{branch.manager_name}</strong></span> : <span className="text-amber-600">No manager assigned</span>}
+          </div>
+          <div className="flex items-center gap-2"><Phone size={12} className="text-gray-400" />
+            {branch.phone ? <span>{formatPhone(branch.phone)}</span> : <span className="text-gray-400">No phone</span>}
+          </div>
+          <div className="flex items-center gap-2"><UsersIcon size={12} className="text-gray-400" />
+            <span>{staff} {staff === 1 ? 'staff member' : 'staff'}</span>
+          </div>
+        </div>
+        <Button variant="outline" size="sm" className="w-full" onClick={onOpen}>View Details</Button>
+      </CardContent>
+    </Card>
+  )
+}
+
 export function BranchesTab() {
+  const navigate = useNavigate()
   const { data: apiBranches } = useBranches()
+  const { data: users = [] } = useUsers()
   const [selected, setSelected] = useState<ApiBranch | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [limitError, setLimitError] = useState<LimitError | null>(null)
+  const [stats, setStats] = useState<Record<number, { today: number; month: number }>>({})
+  const onStats = useMemo(() => (id: number, today: number, month: number) =>
+    setStats((s) => (s[id]?.today === today && s[id]?.month === month ? s : { ...s, [id]: { today, month } })), [])
 
   const branches: ApiBranch[] = apiBranches ?? []
   // Enforce the plan limit even offline (persisted via usePlanLimits).
   const { maxBranches } = usePlanLimits()
-  const atLimit = atPlanLimit(maxBranches, branches.filter((b) => b.is_active).length)
+  const activeCount = branches.filter((b) => b.is_active).length
+  const atLimit = atPlanLimit(maxBranches, activeCount)
+  const staffAt = (id: number) => users.filter((u) => u.is_active && u.branch_id === id).length
+  const totalToday = Object.values(stats).reduce((s, x) => s + x.today, 0)
+  const totalMonth = Object.values(stats).reduce((s, x) => s + x.month, 0)
 
   return (
     <div className="p-4 sm:p-6">
-      <div className="flex justify-between items-center mb-5 sm:mb-6">
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-5 sm:mb-6">
         <div>
           {maxBranches !== undefined && (
-            <span className={`text-xs font-medium ${atLimit ? 'text-amber-600' : 'text-gray-400'}`}>
+            <span className={`inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 ${atLimit ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-500'}`}>
               {maxBranches === 1
                 ? `Single business${atLimit ? ' — limit reached' : ''}`
-                : `${branches.filter((b) => b.is_active).length}/${maxBranches === null ? '∞' : maxBranches} branches${atLimit ? ' — limit reached' : ''}`
+                : `${activeCount} of ${maxBranches === null ? '∞' : maxBranches} branches used${atLimit ? ' — limit reached' : ''}`
               }
             </span>
           )}
         </div>
-        <Button
-          size="sm"
-          disabled={atLimit}
-          title={atLimit ? 'Branch limit reached — contact your admin to upgrade' : undefined}
-          onClick={() => setAddOpen(true)}
-        >
-          <Plus size={14} className="mr-1.5" />Add Branch
-        </Button>
+        <div className="flex items-center gap-2">
+          {atLimit && !isLocalMode && (
+            <Button size="sm" variant="outline" onClick={() => navigate('/settings?tab=plan')}>Upgrade for more</Button>
+          )}
+          <Button
+            size="sm"
+            disabled={atLimit}
+            title={atLimit ? 'Branch limit reached — upgrade your plan to add more' : undefined}
+            onClick={() => setAddOpen(true)}
+          >
+            <Plus size={14} className="mr-1.5" />Add Branch
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5 mb-6 sm:mb-7">
         <StatCard label="Branches" value={branches.length} icon={Building2} accent="#3B82F6" />
-        <StatCard label="Active" value={branches.filter((b) => b.is_active).length} icon={CheckCircle2} accent="#059669" />
-        <StatCard label="Month Revenue" value="—" icon={Receipt} accent="#8B5CF6" />
-        <StatCard label="Today (All)" value="—" icon={Receipt} accent="#F59E0B" />
+        <StatCard label="Active" value={activeCount} icon={CheckCircle2} accent="#059669" />
+        <StatCard label="Month Revenue" value={fmtKES(totalMonth)} icon={Receipt} accent="#8B5CF6" />
+        <StatCard label="Today (All)" value={fmtKES(totalToday)} icon={Receipt} accent="#F59E0B" />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
         {branches.map((b) => (
-            <Card key={b.id} className="p-0 overflow-hidden">
-              <div className="px-[18px] py-4 border-b border-gray-100 flex justify-between items-start">
-                <div>
-                  <div className="font-bold text-[15px] mb-0.5">{b.name}</div>
-                  <div className="text-xs text-gray-400">{b.location}</div>
-                </div>
-                <Badge className={b.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}>{b.status}</Badge>
-              </div>
-              <CardContent className="p-[14px_18px]">
-                <div className="text-xs text-gray-500 mb-3.5">
-                  {b.manager_name && <div>Manager: <strong>{b.manager_name}</strong></div>}
-                  {b.phone && <div>{b.phone}</div>}
-                </div>
-                <Button variant="outline" size="sm" className="w-full" onClick={() => setSelected(b)}>View Details</Button>
-              </CardContent>
-            </Card>
-          ))}
+          <BranchCard key={b.id} branch={b} staff={staffAt(b.id)} onOpen={() => setSelected(b)} onStats={onStats} />
+        ))}
       </div>
 
       {/* Branch detail modal */}
@@ -103,7 +166,7 @@ export function BranchesTab() {
           {selected && (
             <>
               <div className="mb-4">
-                {([['Location', selected.location], ['Phone', selected.phone], ['Manager', selected.manager_name]] as [string, string | null][]).filter(([, v]) => v).map(([k, v]) => (
+                {([['Location', selected.location], ['Phone', formatPhone(selected.phone)], ['Manager', selected.manager_name]] as [string, string | null][]).filter(([, v]) => v).map(([k, v]) => (
                   <div key={k} className="flex justify-between py-2.5 border-b border-gray-100 text-sm">
                     <span className="text-gray-500">{k}</span>
                     <span className="font-medium">{v}</span>
