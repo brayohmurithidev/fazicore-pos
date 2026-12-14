@@ -8,6 +8,11 @@ import 'auth_controller.dart';
 /// True while the app is locked after idle (fingerprint or face needed to continue).
 final appLockedProvider = StateProvider<bool>((ref) => false);
 
+/// When the phone was last unlocked. Idle time counts from here too: the system fingerprint
+/// prompt pauses and resumes the app, and without this the resume check saw the old idle time
+/// and locked straight away again.
+DateTime appUnlockedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
 const _kBioUser = 'biometric_user';
 final _auth = LocalAuthentication();
 
@@ -62,7 +67,10 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     final ok = await AppLock.prompt('Unlock Fazistore POS');
     if (!mounted) return;
     setState(() => _busy = false);
-    if (ok) ref.read(appLockedProvider.notifier).state = false;
+    if (ok) {
+      appUnlockedAt = DateTime.now();
+      ref.read(appLockedProvider.notifier).state = false;
+    }
   }
 
   Future<void> _usePin() async {

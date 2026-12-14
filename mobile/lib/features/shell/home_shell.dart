@@ -34,8 +34,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   Timer? _idleTimer;
 
   Future<void> _checkIdle() async {
-    if (DateTime.now().difference(_lastTouch) < _idleLimit) return;
     if (ref.read(appLockedProvider)) return;
+    final last = _lastTouch.isAfter(appUnlockedAt) ? _lastTouch : appUnlockedAt;
+    if (DateTime.now().difference(last) < _idleLimit) return;
     final id = ref.read(authControllerProvider).user?.id;
     // Fingerprint unlock turned on: lock the screen and keep the session.
     // Otherwise sign out, which needs the PIN again.
