@@ -9,6 +9,7 @@ import { useOfflineAuthStore, type CachedRosterUser } from '@/stores/offlineAuth
 import { hashPin } from '@/lib/pinHash'
 import { useOrgUsers, usePinLogin, useClockIn } from '@/lib/queries'
 import { isLocalMode } from '@/lib/local-mode'
+import { ForgotPinDialog } from '@/components/auth/ForgotPinDialog'
 import { localCountUsers, localGetUsers, localVerifyPin, localCreateUser, localSetSetting } from '@/lib/local-commands'
 import type { LocalUser } from '@/lib/local-commands'
 import type { ApiUser } from '@/types/api'
@@ -364,6 +365,8 @@ function OnlineLoginPage() {
   const [pinAttempts, setPinAttempts] = useState(0)
   const [pinLocked, setPinLocked] = useState(false)
   const [shakeKey, setShakeKey] = useState(0)
+  const [lockMsg, setLockMsg] = useState('')
+  const [forgotOpen, setForgotOpen] = useState(false)
   const [error, setError] = useState('')
   const [editingSlug, setEditingSlug] = useState(false)
   const [slugInput, setSlugInput] = useState('')
@@ -485,13 +488,20 @@ function OnlineLoginPage() {
     })
   }
 
-  const registerFailedAttempt = () => {
+  const registerFailedAttempt = (serverMsg?: string, status?: number) => {
     setTimeout(() => {
       setPin('')
       const attempts = pinAttempts + 1
       setPinAttempts(attempts)
       setShakeKey((k) => k + 1)
-      if (attempts >= MAX_ATTEMPTS) {
+      if (status === 429) {
+        // Server lockout (5 wrong PINs = 15 minutes)
+        setLockMsg(serverMsg ?? 'Too many wrong PINs. Try again in 15 minutes.')
+        setPinLocked(true)
+        setError('')
+      } else if (serverMsg && status === 401) {
+        setError(serverMsg)
+      } else if (attempts >= MAX_ATTEMPTS) {
         setPinLocked(true)
         setError('')
       } else {
@@ -560,7 +570,9 @@ function OnlineLoginPage() {
           // No HTTP response → network/offline, not a wrong PIN: fall back to local verify.
           const noResponse = !(err as { response?: unknown })?.response
           if (noResponse) { void tryOfflineLogin(next); return }
-          registerFailedAttempt()
+          const r = (err as { response?: { status?: number; data?: { detail?: unknown } } }).response
+          const detail = typeof r?.data?.detail === 'string' ? r.data.detail : undefined
+          registerFailedAttempt(detail, r?.status)
         },
       }
     )
@@ -682,12 +694,13 @@ function OnlineLoginPage() {
               </div>
               <div className="font-bold text-lg text-gray-900 mb-2">Account Locked</div>
               <div className="text-sm text-gray-500 mb-7">
-                Too many failed attempts. Ask an admin to assist.
+                {lockMsg || 'Too many failed attempts. Ask an admin to assist.'}
               </div>
               <button
                 onClick={() => {
                   setPinAttempts(0)
                   setPinLocked(false)
+                  setLockMsg('')
                   setSelectedUser(null)
                   setOverrideMode(true)
                 }}
@@ -746,6 +759,13 @@ function OnlineLoginPage() {
                 Type your PIN using the keyboard
               </p>
 
+              <button
+                onClick={() => setForgotOpen(true)}
+                className="block mx-auto mt-3 text-xs font-semibold text-amber-600 hover:text-amber-700"
+              >
+                Forgot PIN?
+              </button>
+
               {pinAttempts > 0 && (
                 <div className="text-center text-[11px] text-gray-400 mt-3">
                   Attempt {pinAttempts} of {MAX_ATTEMPTS}
@@ -757,6 +777,15 @@ function OnlineLoginPage() {
         </div>
 
         <p className="text-xs text-gray-300 mt-8">Fazilabs Business Solutions</p>
+        {forgotOpen && (
+          <ForgotPinDialog
+            orgSlug={orgSlug}
+            userId={Number(selectedUser.id)}
+            isAdmin={selectedUser.role === 'admin'}
+            onClose={() => setForgotOpen(false)}
+            onDone={() => { setForgotOpen(false); setPin(''); setError(''); setPinAttempts(0); setPinLocked(false); setLockMsg('') }}
+          />
+        )}
       </div>
     )
   }

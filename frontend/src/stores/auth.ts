@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { User } from '@/types'
+import { isTauri } from '@/hooks/useTauri'
 
 interface AuthState {
   user: User | null
@@ -44,6 +45,14 @@ export const useAuthStore = create<AuthState>()(
       setTokens: (accessToken, refreshToken) =>
         set((s) => ({ accessToken, refreshToken: refreshToken ?? s.refreshToken })),
     }),
-    { name: 'fazi-auth' }
+    {
+      name: 'fazi-auth',
+      // Desktop app: closing the app signs the person out. Only the business slug
+      // and "last login" hints are kept; the session itself is not saved to disk.
+      partialize: (s) =>
+        isTauri
+          ? ({ orgSlug: s.orgSlug, lastLogin: s.lastLogin } as unknown as AuthState)
+          : s,
+    }
   )
 )

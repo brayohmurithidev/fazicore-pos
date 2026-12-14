@@ -924,11 +924,16 @@ export function useUpdateUserById() {
 
 export function useUpdateMe() {
   return useMutation({
-    mutationFn: async (data: { name?: string; pin?: string }) => {
+    mutationFn: async (data: { name?: string; pin?: string; current_pin?: string }) => {
       if (isLocalMode) {
         const me = useAuthStore.getState().user
         const cur = me ? (await localGetUsers()).find((u) => u.id === Number(me.id)) : undefined
         if (!cur) throw new Error('User not found')
+        if (data.pin) {
+          // Changing a PIN needs the current one (same rule as the online app)
+          const ok = data.current_pin ? await localVerifyPin(cur.id, data.current_pin) : null
+          if (!ok) throw new Error('Current PIN is wrong')
+        }
         await localUpdateUser(cur.id, data.name ?? cur.name, data.pin ?? null, cur.role, cur.is_active)
         return { id: cur.id }
       }

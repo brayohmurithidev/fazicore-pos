@@ -26,6 +26,7 @@ export function ProfilePage() {
   const uploadAvatar = useUploadAvatar()
   const updateMe = useUpdateMe()
 
+  const [curPin, setCurPin] = useState('')
   const [newPin, setNewPin] = useState('')
   const [confirmPin, setConfirmPin] = useState('')
   const [pinError, setPinError] = useState('')
@@ -46,10 +47,16 @@ export function ProfilePage() {
 
   const handleChangePin = () => {
     setPinError('')
+    if (curPin.length < 4) { setPinError('Enter your current PIN'); return }
     if (newPin.length !== 4) { setPinError('PIN must be exactly 4 digits'); return }
     if (newPin !== confirmPin) { setPinError('PINs do not match'); return }
-    updateMe.mutate({ pin: newPin }, {
+    updateMe.mutate({ pin: newPin, current_pin: curPin }, {
+      onError: (e) => {
+        const d = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+        setPinError(typeof d === 'string' ? d : (e as Error).message || 'Could not change PIN')
+      },
       onSuccess: () => {
+        setCurPin('')
         setNewPin('')
         setConfirmPin('')
         setPinSaved(true)
@@ -142,6 +149,18 @@ export function ProfilePage() {
 
           <div className="space-y-4">
             <div>
+              <Label className="text-xs text-gray-500 mb-1.5 block">Current PIN</Label>
+              <Input
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                value={curPin}
+                onChange={(e) => { setCurPin(e.target.value.replace(/\D/g, '').slice(0, 8)); setPinError(''); setPinSaved(false) }}
+                placeholder="••••"
+                className="max-w-[120px] tracking-widest text-center text-lg"
+              />
+            </div>
+            <div>
               <Label className="text-xs text-gray-500 mb-1.5 block">New PIN</Label>
               <Input
                 type="password"
@@ -176,7 +195,7 @@ export function ProfilePage() {
 
             <Button
               onClick={handleChangePin}
-              disabled={updateMe.isPending || newPin.length !== 4 || confirmPin.length !== 4}
+              disabled={updateMe.isPending || curPin.length < 4 || newPin.length !== 4 || confirmPin.length !== 4}
             >
               Update PIN
             </Button>
