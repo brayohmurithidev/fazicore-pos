@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../../core/providers.dart';
 import '../auth/app_lock.dart';
 import '../auth/auth_controller.dart';
+import '../push/push.dart';
 
 class AccountSettingsScreen extends ConsumerStatefulWidget {
   const AccountSettingsScreen({super.key});
@@ -21,12 +22,37 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
   bool _saving = false;
   bool _bioSupported = false;
   bool _bioOn = false;
+  bool _testing = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _loadBio();
+  }
+
+  /// Asks the server to send this person's phones a test notification and shows what happened.
+  Future<void> _testPush() async {
+    setState(() => _testing = true);
+    String message;
+    try {
+      await startPush(ref); // makes sure this phone is registered first
+      final res = await ref.read(apiClientProvider).dio.post('/devices/test');
+      final d = res.data as Map<String, dynamic>;
+      message = '${d['detail']}\n\nPhones registered for you: ${d['devices']}';
+    } catch (e) {
+      message = apiError(e);
+    }
+    if (!mounted) return;
+    setState(() => _testing = false);
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Test notification'),
+        content: Text(message),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+      ),
+    );
   }
 
   Future<void> _loadBio() async {
@@ -117,6 +143,15 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
             ),
             const SizedBox(height: 8),
           ],
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.notifications_active_outlined),
+            title: const Text('Send test notification'),
+            subtitle: const Text('Checks that this phone can receive alerts when the app is closed.'),
+            trailing: _testing ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : null,
+            onTap: _testing ? null : _testPush,
+          ),
+          const SizedBox(height: 8),
           const Text('Change PIN', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.grey)),
           const SizedBox(height: 8),
           TextField(
