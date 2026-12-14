@@ -1080,7 +1080,7 @@ export function POSPage() {
   // ── Payment complete ─────────────────────────────────────────────────────
   const handlePaymentComplete = async (payInfo: Record<string, unknown>) => {
     const method = payInfo.method as SaleInfo['payment']
-    const sale: SaleInfo = {
+    let sale: SaleInfo = {
       id: `POS-${Date.now().toString(36).toUpperCase()}`,
       items: [...cart],
       // gross of every discount, so the receipt's Discount line is everything taken off
@@ -1175,17 +1175,19 @@ export function POSPage() {
       await qc.invalidateQueries({ queryKey: ['offline-products-local'] })
     } else {
       const pickedMpesaTxId = payInfo.mpesaTransactionId as number | undefined
-      createOrder.mutate(orderPayload, {
-        onSuccess: (order) => {
-          setLastSale((prev) => (prev ? { ...prev, id: order.order_number } : prev))
-          // Picked via "Select incoming payment" — link it now that the order exists,
-          // so it stops showing up as unattached. Best-effort: a missed attach just
-          // means it surfaces in the picker again, nothing is lost.
-          if (pickedMpesaTxId) {
-            attachMpesaTx.mutate({ txId: pickedMpesaTxId, orderId: order.id })
-          }
-        },
-      })
+      try {
+        // Wait for the saved sale so the receipt carries the real receipt number.
+        const order = await createOrder.mutateAsync(orderPayload)
+        sale = { ...sale, id: order.order_number }
+        // Picked via "Select incoming payment" — link it now that the order exists,
+        // so it stops showing up as unattached. Best-effort: a missed attach just
+        // means it surfaces in the picker again, nothing is lost.
+        if (pickedMpesaTxId) {
+          attachMpesaTx.mutate({ txId: pickedMpesaTxId, orderId: order.id })
+        }
+      } catch {
+        // Keep going with the temporary number, as before.
+      }
     }
 
     setLastSale(sale)
@@ -1197,9 +1199,10 @@ export function POSPage() {
     setPointsRedeemed(0)
 
     if (settings.autoPrint) {
-      // Try thermal printer first; only show receipt modal if no printer found
+      // Print straight away. The receipt window only opens when the owner asked to see it
+      // (Settings > General) or when there was no printer to print on.
       const ok = await printESCPOS(sale, settings)
-      if (!ok) setReceiptOpen(true)
+      if (!ok || settings.showReceiptAfterSale !== false) setReceiptOpen(true)
     } else {
       setReceiptOpen(true)
     }

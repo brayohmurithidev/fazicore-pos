@@ -68,6 +68,8 @@ export interface LocalOrder {
   notes: string | null
   items: LocalOrderItem[]
   created_at: string
+  /** Running receipt number; missing on sales made before numbering was added. */
+  receipt_no?: number | null
 }
 
 export interface LocalCategory {
@@ -161,7 +163,7 @@ export const localUpdateCustomer = (id: number, name: string, phone?: string | n
 // ── Orders ────────────────────────────────────────────────────────────────────
 
 export const localCommitOrder = (order: LocalOrder) =>
-  invoke<void>('local_commit_order', { order })
+  invoke<number>('local_commit_order', { order })
 
 // Dates typed in the app are the shop's calendar days; orders are stored as UTC timestamps.
 // Turn "2026-12-12" into the exact start / end of that local day so a day filter matches the whole day.

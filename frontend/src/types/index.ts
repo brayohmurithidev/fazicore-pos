@@ -145,6 +145,8 @@ export interface Settings {
   // POS behaviour
   requirePin: boolean
   autoPrint: boolean
+  /** With auto-print on: still open the receipt window after each sale. Default true. */
+  showReceiptAfterSale?: boolean
   lowStockAlerts: boolean
   expiryTracking: boolean
   barcodeMode: boolean

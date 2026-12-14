@@ -672,7 +672,10 @@ function GeneralTab() {
       {isAdmin && <BusinessInfoSection />}
       <Section title="POS Behaviour">
         <Toggle label="Require Cashier PIN" sub="Cashier must enter PIN to start a shift" value={settings.requirePin} onChange={(v) => patch('requirePin', v)} locked={!isAdmin} lockedReason="Admin only" />
-        <Toggle label="Auto-print on Sale Complete" sub="Prints directly via thermal printer when a sale completes — skips the receipt popup if a printer is found" value={settings.autoPrint} onChange={(v) => patch('autoPrint', v)} locked={!isAdmin} lockedReason="Admin only" />
+        <Toggle label="Auto-print on Sale Complete" sub="Prints on the thermal printer as soon as a sale is paid" value={settings.autoPrint} onChange={(v) => patch('autoPrint', v)} locked={!isAdmin} lockedReason="Admin only" />
+        {settings.autoPrint && (
+          <Toggle label="Show receipt window after each sale" sub="Off: the sale prints and the till is ready for the next customer. The window still opens if there is no printer." value={settings.showReceiptAfterSale !== false} onChange={(v) => patch('showReceiptAfterSale', v)} locked={!isAdmin} lockedReason="Admin only" />
+        )}
         <Toggle label="Low Stock Alerts" sub="Show warnings when stock is below minimum" value={settings.lowStockAlerts} onChange={(v) => patch('lowStockAlerts', v)} locked={!isAdmin} lockedReason="Admin only" />
         <Toggle label="Expiry Date Tracking" sub="Alert when products near expiry" value={settings.expiryTracking} onChange={(v) => patch('expiryTracking', v)} locked={!isAdmin} lockedReason="Admin only" />
         <Toggle label="Barcode Scanner Mode" sub="Enable barcode input field on POS screen" value={settings.barcodeMode} onChange={(v) => patch('barcodeMode', v)} locked={!isAdmin || flags.barcode_mode === false} lockedReason={!isAdmin ? 'Admin only' : 'Upgrade'} />

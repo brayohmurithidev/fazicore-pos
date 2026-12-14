@@ -483,7 +483,7 @@ fn local_update_customer(
 fn local_commit_order(
     db: tauri::State<DbState>,
     order: db::LocalOrder,
-) -> Result<(), String> {
+) -> Result<i64, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     // Decrement stock for each item
     for item in &order.items {

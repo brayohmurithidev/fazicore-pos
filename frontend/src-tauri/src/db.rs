@@ -80,6 +80,9 @@ pub struct LocalOrder {
     pub notes: Option<String>,
     pub items: Vec<LocalOrderItem>,
     pub created_at: String,
+    /// Running receipt number (1, 2, 3...) given when the sale is saved. Older sales have none.
+    #[serde(default)]
+    pub receipt_no: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -209,7 +212,8 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
             cashier_name    TEXT,
             branch_id       INTEGER,
             notes           TEXT,
-            created_at      TEXT NOT NULL
+            created_at      TEXT NOT NULL,
+            receipt_no      INTEGER
         );
 
         CREATE TABLE IF NOT EXISTS local_order_items (
@@ -306,6 +310,7 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
     if conn.execute_batch("ALTER TABLE products ADD COLUMN units_json TEXT").is_ok() {
         let _ = conn.execute_batch("DELETE FROM sync_meta WHERE key LIKE '%_cursor'");
     }
+    let _ = conn.execute_batch("ALTER TABLE local_orders ADD COLUMN receipt_no INTEGER");
     let _ = conn.execute_batch("ALTER TABLE local_expenses ADD COLUMN from_till INTEGER NOT NULL DEFAULT 0");
     let _ = conn.execute_batch("ALTER TABLE customers ADD COLUMN is_local INTEGER NOT NULL DEFAULT 0");
     // One-time: variant stock inside cached parents could be stale (a variant's stock change did not
@@ -774,19 +779,22 @@ pub fn local_update_customer(
 
 // ── Local committed orders ────────────────────────────────────────────────────
 
-pub fn commit_local_order(conn: &Connection, order: &LocalOrder) -> SqlResult<()> {
+pub fn commit_local_order(conn: &Connection, order: &LocalOrder) -> SqlResult<i64> {
+    let receipt_no: i64 = conn.query_row(
+        "SELECT COALESCE(MAX(receipt_no), 0) + 1 FROM local_orders", [], |r| r.get(0),
+    )?;
     conn.execute(
         "INSERT INTO local_orders
             (id, total, subtotal, tax, discount, payment_method,
              amount_tendered, change_due, customer_id, customer_name,
-             cashier_id, cashier_name, branch_id, notes, created_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+             cashier_id, cashier_name, branch_id, notes, created_at, receipt_no)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
         params![
             order.id, order.total, order.subtotal, order.tax, order.discount,
             order.payment_method, order.amount_tendered, order.change_due,
             order.customer_id, order.customer_name,
             order.cashier_id, order.cashier_name,
-            order.branch_id, order.notes, order.created_at
+            order.branch_id, order.notes, order.created_at, receipt_no
         ],
     )?;
     for item in &order.items {
@@ -805,7 +813,7 @@ pub fn commit_local_order(conn: &Connection, order: &LocalOrder) -> SqlResult<()
             recalc_credit_balance(conn, cid)?;
         }
     }
-    Ok(())
+    Ok(receipt_no)
 }
 
 fn load_order_items(conn: &Connection, order_id: &str) -> SqlResult<Vec<LocalOrderItem>> {
@@ -837,7 +845,7 @@ pub fn get_local_orders(
 ) -> SqlResult<Vec<LocalOrder>> {
     let mut sql = "SELECT id, total, subtotal, tax, discount, payment_method,
                           amount_tendered, change_due, customer_id, customer_name,
-                          cashier_id, cashier_name, branch_id, notes, created_at
+                          cashier_id, cashier_name, branch_id, notes, created_at, receipt_no
                    FROM local_orders WHERE 1=1".to_string();
     if from_date.is_some() { sql.push_str(" AND created_at >= ?3"); }
     if to_date.is_some()   { sql.push_str(" AND created_at <= ?4"); }
@@ -861,6 +869,7 @@ pub fn get_local_orders(
             row.get::<_, Option<i64>>(12)?,
             row.get::<_, Option<String>>(13)?,
             row.get::<_, String>(14)?,
+            row.get::<_, Option<i64>>(15)?,
         ))
     };
 
@@ -875,12 +884,12 @@ pub fn get_local_orders(
     for row in rows {
         let (id, total, subtotal, tax, discount, payment_method,
              amount_tendered, change_due, customer_id, customer_name,
-             cashier_id, cashier_name, branch_id, notes, created_at) = row?;
+             cashier_id, cashier_name, branch_id, notes, created_at, receipt_no) = row?;
         let items = load_order_items(conn, &id)?;
         orders.push(LocalOrder {
             id, total, subtotal, tax, discount, payment_method,
             amount_tendered, change_due, customer_id, customer_name,
-            cashier_id, cashier_name, branch_id, notes, items, created_at,
+            cashier_id, cashier_name, branch_id, notes, items, created_at, receipt_no,
         });
     }
     Ok(orders)
@@ -1788,5 +1797,33 @@ mod offline_order_tests {
         retain_customers(&c, &[2]).unwrap();
         let ids: Vec<i64> = get_customers(&c).unwrap().iter().map(|x| x.id).collect();
         assert_eq!(ids, vec![2]);
+    }
+}
+
+#[cfg(test)]
+mod receipt_number_tests {
+    use super::*;
+
+    fn order(id: &str) -> LocalOrder {
+        LocalOrder {
+            id: id.to_string(), total: 100.0, subtotal: 100.0, tax: 0.0, discount: 0.0,
+            payment_method: "cash".into(), amount_tendered: Some(100.0), change_due: Some(0.0),
+            customer_id: None, customer_name: None, cashier_id: None, cashier_name: None,
+            branch_id: None, notes: None, items: vec![], created_at: "2026-12-14T10:00:00Z".into(),
+            receipt_no: None,
+        }
+    }
+
+    #[test]
+    fn receipt_numbers_run_one_two_three_and_survive_reads() {
+        let c = Connection::open_in_memory().unwrap();
+        init_db(&c).unwrap();
+        assert_eq!(commit_local_order(&c, &order("a")).unwrap(), 1);
+        assert_eq!(commit_local_order(&c, &order("b")).unwrap(), 2);
+        assert_eq!(commit_local_order(&c, &order("c")).unwrap(), 3);
+        let all = get_local_orders(&c, 10, 0, None, None).unwrap();
+        let mut nos: Vec<i64> = all.iter().filter_map(|o| o.receipt_no).collect();
+        nos.sort();
+        assert_eq!(nos, vec![1, 2, 3]);
     }
 }
