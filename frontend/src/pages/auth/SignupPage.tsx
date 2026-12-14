@@ -19,8 +19,6 @@ const TYPES: { value: BusinessType; label: string }[] = [
   { value: 'wholesale', label: 'Wholesale' },
   { value: 'boutique', label: 'Boutique / clothes' },
   { value: 'bar', label: 'Bar / liquor' },
-  { value: 'restaurant', label: 'Restaurant / cafe' },
-  { value: 'other', label: 'Other' },
 ]
 
 const inputCls =
