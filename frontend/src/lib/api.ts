@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { useAuthStore } from '@/stores/auth'
 import { isLocalMode } from '@/lib/local-mode'
+import { isTauri } from '@/hooks/useTauri'
 
 const MINIO_INTERNAL = 'http://minio:9000/'
 const MINIO_PUBLIC = import.meta.env.VITE_MINIO_PUBLIC_URL ?? 'http://localhost:9002/'
@@ -13,7 +14,8 @@ export function resolveImageUrl(url: string | null | undefined): string | null {
 
 export const api = axios.create({
   baseURL: `${import.meta.env.VITE_API_URL ?? ''}/api/v1`,
-  headers: { 'Content-Type': 'application/json' },
+  // The server notes which app a change came from, for the audit log
+  headers: { 'Content-Type': 'application/json', 'X-Client': isTauri ? 'desktop' : 'web' },
 })
 
 api.interceptors.request.use((config) => {

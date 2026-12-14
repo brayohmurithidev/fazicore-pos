@@ -14,7 +14,7 @@ class ApiClient {
     dio = Dio(
       BaseOptions(
         baseUrl: Env.apiV1,
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json', 'X-Client': 'phone'},
         connectTimeout: const Duration(seconds: 20),
         receiveTimeout: const Duration(seconds: 20),
       ),
