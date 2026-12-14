@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../../core/providers.dart';
+import '../../core/widgets/app_select.dart';
 import 'auth_controller.dart';
 import 'auth_models.dart';
 
@@ -204,12 +205,10 @@ class _ApprovalDialogState extends State<_ApprovalDialog> {
         children: [
           Text(widget.reason, style: const TextStyle(color: Colors.grey)),
           const SizedBox(height: 12),
-          DropdownButtonFormField<AppUser>(
+          AppSelect<AppUser>(
+            label: 'Approved by',
             value: _who,
-            decoration: const InputDecoration(labelText: 'Approved by', border: OutlineInputBorder()),
-            items: [
-              for (final u in widget.approvers) DropdownMenuItem(value: u, child: Text(u.name)),
-            ],
+            options: [for (final u in widget.approvers) SelectOption(u.name, u)],
             onChanged: (u) => setState(() => _who = u ?? _who),
           ),
           const SizedBox(height: 12),

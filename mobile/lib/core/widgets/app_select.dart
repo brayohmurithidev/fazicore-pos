@@ -19,6 +19,7 @@ class AppSelect<T> extends StatelessWidget {
   final ValueChanged<T?> onChanged;
   final bool searchable;
   final bool dense;
+  final bool enabled; // false: shows the value but can't be changed
 
   const AppSelect({
     super.key,
@@ -29,6 +30,7 @@ class AppSelect<T> extends StatelessWidget {
     required this.onChanged,
     this.searchable = false,
     this.dense = true,
+    this.enabled = true,
   });
 
   SelectOption<T>? get _current {
@@ -43,10 +45,12 @@ class AppSelect<T> extends StatelessWidget {
     final current = _current;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () async {
-        final picked = await _showSheet(context);
-        if (picked != null) onChanged(picked.value);
-      },
+      onTap: !enabled
+          ? null
+          : () async {
+              final picked = await _showSheet(context);
+              if (picked != null) onChanged(picked.value);
+            },
       child: InputDecorator(
         isEmpty: false, // we render the value/hint ourselves; keep the label floated
         decoration: InputDecoration(
@@ -66,7 +70,7 @@ class AppSelect<T> extends StatelessWidget {
                 style: TextStyle(color: current == null ? Colors.grey : null),
               ),
             ),
-            const Icon(Icons.keyboard_arrow_down, color: Colors.grey),
+            if (enabled) const Icon(Icons.keyboard_arrow_down, color: Colors.grey) else const Icon(Icons.lock_outline, size: 16, color: Colors.grey),
           ],
         ),
       ),

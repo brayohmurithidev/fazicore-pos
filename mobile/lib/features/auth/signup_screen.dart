@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:smart_auth/smart_auth.dart';
 
 import '../../core/api_client.dart';
+import '../../core/widgets/app_select.dart';
 import 'auth_controller.dart';
 
 const _types = <(String, String)>[
@@ -252,10 +253,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           decoration: const InputDecoration(labelText: 'Business name', border: OutlineInputBorder()),
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
+        AppSelect<String>(
+          label: 'What do you sell?',
           value: _type,
-          decoration: const InputDecoration(labelText: 'What do you sell?', border: OutlineInputBorder()),
-          items: [for (final t in _types) DropdownMenuItem(value: t.$1, child: Text(t.$2))],
+          options: [for (final t in _types) SelectOption(t.$2, t.$1)],
           onChanged: (v) => setState(() => _type = v ?? _type),
         ),
         const SizedBox(height: 12),

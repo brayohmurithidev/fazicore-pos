@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../manage/manage_repository.dart';
 import 'stock_transfers_repository.dart';
 import '../../core/qty.dart';
+import '../../core/widgets/app_select.dart';
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
 
@@ -311,37 +312,29 @@ class _InitiateTransferSheetState extends State<_InitiateTransferSheet> {
             children: [
               Text('Transfer Stock', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 16),
-              DropdownButtonFormField<int>(
-                key: ValueKey('from-$_fromBranchId'),
-                initialValue: _fromBranchId,
-                decoration: const InputDecoration(labelText: 'From branch *'),
-                items: branches
-                    .map((b) => DropdownMenuItem(value: b.id, child: Text(b.name)))
-                    .toList(),
-                onChanged: fromLocked
-                    ? null
-                    : (v) {
-                        setState(() {
-                          _fromBranchId = v;
-                          if (_toBranchId == v) _toBranchId = null; // can't send to itself
-                          _error = null;
-                        });
-                        _loadHeld();
-                      },
-                validator: (v) => v == null ? 'Select source branch' : null,
+              AppSelect<int>(
+                label: 'From branch *',
+                hint: 'Select branch',
+                value: _fromBranchId,
+                enabled: !fromLocked,
+                options: [for (final b in branches) SelectOption(b.name, b.id)],
+                onChanged: (v) {
+                  setState(() {
+                    _fromBranchId = v;
+                    if (_toBranchId == v) _toBranchId = null; // can't send to itself
+                    _error = null;
+                  });
+                  _loadHeld();
+                },
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                key: ValueKey('to-$_fromBranchId-$_toBranchId'),
-                initialValue: _toBranchId,
-                decoration: const InputDecoration(labelText: 'To branch *'),
-                // The branch it comes from is not offered, so a transfer to itself can't be tried.
-                items: branches
-                    .where((b) => b.id != _fromBranchId)
-                    .map((b) => DropdownMenuItem(value: b.id, child: Text(b.name)))
-                    .toList(),
+              // The branch it comes from is not offered, so a transfer to itself can't be tried.
+              AppSelect<int>(
+                label: 'To branch *',
+                hint: 'Select branch',
+                value: _toBranchId,
+                options: [for (final b in branches.where((b) => b.id != _fromBranchId)) SelectOption(b.name, b.id)],
                 onChanged: (v) => setState(() { _toBranchId = v; _error = null; }),
-                validator: (v) => v == null ? 'Select destination branch' : null,
               ),
               const SizedBox(height: 12),
               InkWell(
