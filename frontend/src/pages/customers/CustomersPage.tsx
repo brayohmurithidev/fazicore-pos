@@ -1,3 +1,4 @@
+import { ClearButton } from '@/components/shared/ClearButton'
 import { useState } from 'react'
 import {
   Users, Plus, Search, Phone, Mail, X, ChevronRight,
@@ -411,7 +412,8 @@ export function CustomersPage() {
         {/* Search */}
         <div className="relative mb-3">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, phone or email…" className="pl-8" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, phone or email…" className="pl-8 pr-8" />
+          <ClearButton show={!!q} onClear={() => setQ('')} />
         </div>
 
         <div className="flex flex-wrap gap-1.5 mb-3">

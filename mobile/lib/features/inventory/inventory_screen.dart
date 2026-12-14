@@ -1,3 +1,4 @@
+import '../../core/widgets/clear_suffix.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -61,14 +62,10 @@ class InventoryScreen extends ConsumerWidget {
             final header = Column(children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: TextField(
+                child: ClearableSearch(
+                  hint: 'Search products',
+                  radius: 12,
                   onChanged: (v) => ref.read(_invSearch.notifier).state = v,
-                  decoration: InputDecoration(
-                    hintText: 'Search products',
-                    prefixIcon: const Icon(Icons.search),
-                    isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
                 ),
               ),
               if (branches.length > 1)

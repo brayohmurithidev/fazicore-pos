@@ -1,6 +1,7 @@
 // A stock take done with no internet. The product list and expected numbers are copied from this
 // phone's saved catalogue; when finished, the counts are queued as one "stock.count" change and
 // sent when the connection is back (the server works out each correction itself).
+import '../../core/widgets/clear_suffix.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -225,13 +226,8 @@ class _OfflineStockTakeScreenState extends ConsumerState<OfflineStockTakeScreen>
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: TextField(
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Search or scan barcode',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
+          child: ClearableSearch(
+            hint: 'Search or scan barcode',
             onChanged: (v) => setState(() => _search = v),
           ),
         ),

@@ -1,3 +1,4 @@
+import { ClearButton } from '@/components/shared/ClearButton'
 import { apiErrorText } from '@/lib/api-error'
 import { useState, useEffect, useRef } from 'react'
 import {
@@ -589,7 +590,7 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
                       <div className="relative">
                         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                         <Input
-                          className="pl-9"
+                          className="pl-9 pr-8"
                           placeholder="Search existing or type a new name…"
                           value={creditName}
                           onChange={(e) => { setCreditName(e.target.value); setCustOpen(true) }}
@@ -597,6 +598,7 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
                           onBlur={() => setTimeout(() => setCustOpen(false), 150)}
                           autoComplete="off"
                         />
+                        <ClearButton show={!!creditName} onClear={() => { setCreditName(''); setCustOpen(false) }} />
                         {custOpen && creditName.trim().length > 0 && custMatches.length > 0 && (
                           <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-52 overflow-y-auto">
                             {custMatches.slice(0, 6).map((c) => (

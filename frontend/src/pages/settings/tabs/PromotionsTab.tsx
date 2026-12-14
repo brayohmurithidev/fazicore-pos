@@ -1,3 +1,4 @@
+import { ClearButton } from '@/components/shared/ClearButton'
 import { useMemo, useState } from 'react'
 import { Loader2, Plus, Pencil, Trash2, Tag } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -251,7 +252,10 @@ function OfferDialog({ initial, isEdit, isPending, onClose, onSave }: {
               )}
               {f.scope === 'product' && (
                 <div className="mt-2">
-                  <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products…" className="mb-2 h-8" />
+                  <div className="relative mb-2">
+                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products…" className="h-8 pr-8" />
+                    <ClearButton show={!!q} onClear={() => setQ('')} />
+                  </div>
                   <div className="max-h-40 divide-y overflow-y-auto rounded-md border">
                     {shownProducts.map((p) => (
                       <label key={p.id} className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm">

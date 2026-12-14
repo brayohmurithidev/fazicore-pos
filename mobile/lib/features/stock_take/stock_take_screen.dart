@@ -1,3 +1,4 @@
+import '../../core/widgets/clear_suffix.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -297,13 +298,8 @@ class _StockTakeDetailScreenState extends ConsumerState<StockTakeDetailScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: TextField(
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Search or scan barcode',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
+                child: ClearableSearch(
+                  hint: 'Search or scan barcode',
                   onChanged: (v) => setState(() => _search = v),
                 ),
               ),

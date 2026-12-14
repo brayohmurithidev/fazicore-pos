@@ -1,3 +1,4 @@
+import { ClearButton } from '@/components/shared/ClearButton'
 import { useBranchStore } from '@/stores/branch'
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { RefreshCw, Search, Trash2, Minus, Plus, Check, Receipt, SlidersHorizontal, BookmarkCheck, Bookmark, Keyboard, Building2, X as XIcon, ScanLine, WifiOff, UserCircle, Gift } from 'lucide-react'
@@ -1231,12 +1232,13 @@ export function POSPage() {
             <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
             <Input
               ref={searchRef}
-              className="h-11 pl-10 pr-4 text-[14px] rounded-xl bg-gray-50 border-gray-200 focus:bg-white"
+              className="h-11 pl-10 pr-10 text-[14px] rounded-xl bg-gray-50 border-gray-200 focus:bg-white"
               placeholder="Search or scan barcode…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={handleSearchKeyDown}
             />
+            <ClearButton show={!!search} onClear={() => { setSearch(''); searchRef.current?.focus() }} className="right-3.5" />
           </div>
           <button
             type="button"
@@ -1719,13 +1721,16 @@ export function POSPage() {
       <Dialog open={customerPickerOpen} onOpenChange={(v) => { if (!v) { setCustomerPickerOpen(false); setCustomerSearch('') } }}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle className="flex items-center gap-2"><UserCircle size={16} />Find Customer</DialogTitle></DialogHeader>
-          <Input
-            autoFocus
-            placeholder="Search by name or phone…"
-            value={customerSearch}
-            onChange={(e) => setCustomerSearch(e.target.value)}
-            className="mb-2"
-          />
+          <div className="relative mb-2">
+            <Input
+              autoFocus
+              placeholder="Search by name or phone…"
+              value={customerSearch}
+              onChange={(e) => setCustomerSearch(e.target.value)}
+              className="pr-8"
+            />
+            <ClearButton show={!!customerSearch} onClear={() => setCustomerSearch('')} />
+          </div>
           <div className="max-h-56 overflow-y-auto space-y-1">
             {filteredCustomers.length === 0 ? (
               <div className="text-center py-6 text-sm text-gray-400">No customers found</div>

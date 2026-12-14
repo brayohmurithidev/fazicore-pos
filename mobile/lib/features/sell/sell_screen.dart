@@ -1,3 +1,4 @@
+import '../../core/widgets/clear_suffix.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -136,6 +137,7 @@ class _FilterRow extends ConsumerWidget {
                     decoration: InputDecoration(
                       hintText: 'Search products',
                       prefixIcon: const Icon(Icons.search),
+                      suffixIcon: clearSuffix(controller, onChanged: onSearch),
                       isDense: true,
                       filled: true,
                       fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),

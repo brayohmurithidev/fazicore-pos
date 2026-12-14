@@ -1,3 +1,4 @@
+import '../../core/widgets/clear_suffix.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -412,9 +413,9 @@ class _ProductPickerState extends ConsumerState<_ProductPicker> {
         width: double.maxFinite,
         height: 420,
         child: Column(children: [
-          TextField(
+          ClearableSearch(
+            hint: 'Search',
             onChanged: (v) => setState(() => _q = v.trim()),
-            decoration: const InputDecoration(hintText: 'Search', prefixIcon: Icon(Icons.search), isDense: true),
           ),
           Expanded(
             child: FutureBuilder<List<Product>>(
