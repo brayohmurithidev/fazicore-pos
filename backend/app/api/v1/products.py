@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_session
 from app.core.branch_scope import is_multi_branch, scoped_branch
 from app.core.deps import get_current_active_user
+from app.core.permissions import require_permission
 from app.models.inventory import Inventory, TransactionType
 from app.models.organization import Organization
 from app.models.product import Product, ProductUnit
@@ -232,6 +233,10 @@ async def update_product(
     if not product or product.org_id != current_user.org_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     update_data = data.model_dump(exclude_unset=True, exclude={"variant_options"})
+    if ("price" in update_data and update_data["price"] != float(product.price)) or (
+        "cost" in update_data and update_data["cost"] != (float(product.cost) if product.cost is not None else None)
+    ):
+        await require_permission(session, current_user, "edit_prices", "Changing prices is turned off for your role")
     if data.variant_options is not None:
         existing = product.attributes or {}
         update_data["attributes"] = {**existing, "options": data.variant_options}
