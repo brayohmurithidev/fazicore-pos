@@ -391,8 +391,16 @@ class _Pill extends StatelessWidget {
 }
 
 /// Small status badges for a product: variants, low stock, out of stock.
-List<Widget> _badges(LocalProduct p, bool hasVariants, int variantCount) {
-  final out = p.trackInventory && !hasVariants && p.stockQuantity <= 0;
+/// True when a product has variants and every one of them is sold out.
+bool _allVariantsOut(dynamic variantMeta, LocalProduct p) {
+  if (!p.trackInventory) return false;
+  final list = variantMeta?.variants[p.id] as List<Map<String, dynamic>>?;
+  if (list == null || list.isEmpty) return false;
+  return list.every((v) => parseQty(v['stock_quantity']) <= 0);
+}
+
+List<Widget> _badges(LocalProduct p, bool hasVariants, int variantCount, {bool allVariantsOut = false}) {
+  final out = p.trackInventory && ((!hasVariants && p.stockQuantity <= 0) || allVariantsOut);
   final low = p.trackInventory && !hasVariants && !out && p.minStock > 0 && p.stockQuantity <= p.minStock;
   return [
     if (hasVariants)
@@ -428,7 +436,7 @@ class _ProductGrid extends ConsumerWidget {
         final hasVariants = variantMeta?.hasVariants.contains(p.id) ?? false;
         final qty = hasVariants ? _totalVariantQty(cart, variantMeta, p.id) : cart.qtyOf(p.id);
         final variantCount = variantMeta?.variants[p.id]?.length ?? 0;
-        final badges = _badges(p, hasVariants, variantCount);
+        final badges = _badges(p, hasVariants, variantCount, allVariantsOut: _allVariantsOut(variantMeta, p));
         final inCart = qty > 0;
         return Material(
           color: Colors.white,
@@ -534,7 +542,7 @@ class _ProductList extends ConsumerWidget {
         final hasVariants = variantMeta?.hasVariants.contains(p.id) ?? false;
         final qty = hasVariants ? _totalVariantQty(cart, variantMeta, p.id) : cart.qtyOf(p.id);
         final variantCount = variantMeta?.variants[p.id]?.length ?? 0;
-        final badges = _badges(p, hasVariants, variantCount);
+        final badges = _badges(p, hasVariants, variantCount, allVariantsOut: _allVariantsOut(variantMeta, p));
         final inCart = qty > 0;
         return Material(
           color: Colors.white,
