@@ -456,7 +456,88 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     ),
   );
 
+  /// Quick add so a new credit customer doesn't need a trip to Manage > Customers.
+  Future<void> _addCustomer() async {
+    if (!ref.read(isOnlineProvider)) {
+      setState(() => _error = 'Adding a customer needs internet. Pick an existing one or reconnect.');
+      return;
+    }
+    final name = TextEditingController();
+    final phone = TextEditingController(text: _phone.text);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('New customer'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder(), isDense: true),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: phone,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Phone (optional)', border: OutlineInputBorder(), isDense: true),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => name.text.trim().isEmpty ? null : Navigator.pop(ctx, true),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final res = await ref.read(apiClientProvider).dio.post('/customers/', data: {
+        'name': name.text.trim(),
+        if (phone.text.trim().isNotEmpty) 'phone': phone.text.trim(),
+      });
+      final d = res.data as Map<String, dynamic>;
+      final created = LocalCustomer(
+        id: d['id'] as int,
+        name: (d['name'] as String?) ?? name.text.trim(),
+        phone: d['phone'] as String?,
+        email: d['email'] as String?,
+        creditBalance: 0,
+        totalSpent: 0,
+        totalOrders: 0,
+        loyaltyPoints: 0,
+      );
+      final db = ref.read(appDatabaseProvider);
+      await db.into(db.localCustomers).insertOnConflictUpdate(created);
+      ref.invalidate(cachedCustomersProvider);
+      if (mounted) setState(() { _customer = created; _error = null; });
+    } catch (e) {
+      if (mounted) setState(() => _error = apiError(e));
+    }
+  }
+
   Widget _customerPicker({required bool optional}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _customerSelect(optional: optional),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _addCustomer,
+            icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+            label: const Text('New customer'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _customerSelect({required bool optional}) {
     final customers = ref.watch(cachedCustomersProvider);
     return customers.when(
       loading: () => const SizedBox.shrink(),
