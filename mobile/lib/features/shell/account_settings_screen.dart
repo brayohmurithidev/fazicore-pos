@@ -16,6 +16,7 @@ class AccountSettingsScreen extends ConsumerStatefulWidget {
 class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
   late final _name = TextEditingController(text: ref.read(authControllerProvider).user?.name ?? '');
   final _pin = TextEditingController();
+  final _curPin = TextEditingController();
   bool _saving = false;
   String? _error;
 
@@ -23,6 +24,7 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
   void dispose() {
     _name.dispose();
     _pin.dispose();
+    _curPin.dispose();
     super.dispose();
   }
 
@@ -35,18 +37,22 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
       setState(() => _error = 'PIN must be at least 4 digits');
       return;
     }
+    if (_pin.text.isNotEmpty && _curPin.text.trim().length < 4) {
+      setState(() => _error = 'Enter your current PIN to change it');
+      return;
+    }
     setState(() { _saving = true; _error = null; });
     final msg = ScaffoldMessenger.of(context);
     try {
       final data = <String, dynamic>{
         'name': _name.text.trim(),
-        if (_pin.text.trim().isNotEmpty) 'pin': _pin.text.trim(),
+        if (_pin.text.trim().isNotEmpty) ...{'pin': _pin.text.trim(), 'current_pin': _curPin.text.trim()},
       };
       await ref.read(apiClientProvider).dio.patch('/users/me', data: data);
       // Keep the cached cashier name (used on receipts) in step.
       await ref.read(appDatabaseProvider).setMeta('cashier_name', _name.text.trim());
       if (mounted) {
-        setState(() { _saving = false; _pin.clear(); });
+        setState(() { _saving = false; _pin.clear(); _curPin.clear(); });
         msg.showSnackBar(const SnackBar(content: Text('Saved')));
       }
     } catch (e) {
@@ -78,6 +84,19 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
           const SizedBox(height: 16),
           const Text('Change PIN', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.grey)),
           const SizedBox(height: 8),
+          TextField(
+            controller: _curPin,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            maxLength: 8,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: const InputDecoration(
+                labelText: 'Current PIN (only to change PIN)',
+                border: OutlineInputBorder(),
+                isDense: true,
+                counterText: ''),
+          ),
+          const SizedBox(height: 10),
           TextField(
             controller: _pin,
             keyboardType: TextInputType.number,

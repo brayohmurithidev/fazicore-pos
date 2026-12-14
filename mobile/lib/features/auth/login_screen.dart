@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -17,7 +20,9 @@ class LoginScreen extends ConsumerStatefulWidget {
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController _shake =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
   final _slugCtrl = TextEditingController();
   final _pinCtrl = TextEditingController();
 
@@ -43,6 +48,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void dispose() {
     _slugCtrl.dispose();
     _pinCtrl.dispose();
+    _shake.dispose();
     super.dispose();
   }
 
@@ -54,7 +60,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
     setState(() { _loading = true; _error = null; });
     try {
-      final users = await ref.read(authControllerProvider.notifier).usersForSlug(slug);
+      var users = await ref.read(authControllerProvider.notifier).usersForSlug(slug);
+      // Most recent person on this phone goes first.
+      final lastId = int.tryParse(await ref.read(secureStoreProvider).read('last_user_$slug') ?? '');
+      if (lastId != null) {
+        users = [...users]..sort((a, b) => (b.id == lastId ? 1 : 0) - (a.id == lastId ? 1 : 0));
+      }
       setState(() { _slug = slug; _users = users; _step = _Step.user; });
     } catch (e) {
       setState(() => _error = "Can't reach \"$slug\" — ${apiError(e)}");
@@ -73,9 +84,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await ref.read(authControllerProvider.notifier)
           .loginWithPin(_slug!, _selectedUser!.id, _pinCtrl.text.trim());
+      await ref.read(secureStoreProvider).write('last_user_$_slug', '${_selectedUser!.id}');
       // router redirect handles navigation
     } catch (e) {
-      setState(() { _error = apiError(e); _loading = false; });
+      // Wrong PIN: wipe the dots, shake, show the server's message
+      // ("Wrong PIN. 3 tries left." / "Too many wrong PINs...").
+      setState(() { _error = apiError(e); _loading = false; _pinCtrl.clear(); });
+      _shake.forward(from: 0);
     }
   }
 
@@ -166,7 +181,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: ListTile(
                   leading: CircleAvatar(child: Text(u.name.isNotEmpty ? u.name[0].toUpperCase() : '?')),
                   title: Text(u.name),
-                  subtitle: Text(u.role),
+                  subtitle: Text(u.branchName == null || u.branchName!.isEmpty ? u.role : '${u.role} · ${u.branchName}'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _pickUser(u),
                 ),
@@ -183,8 +198,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         const SizedBox(height: 16),
         const Text('Enter your PIN', style: TextStyle(color: Colors.grey, fontSize: 13), textAlign: TextAlign.center),
         const SizedBox(height: 14),
-        _PinDots(length: _pinCtrl.text.length),
-        const SizedBox(height: 12),
+        AnimatedBuilder(
+          animation: _shake,
+          builder: (_, child) => Transform.translate(
+            offset: Offset(math.sin(_shake.value * math.pi * 6) * 10 * (1 - _shake.value), 0),
+            child: child,
+          ),
+          child: _PinDots(length: _pinCtrl.text.length, error: _error != null),
+        ),
+        if (_locked) ...[
+          const SizedBox(height: 10),
+          const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.lock_outline, size: 16, color: Color(0xFFdc2626)),
+            SizedBox(width: 6),
+            Text('PIN locked for now', style: TextStyle(color: Color(0xFFdc2626), fontSize: 12, fontWeight: FontWeight.w600)),
+          ]),
+        ],
+        const SizedBox(height: 4),
+        Center(
+          child: TextButton(
+            onPressed: _loading ? null : _forgotPin,
+            child: const Text('Forgot PIN?'),
+          ),
+        ),
         DigitKeypad(
           onKey: (k) {
             if (_pinCtrl.text.length >= 8) return; // PIN is 4–8 digits
@@ -205,6 +241,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
+  bool get _locked => (_error ?? '').startsWith('Too many');
+
+  Future<void> _forgotPin() async {
+    final u = _selectedUser!;
+    if (!u.isAdmin) {
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Forgot your PIN?'),
+          content: const Text('Ask your admin to set a new PIN for you. They can set one for you in the staff list.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        ),
+      );
+      return;
+    }
+    final done = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _ResetPinDialog(slug: _slug!, userId: u.id),
+    );
+    if (done == true && mounted) {
+      setState(() { _pinCtrl.clear(); _error = null; });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PIN changed. Sign in with the new PIN.')));
+    }
+  }
+
   Widget _stepHeader(String title, String changeLabel, VoidCallback onChange) {
     return Row(
       children: [
@@ -220,12 +282,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
 class _PinDots extends StatelessWidget {
   final int length;
-  const _PinDots({required this.length});
+  final bool error;
+  const _PinDots({required this.length, this.error = false});
 
   @override
   Widget build(BuildContext context) {
     final slots = length < 4 ? 4 : length; // grow past 4 up to 8
-    final brand = Theme.of(context).colorScheme.primary;
+    final brand = error ? const Color(0xFFdc2626) : Theme.of(context).colorScheme.primary;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -259,6 +322,108 @@ class _Wordmark extends StatelessWidget {
         ),
         SizedBox(height: 2),
         Text('POS', style: TextStyle(color: Color(0xFF94a3b8), fontSize: 11, letterSpacing: 4)),
+      ],
+    );
+  }
+}
+
+/// Admin PIN reset: a code is texted to the business phone, then a new PIN is set.
+class _ResetPinDialog extends ConsumerStatefulWidget {
+  final String slug;
+  final int userId;
+  const _ResetPinDialog({required this.slug, required this.userId});
+
+  @override
+  ConsumerState<_ResetPinDialog> createState() => _ResetPinDialogState();
+}
+
+class _ResetPinDialogState extends ConsumerState<_ResetPinDialog> {
+  final _code = TextEditingController();
+  final _pin = TextEditingController();
+  String? _sentTo;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _pin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    setState(() { _busy = true; _error = null; });
+    try {
+      final r = await ref.read(apiClientProvider).dio.post('/auth/pin-reset/request',
+          data: {'org_slug': widget.slug, 'user_id': widget.userId});
+      if (mounted) setState(() { _sentTo = (r.data as Map)['sent_to']?.toString() ?? 'your business phone'; _busy = false; });
+    } catch (e) {
+      if (mounted) setState(() { _error = apiError(e); _busy = false; });
+    }
+  }
+
+  Future<void> _confirm() async {
+    if (_code.text.trim().length != 6) { setState(() => _error = 'Enter the 6-digit code'); return; }
+    if (_pin.text.trim().length < 4) { setState(() => _error = 'New PIN must be at least 4 digits'); return; }
+    setState(() { _busy = true; _error = null; });
+    try {
+      await ref.read(apiClientProvider).dio.post('/auth/pin-reset/confirm', data: {
+        'org_slug': widget.slug,
+        'user_id': widget.userId,
+        'code': _code.text.trim(),
+        'new_pin': _pin.text.trim(),
+      });
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() { _error = apiError(e); _busy = false; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final digits = [FilteringTextInputFormatter.digitsOnly];
+    return AlertDialog(
+      title: const Text('Reset your PIN'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_sentTo == null)
+              const Text('We will text a 6-digit code to the business phone number saved in Business info.')
+            else ...[
+              Text('Code sent to $_sentTo. It works for 10 minutes.', style: const TextStyle(fontSize: 13)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _code,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                inputFormatters: digits,
+                decoration: const InputDecoration(labelText: 'Code', border: OutlineInputBorder(), isDense: true, counterText: ''),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _pin,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 8,
+                inputFormatters: digits,
+                decoration: const InputDecoration(labelText: 'New PIN (4–8 digits)', border: OutlineInputBorder(), isDense: true, counterText: ''),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 13)),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: _busy ? null : (_sentTo == null ? _send : _confirm),
+          child: Text(_busy ? 'Please wait…' : (_sentTo == null ? 'Send code' : 'Set new PIN')),
+        ),
       ],
     );
   }

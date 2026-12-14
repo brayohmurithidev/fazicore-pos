@@ -25,6 +25,8 @@ class UserUpdate(BaseModel):
 class UserSelfUpdate(BaseModel):
     name: str | None = None
     pin: str | None = None
+    # required whenever `pin` is set, so a borrowed unlocked phone cannot change someone's PIN
+    current_pin: str | None = None
 
 
 class UserOut(BaseModel):
