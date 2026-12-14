@@ -47,6 +47,7 @@ import { PromotionsTab } from '@/pages/settings/tabs/PromotionsTab'
 import { BranchesTab } from '@/pages/settings/tabs/BranchesTab'
 import { ExpendituresTab } from '@/pages/settings/tabs/ExpendituresTab'
 import { cn } from '@/lib/utils'
+import { toast } from '@/lib/toast'
 import type { Settings as SettingsType } from '@/types'
 import type { ApiPlanInfo } from '@/types/api'
 
@@ -96,6 +97,18 @@ function Section({ title, children, action }: {
       <Separator className="mb-3" />
       {children}
     </div>
+  )
+}
+
+function Group({ id, title, hint, children }: { id: string; title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section id={`gen-${id}`} className="mb-8 scroll-mt-4">
+      <div className="mb-3">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500">{title}</h2>
+        {hint && <p className="text-xs text-gray-400 mt-0.5">{hint}</p>}
+      </div>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-4 items-start [&>*]:min-w-0">{children}</div>
+    </section>
   )
 }
 
@@ -188,7 +201,7 @@ function BusinessInfoSection() {
     ...(settings.businessPhone ? [['Phone', settings.businessPhone] as [string, string]] : []),
     ...(settings.businessEmail ? [['Email', settings.businessEmail] as [string, string]] : []),
     ...(settings.kraPin ? [['KRA PIN', settings.kraPin] as [string, string]] : []),
-    ...(settings.vatNumber ? [['VAT Number', settings.vatNumber] as [string, string]] : []),
+    ['VAT Number', settings.vatNumber || 'Not set — VAT won\'t print on receipts'],
   ]
 
   return (
@@ -664,51 +677,92 @@ function GeneralTab() {
   const patch = <K extends keyof SettingsType>(k: K, v: SettingsType[K]) => update({ [k]: v })
   const isAdmin = user?.role === 'admin'
 
+  const patchSaved = <K extends keyof SettingsType>(k: K, v: SettingsType[K]) => { patch(k, v); toast.success('Saved') }
+  const showBranches = isAdmin && !isLocalMode
+  const showPrinter = isTauri || flags.thermal_printing !== false
+  const jump = [
+    ...(isAdmin ? [{ id: 'business', label: 'Business' }] : []),
+    { id: 'selling', label: 'Selling & receipts' },
+    ...(showPrinter ? [{ id: 'printer', label: 'Printer' }] : []),
+    ...(showBranches ? [{ id: 'branches', label: 'Branches' }] : []),
+    { id: 'device', label: 'This device' },
+  ]
+
   return (
-    <div className="p-4 sm:p-6 max-w-2xl">
-      <AppearanceSection />
-      {!isLocalMode && <TillBranchSection />}
-      {isTauri && <BackupSection />}
-      {isAdmin && <BusinessInfoSection />}
-      <Section title="POS Behaviour">
-        <Toggle label="Require Cashier PIN" sub="Cashier must enter PIN to start a shift" value={settings.requirePin} onChange={(v) => patch('requirePin', v)} locked={!isAdmin} lockedReason="Admin only" />
-        <Toggle label="Auto-print on Sale Complete" sub="Prints on the thermal printer as soon as a sale is paid" value={settings.autoPrint} onChange={(v) => patch('autoPrint', v)} locked={!isAdmin} lockedReason="Admin only" />
-        {settings.autoPrint && (
-          <Toggle label="Show receipt window after each sale" sub="Off: the sale prints and the till is ready for the next customer. The window still opens if there is no printer." value={settings.showReceiptAfterSale !== false} onChange={(v) => patch('showReceiptAfterSale', v)} locked={!isAdmin} lockedReason="Admin only" />
-        )}
-        <Toggle label="Low Stock Alerts" sub="Show warnings when stock is below minimum" value={settings.lowStockAlerts} onChange={(v) => patch('lowStockAlerts', v)} locked={!isAdmin} lockedReason="Admin only" />
-        <Toggle label="Expiry Date Tracking" sub="Alert when products near expiry" value={settings.expiryTracking} onChange={(v) => patch('expiryTracking', v)} locked={!isAdmin} lockedReason="Admin only" />
-        <Toggle label="Barcode Scanner Mode" sub="Enable barcode input field on POS screen" value={settings.barcodeMode} onChange={(v) => patch('barcodeMode', v)} locked={!isAdmin || flags.barcode_mode === false} lockedReason={!isAdmin ? 'Admin only' : 'Upgrade'} />
-      </Section>
-      <Section title="Receipt Settings">
-        <div className="flex items-center justify-between py-2">
-          <div>
-            <div className="text-sm font-medium text-gray-900">Receipt Paper</div>
-            <div className="text-xs text-gray-400 mt-0.5">Match your printer's paper size</div>
-          </div>
-          <select
-            value={settings.receiptPaper ?? '80mm'}
-            onChange={(e) => patch('receiptPaper', e.target.value as SettingsType['receiptPaper'])}
-            className="text-sm border border-gray-200 rounded-md px-2.5 py-1.5 bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-300"
+    <div className="p-4 sm:p-6 max-w-5xl">
+      <div className="flex flex-wrap gap-1.5 mb-6">
+        {jump.map((j) => (
+          <button
+            key={j.id}
+            onClick={() => document.getElementById(`gen-${j.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="px-3 py-1.5 rounded-full text-xs font-semibold border border-gray-200 bg-white text-gray-600 hover:border-gray-400"
           >
-            <option value="58mm">58mm Thermal</option>
-            <option value="80mm">80mm Thermal</option>
-            <option value="a4">A4 / Letter</option>
-          </select>
-        </div>
-        <Toggle label="Show VAT Breakdown" sub="Print VAT amounts on receipts (only when a VAT number is set)" value={settings.showVat} onChange={(v) => patch('showVat', v)} locked={!isAdmin} lockedReason="Admin only" />
-        <Toggle label="Show Business Logo" sub="Include logo on printed receipts" value={settings.showLogo} onChange={(v) => patch('showLogo', v)} locked={!isAdmin} lockedReason="Admin only" />
-        {!isLocalMode && <Toggle label="Digital Receipt (SMS)" sub="Send receipt via SMS to customer" value={settings.smsReceipt} onChange={(v) => patch('smsReceipt', v)} locked={!isAdmin || flags.sms_receipts === false} lockedReason={!isAdmin ? 'Admin only' : 'Upgrade'} />}
-      </Section>
-      {(isTauri || flags.thermal_printing !== false) && <PrinterSetupSection />}
-      {isTauri && !isLocalMode && <MultiTerminalSection />}
+            {j.label}
+          </button>
+        ))}
+      </div>
+
       {isAdmin && (
-        <Section title="Branches">
-          <Toggle label="Branch-level Inventory" sub="Each branch tracks its own stock separately" value={settings.branchInventory} onChange={(v) => patch('branchInventory', v)} locked={flags.multi_branch === false} />
-          <Toggle label="Consolidated Reports" sub="Combined reports across all branches" value={settings.consolidatedReports} onChange={(v) => patch('consolidatedReports', v)} locked={flags.multi_branch === false} />
-          <Toggle label="Inter-branch Stock Transfer" sub="Allow moving stock between branches" value={settings.stockTransfer} onChange={(v) => patch('stockTransfer', v)} locked={flags.multi_branch === false} />
-        </Section>
+        <Group id="business" title="Business" hint="Printed on receipts and invoices.">
+          <div className="xl:col-span-2"><BusinessInfoSection /></div>
+        </Group>
       )}
+
+      <Group id="selling" title="Selling & receipts" hint="Changes save as you tap them.">
+        <Section title="POS Behaviour">
+          <Toggle label="Require Cashier PIN" sub="Cashier must enter PIN to start a shift" value={settings.requirePin} onChange={(v) => patchSaved('requirePin', v)} locked={!isAdmin} lockedReason="Admin only" />
+          <Toggle label="Auto-print on Sale Complete" sub="Prints on the thermal printer as soon as a sale is paid" value={settings.autoPrint} onChange={(v) => patchSaved('autoPrint', v)} locked={!isAdmin} lockedReason="Admin only" />
+          {settings.autoPrint && (
+            <Toggle label="Show receipt window after each sale" sub="Off: the sale prints and the till is ready for the next customer. The window still opens if there is no printer." value={settings.showReceiptAfterSale !== false} onChange={(v) => patchSaved('showReceiptAfterSale', v)} locked={!isAdmin} lockedReason="Admin only" />
+          )}
+          <Toggle label="Low Stock Alerts" sub="Show warnings when stock is below minimum" value={settings.lowStockAlerts} onChange={(v) => patchSaved('lowStockAlerts', v)} locked={!isAdmin} lockedReason="Admin only" />
+          <Toggle label="Expiry Date Tracking" sub="Alert when products near expiry" value={settings.expiryTracking} onChange={(v) => patchSaved('expiryTracking', v)} locked={!isAdmin} lockedReason="Admin only" />
+          <Toggle label="Barcode Scanner Mode" sub="Enable barcode input field on POS screen" value={settings.barcodeMode} onChange={(v) => patchSaved('barcodeMode', v)} locked={!isAdmin || flags.barcode_mode === false} lockedReason={!isAdmin ? 'Admin only' : 'Upgrade'} />
+        </Section>
+        <Section title="Receipt Settings">
+          <div className="flex items-center justify-between py-2">
+            <div>
+              <div className="text-sm font-medium text-gray-900">Receipt Paper</div>
+              <div className="text-xs text-gray-400 mt-0.5">Match your printer's paper size</div>
+            </div>
+            <select
+              value={settings.receiptPaper ?? '80mm'}
+              onChange={(e) => patchSaved('receiptPaper', e.target.value as SettingsType['receiptPaper'])}
+              className="text-sm border border-gray-200 rounded-md px-2.5 py-1.5 bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-300"
+            >
+              <option value="58mm">58mm Thermal</option>
+              <option value="80mm">80mm Thermal</option>
+              <option value="a4">A4 / Letter</option>
+            </select>
+          </div>
+          <Toggle label="Show VAT Breakdown" sub="Print VAT amounts on receipts (only when a VAT number is set)" value={settings.showVat} onChange={(v) => patchSaved('showVat', v)} locked={!isAdmin} lockedReason="Admin only" />
+          <Toggle label="Show Business Logo" sub="Include logo on printed receipts" value={settings.showLogo} onChange={(v) => patchSaved('showLogo', v)} locked={!isAdmin} lockedReason="Admin only" />
+          {!isLocalMode && <Toggle label="Digital Receipt (SMS)" sub="Send receipt via SMS to customer" value={settings.smsReceipt} onChange={(v) => patchSaved('smsReceipt', v)} locked={!isAdmin || flags.sms_receipts === false} lockedReason={!isAdmin ? 'Admin only' : 'Upgrade'} />}
+        </Section>
+      </Group>
+
+      {(showPrinter || (isTauri && !isLocalMode)) && (
+        <Group id="printer" title="Printer" hint="Choose the printer, then press Test Print.">
+          {showPrinter && <PrinterSetupSection />}
+          {isTauri && !isLocalMode && <MultiTerminalSection />}
+        </Group>
+      )}
+
+      {showBranches && (
+        <Group id="branches" title="Branches">
+          <Section title="Branches">
+            <Toggle label="Branch-level Inventory" sub="Each branch tracks its own stock separately" value={settings.branchInventory} onChange={(v) => patchSaved('branchInventory', v)} locked={flags.multi_branch === false} />
+            <Toggle label="Consolidated Reports" sub="Combined reports across all branches" value={settings.consolidatedReports} onChange={(v) => patchSaved('consolidatedReports', v)} locked={flags.multi_branch === false} />
+            <Toggle label="Inter-branch Stock Transfer" sub="Allow moving stock between branches" value={settings.stockTransfer} onChange={(v) => patchSaved('stockTransfer', v)} locked={flags.multi_branch === false} />
+          </Section>
+        </Group>
+      )}
+
+      <Group id="device" title="This device" hint="These apply to this computer only.">
+        {!isLocalMode && <TillBranchSection />}
+        <AppearanceSection />
+        {isTauri && <BackupSection />}
+      </Group>
     </div>
   )
 }
