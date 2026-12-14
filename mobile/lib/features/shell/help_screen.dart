@@ -8,7 +8,7 @@ class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});
 
   static const _supportEmail = 'support@fazilabs.com';
-  static const _supportPhone = '+254 700 000 000';
+  static const _supportPhone = '+254 786 839 604';
 
   @override
   Widget build(BuildContext context) {
@@ -47,9 +47,9 @@ class HelpScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _Tip('Sales made offline are queued and pushed automatically once you reconnect — check "Pending sales" in the Account tab.'),
+                  _Tip('Sales made offline are queued and pushed automatically once you reconnect — check "Pending sales" in the More tab.'),
                   SizedBox(height: 12),
-                  _Tip('Sync from the Account tab to pull the latest products, customers and business details onto this device.'),
+                  _Tip('Sync from the More tab to pull the latest products, customers and business details onto this device.'),
                   SizedBox(height: 12),
                   _Tip('Pair your thermal printer in the phone\'s Bluetooth settings first, then select it under Manage store → Receipt printer.'),
                 ],

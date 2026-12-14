@@ -14,6 +14,7 @@ import { OutboxStatus } from '@/components/shared/OutboxStatus'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { useCan } from '@/lib/can'
+import { isLocalMode } from '@/lib/local-mode'
 import { useThemeStore } from '@/stores/theme'
 import { useBranchStore, useSeesAllBranches } from '@/stores/branch'
 import { usePlanStore } from '@/stores/plan'
@@ -102,6 +103,7 @@ export function AppShell() {
   const { data: orgInfo } = useOrgInfo()
   const can = useCan()
   const seedFromOrg = useSettingsStore((s) => s.seedFromOrg)
+  const syncProfile = useSettingsStore((s) => s.syncProfile)
   const shopName = useSettingsStore((s) => s.settings.businessName)
   const dark = useThemeStore((s) => s.chrome === 'dark')
   const featureFlags = useFeatureFlags()
@@ -121,10 +123,11 @@ export function AppShell() {
   useEffect(() => {
     if (orgInfo) {
       seedFromOrg(orgInfo)
+      if (!isLocalMode) syncProfile(orgInfo)
       // Persist plan limits so they stay enforceable offline.
       usePlanStore.getState().setFromOrg(orgInfo)
     }
-  }, [orgInfo, seedFromOrg])
+  }, [orgInfo, seedFromOrg, syncProfile])
 
   if (!user) return null
 

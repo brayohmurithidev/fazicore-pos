@@ -139,14 +139,27 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     return Column(
       children: [
         Expanded(
-          child: SingleChildScrollView(
+          child: Center(
+            child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
-                  label: const Text('EXACT AMOUNT'),
-                  onPressed: () => setState(() => _cash = _total.toStringAsFixed(0)),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
+                      label: const Text('EXACT AMOUNT'),
+                      onPressed: () => setState(() => _cash = _total.toStringAsFixed(0)),
+                    ),
+                    for (final amt in _quickCash())
+                      OutlinedButton(
+                        onPressed: () => setState(() => _cash = amt.toString()),
+                        child: Text(kes(amt)),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 20),
                 const Text('Cash received', style: TextStyle(color: Colors.grey)),
@@ -165,11 +178,24 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               ],
             ),
           ),
+          ),
         ),
         _Keypad(onKey: _key, onBackspace: _backspace),
         _confirmBar(label: 'Complete sale', onPressed: _saving ? null : _completeCash),
       ],
     );
+  }
+
+  /// Round amounts a customer is likely to hand over (e.g. 800 -> 1,000 and 2,000), above the total.
+  List<int> _quickCash() {
+    final total = _total.ceil();
+    final out = <int>[];
+    for (final step in [50, 100, 500, 1000, 5000]) {
+      final v = ((total / step).ceil()) * step;
+      if (v > total && !out.contains(v)) out.add(v);
+    }
+    out.sort();
+    return out.take(3).toList();
   }
 
   void _completeCash() {
@@ -287,7 +313,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       _customerPicker(optional: true),
       const SizedBox(height: 12),
       _phoneField(),
-      _textField(_mpesaCash, 'Cash received (optional — makes it a split)', number: true),
+      _textField(_mpesaCash, 'Part paid in cash (optional)', number: true),
       if (cash > 0 && cash < _total)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -318,7 +344,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           child: Text(_stkMsg!, style: const TextStyle(color: AppColors.brand, fontSize: 13)),
         ),
       const SizedBox(height: 8),
-      _textField(_refController, 'M-Pesa reference code (from till/paybill SMS)'),
+      _textField(_refController, 'Or type the M-Pesa code (from the SMS)'),
     ];
   }
 

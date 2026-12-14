@@ -2005,7 +2005,7 @@ export function useDeleteExpenditure() {
 export function useUpdateOrgSettings() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (data: { currency?: string; custom_units?: string[] }) =>
+    mutationFn: (data: { currency?: string; custom_units?: string[]; name?: string; phone?: string; email?: string }) =>
       api.patch('/org/settings', data).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['org-info'] }),
   })
