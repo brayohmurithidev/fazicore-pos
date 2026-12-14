@@ -184,8 +184,16 @@ export const FEATURE_CATALOG = [
 export function useOrgUsers(orgSlug: string) {
   return useQuery<ApiUser[]>({
     queryKey: ['org-users', orgSlug],
-    queryFn: () => api.get(`/auth/users?org_slug=${orgSlug}`).then((r) => r.data),
-    enabled: !!orgSlug,
+    queryFn: async () => {
+      if (isLocalMode) {
+        return (await localGetUsers()).filter((u) => u.is_active).map((u) => ({
+          id: u.id, org_id: 1, name: u.name, email: null, role: u.role as ApiUser['role'], branch_id: null, branch_name: null,
+          avatar: null, photo_url: null, is_active: true, created_at: '',
+        }))
+      }
+      return api.get(`/auth/users?org_slug=${orgSlug}`).then((r) => r.data)
+    },
+    enabled: isLocalMode || !!orgSlug,
     staleTime: 30_000,
   })
 }
@@ -198,7 +206,13 @@ export function usePinLogin() {
 
 export function useVerifyPin() {
   return useMutation<{ valid: boolean; role: string | null; name: string | null }, Error, { org_slug: string; user_id: number; pin: string }>({
-    mutationFn: (body) => api.post('/auth/verify-pin', body).then((r) => r.data),
+    mutationFn: async (body) => {
+      if (isLocalMode) {
+        const u = await localVerifyPin(body.user_id, body.pin)
+        return { valid: !!u, role: u?.role ?? null, name: u?.name ?? null }
+      }
+      return api.post('/auth/verify-pin', body).then((r) => r.data)
+    },
   })
 }
 
@@ -1321,8 +1335,17 @@ export function useInventory(branchId?: number) {
 export function useProductInventory(productId: number) {
   return useQuery<ApiInventoryItem[]>({
     queryKey: ['inventory', 'product', productId],
-    queryFn: () =>
-      api.get('/inventory/', { params: { product_id: productId } }).then((r) => r.data),
+    queryFn: async () => {
+      if (isLocalMode) {
+        // One till, one stock place: show the product's own number
+        const p = (await localGetProducts()).find((x) => x.id === productId)
+        return p ? [{
+          id: p.id, product_id: p.id, product_name: p.name, branch_id: null, branch_name: 'This shop',
+          quantity: p.stock_quantity, reserved_quantity: 0, low_stock_threshold: p.min_stock, location: null,
+        }] : []
+      }
+      return api.get('/inventory/', { params: { product_id: productId } }).then((r) => r.data)
+    },
     staleTime: 20_000,
     enabled: productId > 0,
   })
@@ -1358,10 +1381,12 @@ export function useTransferInventory() {
 export function useInventoryTransactions(productId?: number, type?: string) {
   return useQuery<ApiInventoryTransaction[]>({
     queryKey: ['inventory-transactions', productId, type],
-    queryFn: () =>
-      api.get('/inventory/transactions', {
+    queryFn: async () => {
+      if (isLocalMode) return [] // the standalone edition keeps no stock movement log yet
+      return api.get('/inventory/transactions', {
         params: { product_id: productId, type, limit: 200 },
-      }).then((r) => r.data),
+      }).then((r) => r.data)
+    },
     staleTime: 15_000,
   })
 }
@@ -1504,10 +1529,18 @@ export interface ApiPriceHistory {
   created_at: string
 }
 
+const priceHistoryKey = (id: number) => `price_history_${id}`
+async function readLocalPriceHistory(id: number): Promise<ApiPriceHistory[]> {
+  try { return JSON.parse((await localGetSetting(priceHistoryKey(id))) ?? '[]') as ApiPriceHistory[] } catch { return [] }
+}
+
 export function usePriceHistory(productId: number | null) {
   return useQuery<ApiPriceHistory[]>({
     queryKey: ['price-history', productId],
-    queryFn: () => api.get(`/products/${productId}/price-history`).then((r) => r.data),
+    queryFn: async () => {
+      if (isLocalMode) return readLocalPriceHistory(productId as number)
+      return api.get(`/products/${productId}/price-history`).then((r) => r.data)
+    },
     enabled: productId !== null,
     staleTime: 30_000,
   })
@@ -1516,9 +1549,29 @@ export function usePriceHistory(productId: number | null) {
 export function useAdjustPrice() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ productId, newPrice, reason }: { productId: number; newPrice: number; reason?: string }) =>
-      api.post(`/products/${productId}/price`, { new_price: newPrice, reason: reason || null }).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['products'] }),
+    mutationFn: async ({ productId, newPrice, reason }: { productId: number; newPrice: number; reason?: string }) => {
+      if (isLocalMode) {
+        const p = (await localGetProducts()).find((x) => x.id === productId)
+        if (!p) throw new Error('Product not found')
+        await localUpdateProduct({
+          id: p.id, name: p.name, price: newPrice, cost: p.cost, sku: p.sku, barcode: p.barcode, unit: p.unit,
+          categoryId: p.category_id, categoryName: p.category_name, minStock: p.min_stock, vatRate: p.vat_rate,
+          isActive: p.is_active, trackInventory: p.track_inventory,
+        })
+        const hist = await readLocalPriceHistory(productId)
+        const entry: ApiPriceHistory = {
+          id: Date.now(), old_price: p.price, new_price: newPrice, reason: reason || null,
+          changed_by_name: useAuthStore.getState().user?.name ?? null, created_at: new Date().toISOString(),
+        }
+        await localSetSetting(priceHistoryKey(productId), JSON.stringify([entry, ...hist].slice(0, 50)))
+        return entry
+      }
+      return api.post(`/products/${productId}/price`, { new_price: newPrice, reason: reason || null }).then((r) => r.data)
+    },
+    onSuccess: (_d, { productId }) => {
+      qc.invalidateQueries({ queryKey: ['products'] })
+      qc.invalidateQueries({ queryKey: ['price-history', productId] })
+    },
   })
 }
 
