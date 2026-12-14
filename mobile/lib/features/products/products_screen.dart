@@ -23,6 +23,8 @@ class ProductsScreen extends ConsumerStatefulWidget {
 class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   final _controller = TextEditingController();
   Timer? _debounce;
+  String _stock = 'all'; // all | low | out
+  int? _categoryId;
 
   @override
   void dispose() {
@@ -36,6 +38,42 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     _debounce = Timer(const Duration(milliseconds: 350), () {
       ref.read(productSearchProvider.notifier).state = value;
     });
+  }
+
+  Widget _filters(WidgetRef ref) {
+    final cats = ref.watch(categoriesProvider).valueOrNull ?? const <Category>[];
+    Widget chip(String label, String key) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            label: Text(label),
+            selected: _stock == key,
+            onSelected: (_) => setState(() => _stock = key),
+          ),
+        );
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          chip('All', 'all'),
+          chip('Low stock', 'low'),
+          chip('Out of stock', 'out'),
+          if (cats.isNotEmpty) ...[
+            const SizedBox(width: 4),
+            for (final c in cats)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilterChip(
+                  label: Text(c.name),
+                  selected: _categoryId == c.id,
+                  onSelected: (v) => setState(() => _categoryId = v ? c.id : null),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
@@ -86,6 +124,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               ),
             ),
           ),
+          _filters(ref),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async => ref.refresh(productsProvider.future),
@@ -104,7 +143,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     ),
                   ],
                 ),
-                data: (items) {
+                data: (all) {
+                  final items = all.where((p) {
+                    if (_categoryId != null && p.categoryId != _categoryId) return false;
+                    if (_stock == 'out') return p.trackInventory && p.stockQuantity <= 0;
+                    if (_stock == 'low') return p.isLowStock && p.stockQuantity > 0;
+                    return true;
+                  }).toList();
                   if (items.isEmpty) {
                     return ListView(
                       children: const [
@@ -194,7 +239,9 @@ class _ProductTile extends ConsumerWidget {
                 '${fmtQty(p.stockQuantity)} ${p.unit}',
                 style: TextStyle(
                   fontSize: 12,
-                  color: p.isLowStock ? AppColors.warning : Colors.grey,
+                  color: p.stockQuantity <= 0
+                      ? Colors.red
+                      : (p.isLowStock ? AppColors.warning : Colors.grey),
                   fontWeight: p.isLowStock ? FontWeight.w600 : FontWeight.normal,
                 ),
               )

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -48,7 +49,7 @@ class CustomerDetailScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(c.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                      if (c.phone != null) Text(c.phone!, style: const TextStyle(color: Colors.grey)),
+                      if (c.phone != null) Text(formatPhone(c.phone), style: const TextStyle(color: Colors.grey)),
                     ],
                   ),
                 ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
@@ -52,7 +53,7 @@ class BranchesScreen extends ConsumerWidget {
                 final b = branches[i];
                 final sub = [
                   if (b.location != null && b.location!.isNotEmpty) b.location!,
-                  if (b.phone != null && b.phone!.isNotEmpty) b.phone!,
+                  if (b.phone != null && b.phone!.isNotEmpty) formatPhone(b.phone),
                   if (b.managerName != null && b.managerName!.isNotEmpty) 'Mgr: ${b.managerName}',
                 ].join(' · ');
                 return Card(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
@@ -48,7 +49,7 @@ class UsersScreen extends ConsumerWidget {
               itemBuilder: (_, i) {
                 final u = users[i];
                 final sub = [
-                  u.role,
+                  capFirst(u.role),
                   if (u.branchName != null) u.branchName!,
                 ].join(' · ');
                 return Card(

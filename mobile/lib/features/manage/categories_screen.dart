@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
@@ -41,7 +42,7 @@ class CategoriesScreen extends ConsumerWidget {
                 child: ListTile(
                   leading: const Icon(Icons.category_outlined),
                   title: Text(items[i].name),
-                  trailing: Text('${items[i].productCount} products',
+                  trailing: Text(plural(items[i].productCount, 'product'),
                       style: const TextStyle(color: Colors.grey)),
                 ),
               ),
