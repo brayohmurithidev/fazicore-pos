@@ -1,9 +1,13 @@
+import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../alerts/alerts.dart';
+
+/// Lets a push that arrives while the app is open show as a banner (Android shows none then).
+final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 const _kFcmToken = 'fcm_token';
 bool _started = false;
@@ -28,8 +32,14 @@ Future<void> startPush(WidgetRef ref) async {
 
     await register(await fm.getToken());
     fm.onTokenRefresh.listen(register);
-    // App open: no system banner, so refresh the bell instead
-    FirebaseMessaging.onMessage.listen((_) => ref.invalidate(alertsProvider));
+    // App open: Android shows no system banner, so refresh the bell and show our own
+    FirebaseMessaging.onMessage.listen((m) {
+      ref.invalidate(alertsProvider);
+      final n = m.notification;
+      if (n == null) return;
+      final text = [n.title, n.body].whereType<String>().where((t) => t.isNotEmpty).join(': ');
+      rootMessengerKey.currentState?.showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 6)));
+    });
   } catch (_) {
     // Firebase not configured in this build, or no Google services on the phone
   }

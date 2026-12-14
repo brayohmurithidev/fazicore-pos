@@ -34,10 +34,10 @@ def test_notify_is_a_no_op_without_firebase_setup():
 
 async def test_test_button_says_why_nothing_was_sent(session, shop, monkeypatch):
     from app.api.v1.devices import test_push
-    out = await test_push(session, shop.cashier)
+    out = await test_push(0, session, shop.cashier)
     assert out["ok"] is False and out["devices"] == 0  # no phone registered yet
 
     await register_device(TokenIn(token="d" * 40), session, shop.cashier)
     monkeypatch.setattr(push.settings, "FCM_SERVICE_ACCOUNT_B64", "")
-    out = await test_push(session, shop.cashier)
+    out = await test_push(0, session, shop.cashier)
     assert out["ok"] is False and out["devices"] == 1 and "not set up" in out["detail"]

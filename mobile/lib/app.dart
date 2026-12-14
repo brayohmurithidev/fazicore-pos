@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme.dart';
 import 'features/auth/auth_controller.dart';
+import 'features/push/push.dart';
 import 'router.dart';
 
 class FaziPosApp extends ConsumerWidget {
@@ -46,6 +47,7 @@ class FaziPosApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: appTheme,
       routerConfig: router,
+      scaffoldMessengerKey: rootMessengerKey,
       // Bump everything up a notch for readability, on top of the user's system
       // text-size preference (clamped so layouts don't break).
       builder: (context, child) {

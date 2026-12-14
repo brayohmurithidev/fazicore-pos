@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, status
+import asyncio
+
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,8 +44,17 @@ async def unregister_device(
     await session.commit()
 
 
+_pending: set = set()
+
+
+async def _later(tokens: list[str], delay: int) -> None:
+    await asyncio.sleep(delay)
+    await send_now(tokens, "Fazistore POS", "Test notification: push is working.")
+
+
 @router.post("/test")
 async def test_push(
+    delay: int = Query(0, ge=0, le=30, description="Seconds to wait first, so the app can be closed"),
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> dict:
@@ -53,5 +64,12 @@ async def test_push(
     )).scalars().all())
     if not tokens:
         return {"ok": False, "devices": 0, "detail": "This phone has not registered for notifications yet. Sign out, sign in, and allow notifications."}
+    if delay:
+        # Android shows no banner while the app is open: send after a pause so it can be closed first
+        task = asyncio.create_task(_later(tokens, delay))
+        _pending.add(task)
+        task.add_done_callback(_pending.discard)
+        return {"ok": True, "devices": len(tokens),
+                "detail": f"Close the app now (swipe it away). A test notification arrives in about {delay} seconds."}
     problem = await send_now(tokens, "Fazistore POS", "Test notification: push is working.")
     return {"ok": problem is None, "devices": len(tokens), "detail": problem or "Sent. It should arrive in a few seconds."}
