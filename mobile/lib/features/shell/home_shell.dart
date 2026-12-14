@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../auth/permissions.dart';
 import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
 import '../dashboard/dashboard_screen.dart';
@@ -62,11 +63,18 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     // Everyone else: Sell (FAB) · Dashboard · Sales · Reports · More
     // Stock keeper (as on desktop): no selling, no dashboard. Reports · More.
     final isStock = user?.isStock ?? false;
+    final seesReports = ref.watch(capsProvider).canSeeManagerReports;
     final tabs = isStock
         ? const [ReportsScreen(), MoreScreen()]
         : isCashier
             ? const [SellScreen(), SalesScreen(), MoreScreen()]
-            : const [SellScreen(), DashboardScreen(), SalesScreen(), ReportsScreen(), MoreScreen()];
+            : [
+                const SellScreen(),
+                seesReports ? const DashboardScreen() : const PermissionOff(title: 'Dashboard', message: 'Reports are turned off for your role. Ask the owner.'),
+                const SalesScreen(),
+                seesReports ? const ReportsScreen() : const PermissionOff(title: 'Reports', message: 'Reports are turned off for your role. Ask the owner.'),
+                const MoreScreen(),
+              ];
 
     // Clamp index in case the tab count shrank on role change
     final safeIndex = _index.clamp(0, tabs.length - 1);

@@ -100,6 +100,15 @@ class Caps {
   bool get canDiscount =>
       user != null && perms.allows(_role, 'apply_discounts') && (!(user!.isCashier) || perms.allowCashierDiscount);
 
+  /// Selling is switched off for this role (Settings > Permissions).
+  bool get canSell => user != null && perms.allows(_role, 'process_sales');
+
+  /// Managers can have the manager reports (Dashboard, Reports) switched off. Other roles are
+  /// controlled by the server's role rules.
+  bool get canSeeManagerReports => user == null || !user!.isManager || perms.allows(_role, 'view_reports');
+
+  bool get canEditPrices => user != null && perms.allows(_role, 'edit_prices');
+
   /// Discounts above this % need a manager PIN. Null = no limit.
   int? get discountLimit => (user?.isCashier ?? false) && perms.requireManagerPin ? kCashierDiscountLimit : null;
 }
@@ -217,6 +226,33 @@ class _ApprovalDialogState extends State<_ApprovalDialog> {
         TextButton(onPressed: _busy ? null : () => Navigator.pop(context, false), child: const Text('Cancel')),
         FilledButton(onPressed: _busy ? null : _check, child: const Text('Approve')),
       ],
+    );
+  }
+}
+
+/// Shown in place of a screen the owner has switched off for this role.
+class PermissionOff extends StatelessWidget {
+  final String title;
+  final String message;
+  const PermissionOff({super.key, required this.title, required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.lock_outline, size: 48, color: Colors.grey),
+              const SizedBox(height: 12),
+              Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.grey)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
