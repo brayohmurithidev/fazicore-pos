@@ -120,25 +120,25 @@ function ConfigCard({ isAdmin }: { isAdmin: boolean }) {
             <span>eTIMS is not configured. Set up your KRA PIN and Branch ID to start submitting invoices automatically.</span>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="bg-gray-50 rounded-lg px-3 py-2.5">
               <div className="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">KRA PIN</div>
               <div className="text-sm font-bold text-gray-900 font-mono">{config.kra_pin}</div>
             </div>
             <div className="bg-gray-50 rounded-lg px-3 py-2.5">
-              <div className="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Branch ID</div>
+              <div className="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Branch code</div>
               <div className="text-sm font-bold text-gray-900 font-mono">{config.bhf_id}</div>
-            </div>
-            <div className="bg-gray-50 rounded-lg px-3 py-2.5">
-              <div className="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Mode</div>
-              <div className={cn('text-sm font-bold', config.sandbox_mode ? 'text-amber-600' : 'text-gray-900')}>
-                {config.sandbox_mode ? 'Sandbox' : 'Live'}
-              </div>
+              <div className="text-[10px] text-gray-400 mt-0.5">{config.bhf_id === '00' ? 'Head office / single shop' : 'Set by KRA for this branch'}</div>
             </div>
             <div className="bg-gray-50 rounded-lg px-3 py-2.5">
               <div className="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Status</div>
-              <div className={cn('text-sm font-bold', config.is_active ? 'text-green-700' : 'text-gray-400')}>
-                {config.is_active ? 'Active' : 'Inactive'}
+              <div className={cn('text-sm font-bold flex items-center gap-1.5',
+                !config.is_active ? 'text-gray-500' : config.sandbox_mode ? 'text-amber-600' : 'text-green-700')}>
+                <span className={cn('w-2 h-2 rounded-full', !config.is_active ? 'bg-gray-400' : config.sandbox_mode ? 'bg-amber-500' : 'bg-green-500')} />
+                {!config.is_active ? 'Switched off' : config.sandbox_mode ? 'Testing (sandbox)' : 'Live and sending'}
+              </div>
+              <div className="text-[10px] text-gray-400 mt-0.5">
+                {!config.is_active ? 'Invoices are not sent to KRA' : config.sandbox_mode ? 'Test invoices only' : 'Every sale goes to KRA'}
               </div>
             </div>
           </div>
@@ -200,7 +200,7 @@ function ConfigCard({ isAdmin }: { isAdmin: boolean }) {
                 className="font-mono tracking-widest"
                 maxLength={20}
               />
-              <p className="text-xs text-gray-400 mt-1">Your organisation's KRA PIN (10–20 characters)</p>
+              <p className="text-xs text-gray-400 mt-1">11 characters: a letter, 9 digits, a letter (like P051234567A)</p>
             </div>
             <div>
               <Label className="text-xs text-gray-500 mb-1.5 block">Branch ID (BHF ID)</Label>
@@ -211,7 +211,7 @@ function ConfigCard({ isAdmin }: { isAdmin: boolean }) {
                 className="font-mono"
                 maxLength={10}
               />
-              <p className="text-xs text-gray-400 mt-1">Usually "00" for single-branch businesses</p>
+              <p className="text-xs text-gray-400 mt-1">Use "00" for a single shop or head office. Other branches get a code from KRA.</p>
             </div>
             <div>
               <Label className="text-xs text-gray-500 mb-1.5 block">Device Serial <span className="font-normal">(optional)</span></Label>
@@ -338,12 +338,44 @@ function SubmissionRow({ sub, isAdmin }: { sub: ApiEtimsSubmission; isAdmin: boo
 const STATUS_FILTERS = ['all', 'pending', 'submitted', 'failed'] as const
 type StatusFilter = typeof STATUS_FILTERS[number]
 
+function SetupSteps({ configured, active, sandbox, submitted }: { configured: boolean; active: boolean; sandbox: boolean; submitted: number }) {
+  const steps: { title: string; body: string; done: boolean | null }[] = [
+    { title: 'Register with KRA', body: 'Apply as a Third Party Vendor and have your business pick VSCU/OSCU on the KRA eTIMS portal, linked to Fazistore POS. Done on the KRA site, so we cannot tick this one for you.', done: null },
+    { title: 'Save your KRA PIN and branch code', body: 'Press Configure above and enter them.', done: configured },
+    { title: 'Test with sandbox sales', body: 'Switch Active on with Sandbox on, then make a few test sales. They show up in the list above.', done: configured && active && submitted > 0 },
+    { title: 'Go live', body: 'When KRA approves production access, turn Sandbox off and keep Active on.', done: configured && active && !sandbox },
+  ]
+  const nextIdx = steps.findIndex((st) => st.done === false)
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl p-5">
+      <h2 className="text-sm font-bold text-gray-900 mb-4">Setup progress</h2>
+      <ol className="space-y-4">
+        {steps.map((st, i) => (
+          <li key={st.title} className="flex gap-3">
+            <div className={cn('w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold',
+              st.done ? 'bg-green-600 text-white' : i === nextIdx ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-400')}>
+              {st.done ? <CheckCircle2 size={13} /> : i + 1}
+            </div>
+            <div className="min-w-0">
+              <div className={cn('text-sm font-semibold', st.done ? 'text-gray-500' : 'text-gray-900')}>
+                {st.title}{i === nextIdx && <span className="ml-2 text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full">Next</span>}
+              </div>
+              <div className="text-xs text-gray-500 mt-0.5">{st.body}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
 export function EtimsTab() {
   const { user } = useAuthStore()
   const isAdmin = user?.role === 'admin'
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
 
   const { data: submissions = [], isLoading } = useEtimsSubmissions(statusFilter === 'all' ? undefined : statusFilter)
+  const { data: config } = useEtimsConfig()
 
   const counts = {
     pending:   submissions.filter((s) => s.status === 'pending').length,
@@ -413,17 +445,8 @@ export function EtimsTab() {
         )}
       </div>
 
-      {/* Setup checklist */}
-      <div className="bg-white border border-gray-200 rounded-xl p-5">
-        <h2 className="text-sm font-bold text-gray-900 mb-3">Setup Checklist</h2>
-        <ol className="text-sm text-gray-600 space-y-2 list-decimal list-inside">
-          <li>Apply to KRA as a certified Third Party Vendor (submit eTIMS Bio Data Form once for Fazistore POS).</li>
-          <li>Your tenant selects <strong>VSCU/OSCU</strong> on the KRA eTIMS portal and associates their PIN with Fazistore POS.</li>
-          <li>Enter their KRA PIN + branch code above and save.</li>
-          <li>Toggle <strong>Sandbox mode</strong> on and run a few test sales — check the submissions list above.</li>
-          <li>When KRA approves production access, turn off Sandbox mode and enable <strong>Active</strong>.</li>
-        </ol>
-      </div>
+      {/* Setup progress */}
+      <SetupSteps configured={!!config} active={!!config?.is_active} sandbox={config?.sandbox_mode ?? true} submitted={counts.submitted} />
     </div>
   )
 }
