@@ -58,9 +58,9 @@ type TabId = 'general' | 'payments' | 'users' | 'permissions' | 'audit' | 'plan'
 
 // ── Shared primitives ─────────────────────────────────────────────────────────
 
-function Toggle({ label, sub, value, onChange, locked, lockedReason = 'Upgrade' }: {
+function Toggle({ label, sub, value, onChange, locked, lockedReason = 'Upgrade', badge }: {
   label: string; sub?: string; value: boolean; onChange: (v: boolean) => void
-  locked?: boolean; lockedReason?: string
+  locked?: boolean; lockedReason?: string; badge?: React.ReactNode
 }) {
   return (
     <div className={`flex justify-between items-center py-3.5 border-b border-gray-100 last:border-0 ${locked ? 'opacity-60' : ''}`}>
@@ -72,6 +72,7 @@ function Toggle({ label, sub, value, onChange, locked, lockedReason = 'Upgrade' 
               <Lock size={9} /> {lockedReason}
             </span>
           )}
+          {badge}
         </div>
         {sub && <div className="text-xs text-gray-400 mt-0.5">{sub}</div>}
       </div>
@@ -1084,6 +1085,15 @@ function EnvCredPanel({ env, existing, orgSlug }: {
   )
 }
 
+function StkBadge() {
+  const { data: creds = [], isLoading } = useMpesaCredentials()
+  if (isLoading) return null
+  const live = creds.find((c) => c.is_live)
+  return live
+    ? <span className="text-[10px] font-semibold text-green-700 bg-green-50 px-1.5 py-0.5 rounded-full">Ready{live.environment === 'sandbox' ? ' (test mode)' : ''}</span>
+    : <span className="text-[10px] font-semibold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full">Needs setup — add M-Pesa keys below</span>
+}
+
 function MpesaCredentialsSection() {
   const { data: allCreds = [], isLoading } = useMpesaCredentials()
   const { data: orgInfo } = useOrgInfo()
@@ -1109,28 +1119,19 @@ function MpesaCredentialsSection() {
         Configure each environment independently, then choose which one is live.
       </p>
 
-      <div className="flex items-center justify-between border border-gray-200 rounded-lg px-3 py-2.5 mb-4">
-        <div>
-          <div className="text-sm font-medium text-gray-900">Live environment</div>
-          <div className="text-xs text-gray-400 mt-0.5">Which credentials process real customer payments</div>
+      {liveEnv === 'production' ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 mb-4 text-xs text-red-800">
+          <strong>Real money.</strong> Production is live, so customers are charged for real.
         </div>
-        <div className="inline-flex rounded-md border border-gray-200 bg-gray-50 p-0.5">
-          {ENVS.map(({ id, label, existing }) => (
-            <button
-              key={id}
-              type="button"
-              disabled={!existing || setLive.isPending}
-              onClick={() => setLive.mutate(id)}
-              title={!existing ? `Configure ${label} credentials first` : undefined}
-              className={`px-3 py-1 text-xs font-semibold rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                liveEnv === id ? 'bg-gray-900 text-white' : 'text-gray-500 hover:text-gray-800'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+      ) : liveEnv === 'sandbox' ? (
+        <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 mb-4 text-xs text-gray-600">
+          <strong>Test mode.</strong> Sandbox is live, so no real money moves. Switch to Production when you are ready to take real payments.
         </div>
-      </div>
+      ) : (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 mb-4 text-xs text-amber-800">
+          <strong>Not live yet.</strong> Add credentials for an environment, then press Make live on its tab.
+        </div>
+      )}
 
       <div className="flex gap-4 border-b border-gray-200 mb-3">
         {ENVS.map(({ id, label }) => (
@@ -1147,6 +1148,31 @@ function MpesaCredentialsSection() {
           </button>
         ))}
       </div>
+
+      {(() => {
+        const cur = tab === 'sandbox' ? sandbox : production
+        if (!cur) return null
+        return (
+          <div className="flex items-center justify-between mb-3">
+            {liveEnv === tab
+              ? <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-green-700"><span className="w-2 h-2 rounded-full bg-green-500" />Live now</span>
+              : <span className="text-xs text-gray-400">Not live</span>}
+            {liveEnv !== tab && (
+              <Button
+                size="sm"
+                variant={tab === 'production' ? 'default' : 'outline'}
+                disabled={setLive.isPending}
+                onClick={() => {
+                  if (tab === 'production' && !confirm('Make Production live? Customers will be charged real money.')) return
+                  setLive.mutate(tab)
+                }}
+              >
+                Make {tab === 'production' ? 'Production' : 'Sandbox'} live
+              </Button>
+            )}
+          </div>
+        )
+      })()}
 
       {tab === 'sandbox'
         ? <EnvCredPanel env="sandbox"    existing={sandbox}    orgSlug={orgSlug} />
@@ -1261,7 +1287,7 @@ function PaymentsTab() {
       <Section title="Payment Methods">
         <Toggle label="Cash" sub="Accept cash payments" value={settings.cash} onChange={(v) => patch('cash', v)} />
         <Toggle label="M-Pesa Manual" sub="Customer sends M-Pesa, cashier enters the reference code" value={settings.mpesaManual} onChange={(v) => { patch('mpesaManual', v); patch('mpesa', v || settings.mpesaStk) }} locked={flags.mpesa_manual === false} />
-        <Toggle label="M-Pesa STK Push" sub="Trigger a payment prompt on the customer's phone" value={settings.mpesaStk} onChange={(v) => { patch('mpesaStk', v); patch('mpesa', v || settings.mpesaManual) }} locked={flags.mpesa_stk === false} />
+        <Toggle label="M-Pesa STK Push" sub="Trigger a payment prompt on the customer's phone" value={settings.mpesaStk} onChange={(v) => { patch('mpesaStk', v); patch('mpesa', v || settings.mpesaManual) }} locked={flags.mpesa_stk === false} badge={user?.role === 'admin' && settings.mpesaStk && flags.mpesa_stk !== false ? <StkBadge /> : undefined} />
         <Toggle label="Credit Sales" sub="Allow sales on credit with debt tracking" value={settings.credit} onChange={(v) => patch('credit', v)} locked={flags.credit_system === false} />
         <Toggle label="Other Methods" sub="Bank transfer, card, etc." value={settings.other} onChange={(v) => patch('other', v)} />
         <Toggle label="Split Payments" sub="Allow part-cash, part-M-Pesa" value={(settings.mpesaManual || settings.mpesaStk) && settings.cash} onChange={() => {}} />
