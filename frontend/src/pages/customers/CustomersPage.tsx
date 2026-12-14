@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   Users, Plus, Search, Phone, Mail, X, ChevronRight,
-  CheckCircle, AlertCircle, Loader2, ArrowDownLeft, Receipt, ArrowRight,
+  CheckCircle, AlertCircle, Loader2, ArrowDownLeft, Receipt, ArrowRight, MessageCircle, Copy,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,6 +23,35 @@ import { cn } from '@/lib/utils'
 
 const fmt = (n: number) => `KES ${n.toLocaleString('en-KE', { minimumFractionDigits: 0 })}`
 
+// Kenyan numbers: 0712 345 678 / 712345678 / +254712345678 all become +254712345678.
+// Anything we cannot read as a Kenyan number is kept as typed.
+function normalisePhone(raw: string): string {
+  const d = raw.replace(/[^\d+]/g, '')
+  if (!d) return ''
+  const digits = d.replace(/\D/g, '')
+  if (d.startsWith('+254') && digits.length === 12) return `+${digits}`
+  if (digits.startsWith('254') && digits.length === 12) return `+${digits}`
+  if (digits.startsWith('0') && digits.length === 10) return `+254${digits.slice(1)}`
+  if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) return `+254${digits}`
+  return raw.trim()
+}
+const phoneLooksValid = (p: string) => /^\+\d{10,15}$/.test(p)
+const waLink = (phone: string, text?: string) =>
+  `https://wa.me/${phone.replace(/\D/g, '')}${text ? `?text=${encodeURIComponent(text)}` : ''}`
+
+async function openExternal(url: string) {
+  try {
+    if ('__TAURI_INTERNALS__' in window) {
+      const { open } = await import('@tauri-apps/plugin-shell')
+      await open(url)
+    } else {
+      window.open(url, '_blank', 'noopener')
+    }
+  } catch {
+    toast.error('Could not open WhatsApp on this computer')
+  }
+}
+
 // ── Customer Form Modal ───────────────────────────────────────────────────────
 
 function CustomerFormModal({ open, onClose, initial }: {
@@ -32,6 +61,7 @@ function CustomerFormModal({ open, onClose, initial }: {
   const [error, setError] = useState<string | null>(null)
   const create = useCreateCustomer()
   const update = useUpdateCustomer()
+  const { data: allCustomers = [] } = useCustomers()
   const isPending = create.isPending || update.isPending
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }))
@@ -43,11 +73,17 @@ function CustomerFormModal({ open, onClose, initial }: {
       : { name: '', phone: '', email: '', address: '', notes: '' })
   }
 
+  const phoneNorm = normalisePhone(form.phone)
+  const duplicate = phoneNorm
+    ? allCustomers.find((c) => c.id !== initial?.id && c.phone && normalisePhone(c.phone) === phoneNorm)
+    : undefined
+
   const handleSave = async () => {
     if (!form.name.trim()) { setError('Name is required'); return }
+    if (phoneNorm && !phoneLooksValid(phoneNorm)) { setError('That phone number does not look right. Use a number like 0712 345 678.'); return }
     setError(null)
     try {
-      const payload = { name: form.name.trim(), phone: form.phone || null, email: form.email || null, address: form.address || null, notes: form.notes || null }
+      const payload = { name: form.name.trim(), phone: phoneNorm || null, email: form.email || null, address: form.address || null, notes: form.notes || null }
       if (initial) { await update.mutateAsync({ id: initial.id, data: payload }); toast.success('Customer updated') }
       else { await create.mutateAsync(payload); toast.success('Customer created') }
       onClose()
@@ -63,23 +99,24 @@ function CustomerFormModal({ open, onClose, initial }: {
         <div className="grid gap-3 mt-1">
           <div>
             <Label className="text-xs text-gray-500 mb-1.5 block">Full Name *</Label>
-            <Input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="John Doe" />
+            <Input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Mary Wanjiku" />
           </div>
           <div>
             <Label className="text-xs text-gray-500 mb-1.5 block">Phone</Label>
-            <Input value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+254700000000" />
+            <Input value={form.phone} onChange={(e) => set('phone', e.target.value)} onBlur={() => form.phone && set('phone', normalisePhone(form.phone))} placeholder="e.g. 0712 345 678" inputMode="tel" />
+            {duplicate && <p className="text-xs text-amber-700 bg-amber-50 rounded px-2 py-1.5 mt-1.5">{duplicate.name} already uses this number. You can still save.</p>}
           </div>
           <div>
             <Label className="text-xs text-gray-500 mb-1.5 block">Email (optional)</Label>
-            <Input value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="john@example.com" type="email" />
+            <Input value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="e.g. mary@gmail.com" type="email" />
           </div>
           <div>
             <Label className="text-xs text-gray-500 mb-1.5 block">Address</Label>
-            <Input value={form.address} onChange={(e) => set('address', e.target.value)} placeholder="Street, Town" />
+            <Input value={form.address} onChange={(e) => set('address', e.target.value)} placeholder="e.g. Moi Avenue, Nairobi" />
           </div>
           <div>
             <Label className="text-xs text-gray-500 mb-1.5 block">Notes</Label>
-            <Input value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Any notes..." />
+            <Input value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="e.g. Pays on the 5th of each month" />
           </div>
           {error && <p className="text-xs text-red-600 bg-red-50 px-3 py-2 rounded">{error}</p>}
           <div className="flex gap-2 mt-1">
@@ -202,6 +239,24 @@ function CustomerDetail({ customer, onClose, onEdit }: {
             {customer.phone && <span className="flex items-center gap-1"><Phone size={11} />{customer.phone}</span>}
             {customer.email && <span className="flex items-center gap-1"><Mail size={11} />{customer.email}</span>}
           </div>
+          {customer.phone && (
+            <div className="flex gap-2 mt-2.5">
+              <button
+                onClick={() => openExternal(waLink(customer.phone!, customer.credit_balance > 0
+                  ? `Hello ${customer.name}, a friendly reminder that you have an outstanding balance of ${fmt(customer.credit_balance)}. Thank you.`
+                  : undefined))}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-green-700 bg-green-50 hover:bg-green-100 rounded-full px-3 py-1.5"
+              >
+                <MessageCircle size={12} />WhatsApp
+              </button>
+              <button
+                onClick={() => { navigator.clipboard?.writeText(customer.phone!); toast.success('Number copied') }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-full px-3 py-1.5"
+              >
+                <Copy size={12} />Copy number
+              </button>
+            </div>
+          )}
         </div>
         <button onClick={onClose} className="text-gray-400 hover:text-gray-700"><X size={18} /></button>
       </div>
@@ -312,6 +367,7 @@ export function CustomersPage() {
   const hasCreditSystem = useFeature('credit_system')
   const isMediumScreen = useMediaQuery('(min-width: 768px)')
   const [q, setQ] = useState('')
+  const [filter, setFilter] = useState<'all' | 'owing' | 'recent' | 'top'>('all')
   const [selected, setSelected] = useState<ApiCustomer | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<ApiCustomer | null>(null)
@@ -327,6 +383,18 @@ export function CustomersPage() {
 
   const withCredit = customers.filter((c) => c.credit_balance > 0)
   const totalOutstanding = withCredit.reduce((s, c) => s + c.credit_balance, 0)
+  const shown = (() => {
+    if (filter === 'owing') return withCredit.slice().sort((a, b) => b.credit_balance - a.credit_balance)
+    if (filter === 'top') return customers.slice().sort((a, b) => b.total_spent - a.total_spent)
+    if (filter === 'recent') return customers.slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+    return customers
+  })()
+  const chips: { id: typeof filter; label: string }[] = [
+    { id: 'all', label: `All (${customers.length})` },
+    { id: 'owing', label: `Owing (${withCredit.length})` },
+    { id: 'recent', label: 'Newest' },
+    { id: 'top', label: 'Top spenders' },
+  ]
 
   return (
     <div className="h-full flex overflow-hidden">
@@ -357,16 +425,31 @@ export function CustomersPage() {
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, phone or email…" className="pl-8" />
         </div>
 
+        <div className="flex flex-wrap gap-1.5 mb-3">
+          {chips.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setFilter(c.id)}
+              className={cn(
+                'px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
+                filter === c.id ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400',
+              )}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+
         {/* Customer list */}
         <div className="flex-1 overflow-y-auto space-y-1.5">
           {isLoading ? (
             <div className="flex items-center justify-center h-32"><Loader2 size={20} className="animate-spin text-gray-400" /></div>
-          ) : customers.length === 0 ? (
+          ) : shown.length === 0 ? (
             <div className="text-center py-16 text-gray-400">
               <Users size={32} className="mx-auto mb-3 opacity-30" />
-              <p className="text-sm">No customers found</p>
+              <p className="text-sm">{filter === 'owing' ? 'Nobody owes you right now' : 'No customers found'}</p>
             </div>
-          ) : customers.map((c) => (
+          ) : shown.map((c) => (
             <button
               key={c.id}
               onClick={() => setSelected(c)}
@@ -389,7 +472,7 @@ export function CustomersPage() {
               </div>
               <div className="text-right shrink-0">
                 {c.credit_balance > 0 && (
-                  <Badge className="bg-red-100 text-red-700 border-0 text-[10px]">{fmt(c.credit_balance)}</Badge>
+                  <Badge className="bg-red-100 text-red-700 border-0 text-[10px]">Owes {fmt(c.credit_balance)}</Badge>
                 )}
                 <ChevronRight size={14} className={cn('mt-0.5 ml-auto', selected?.id === c.id ? 'text-white/50' : 'text-gray-300')} />
               </div>
