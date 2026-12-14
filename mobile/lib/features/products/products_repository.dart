@@ -169,6 +169,18 @@ Future<List<ProductVariant>> fetchProductVariants(WidgetRef ref, int productId) 
   return (res.data as List).map((e) => ProductVariant.fromJson(e as Map<String, dynamic>)).toList();
 }
 
+/// POST /products/{id}/variants/move-stock — stock the product holds itself
+/// (added before it had variants) is moved into its variants.
+Future<void> moveParentStockToVariants(
+  WidgetRef ref, {
+  required int productId,
+  required List<Map<String, num>> entries,
+}) async {
+  await ref.read(apiClientProvider).dio.post('/products/$productId/variants/move-stock', data: {
+    'allocations': [for (final e in entries) {'variant_id': e['variant_id'], 'quantity': e['qty']}],
+  });
+}
+
 /// POST /products/{id}/variants/generate — generate all attribute combinations.
 /// [attributes] is a list of {"name": "Size", "values": ["S","M","L"]} maps.
 Future<int> generateVariants(

@@ -878,6 +878,8 @@ class _VariantStockSheetState extends ConsumerState<_VariantStockSheet> {
   String? _loadError;
   bool _saving = false;
   String? _saveError;
+  // Stock added before the variants existed sits on the product itself.
+  bool _fromParent = false;
   final Map<int, TextEditingController> _controllers = {};
   final _notesController = TextEditingController();
 
@@ -925,12 +927,17 @@ class _VariantStockSheetState extends ConsumerState<_VariantStockSheet> {
       _saveError = null;
     });
     try {
-      await bulkVariantStock(
-        ref,
-        productId: widget.product.id,
-        entries: entries.cast<Map<String, int>>(),
-        notes: _notesController.text.trim(),
-      );
+      if (_fromParent) {
+        await moveParentStockToVariants(ref,
+            productId: widget.product.id, entries: entries.cast<Map<String, num>>());
+      } else {
+        await bulkVariantStock(
+          ref,
+          productId: widget.product.id,
+          entries: entries.cast<Map<String, int>>(),
+          notes: _notesController.text.trim(),
+        );
+      }
       ref.invalidate(productsProvider);
       // Re-sync so variant_meta picks up the new stock quantities for the sell screen.
       ref.read(syncControllerProvider.notifier).syncNow();
@@ -941,7 +948,7 @@ class _VariantStockSheetState extends ConsumerState<_VariantStockSheet> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() { _saving = false; _saveError = e.toString(); });
+      if (mounted) setState(() { _saving = false; _saveError = apiError(e); });
     }
   }
 
@@ -996,7 +1003,18 @@ class _VariantStockSheetState extends ConsumerState<_VariantStockSheet> {
                               _buildMatrix(attrKeys[0], attrKeys[1], opts)
                             else
                               _buildList(),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 8),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('Take it from the product\'s own stock'),
+                              subtitle: const Text(
+                                  'Use when the stock was added before the variants existed. '
+                                  'It is moved across instead of added on top.',
+                                  style: TextStyle(fontSize: 12)),
+                              value: _fromParent,
+                              onChanged: (v) => setState(() => _fromParent = v),
+                            ),
+                            const SizedBox(height: 8),
                             TextField(
                               controller: _notesController,
                               decoration: const InputDecoration(

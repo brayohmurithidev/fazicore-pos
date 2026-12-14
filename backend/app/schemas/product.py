@@ -93,6 +93,17 @@ class VariantCreate(BaseModel):
     initial_stock: Qty = 0
 
 
+class MoveStockItem(BaseModel):
+    variant_id: int
+    quantity: Qty
+
+
+class MoveStockToVariantsIn(BaseModel):
+    """Move stock the parent product holds itself into its variants."""
+    branch_id: int | None = None  # which branch's parent stock; optional when only one holds any
+    allocations: list[MoveStockItem]
+
+
 class VariantAttributeIn(BaseModel):
     name: str             # e.g. "Size"
     values: list[str]     # e.g. ["S", "M", "L", "XL"]

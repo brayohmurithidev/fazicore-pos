@@ -18,7 +18,7 @@ from app.repositories.product import ProductRepository
 from app.schemas.product import (
     ProductBulkCreate, ProductCreate, ProductOut, ProductUpdate,
     ProductUnitCreate, ProductUnitOut, ProductUnitUpdate,
-    ProductVariantOut, VariantCreate, VariantGenerateIn,
+    MoveStockToVariantsIn, ProductVariantOut, VariantCreate, VariantGenerateIn,
 )
 from app.services.inventory import InventoryService
 
@@ -634,6 +634,57 @@ async def create_variant(
     vout = ProductVariantOut.model_validate(v)
     vout.stock_quantity = sum(inv.quantity for inv in v.inventory)
     return vout
+
+
+@router.post("/{product_id}/variants/move-stock")
+async def move_parent_stock_to_variants(
+    product_id: int,
+    data: MoveStockToVariantsIn,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_active_user),
+) -> dict:
+    """Stock added to a product before it had variants sits on the parent, where
+    selling and transfers (which use the variants) can't see it. Move it across."""
+    _require_catalog_editor(current_user)
+    parent = await _get_parent_or_404(product_id, current_user.org_id, session)
+    allocs = [a for a in data.allocations if a.quantity > 0]
+    if not allocs:
+        raise HTTPException(status_code=400, detail="Enter how many to move into at least one variant")
+    variants = {v.id: v for v in (await session.execute(
+        select(Product).where(Product.parent_product_id == parent.id)
+    )).scalars()}
+    for a in allocs:
+        if a.variant_id not in variants:
+            raise HTTPException(status_code=404, detail="Variant not found on this product")
+
+    held = (await session.execute(
+        select(Inventory).where(Inventory.product_id == parent.id, Inventory.quantity > 0)
+    )).scalars().all()
+    wanted = scoped_branch(current_user, data.branch_id)
+    if wanted is not None:
+        held = [i for i in held if i.branch_id == wanted]
+    elif len(held) > 1:
+        raise HTTPException(status_code=400, detail="Several branches hold stock on this product; choose a branch")
+    if not held:
+        raise HTTPException(status_code=400, detail="This product holds no stock of its own to move")
+    source = held[0]
+    total = sum(float(a.quantity) for a in allocs)
+    if total > float(source.available_quantity) + 1e-9:
+        raise HTTPException(status_code=400, detail=f"Only {float(source.available_quantity):g} on the product itself")
+
+    left = float(source.available_quantity) - total
+    service = InventoryService(session)
+    await service.adjust(product_id=parent.id, branch_id=source.branch_id, qty_change=-total,
+                         type=TransactionType.ADJUSTMENT, performed_by=current_user.id,
+                         notes="Moved into variants")
+    for a in allocs:
+        await service.adjust(product_id=a.variant_id, branch_id=source.branch_id, qty_change=float(a.quantity),
+                             type=TransactionType.ADJUSTMENT, performed_by=current_user.id,
+                             notes=f"Moved from {parent.name}")
+    await log_action(session, current_user, "stock.moved_to_variants", "product", parent.id, parent.name,
+                     {"branch_id": source.branch_id, "total": total,
+                      "to": {variants[a.variant_id].name: float(a.quantity) for a in allocs}})
+    return {"moved": total, "left_on_product": left}
 
 
 @router.post("/{product_id}/variants/generate", response_model=list[ProductVariantOut], status_code=status.HTTP_201_CREATED)
