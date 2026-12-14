@@ -29,6 +29,13 @@ router = APIRouter(prefix="/products", tags=["products"])
 _INVENTORY_ROLES = (UserRole.ADMIN, UserRole.MANAGER, UserRole.STOCK)
 
 
+def _require_catalog_editor(user: User, *, allow_stock: bool = True) -> None:
+    """Cashiers sell; they do not add, edit or delete products."""
+    roles = _INVENTORY_ROLES if allow_stock else (UserRole.ADMIN, UserRole.MANAGER)
+    if user.role not in roles:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+
+
 def _enrich(product: Product, out: ProductOut, effective_branch: int | None) -> ProductOut:
     """Fill computed fields on ProductOut that can't be derived by model_validate alone."""
     if product.inventory:
@@ -90,6 +97,7 @@ async def create_product(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> ProductOut:
+    _require_catalog_editor(current_user)
     org = await session.get(Organization, current_user.org_id)
     if org and org.max_products is not None:
         active_count = await session.scalar(
@@ -236,6 +244,7 @@ async def update_product(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> ProductOut:
+    _require_catalog_editor(current_user)
     repo = ProductRepository(session)
     product = await repo.get(product_id)
     if not product or product.org_id != current_user.org_id:
@@ -273,6 +282,7 @@ async def delete_product(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_active_user),
 ) -> None:
+    _require_catalog_editor(current_user, allow_stock=False)
     repo = ProductRepository(session)
     product = await repo.get(product_id)
     if not product or product.org_id != current_user.org_id:
@@ -308,6 +318,7 @@ async def adjust_price(
     current_user: User = Depends(get_current_active_user),
 ) -> ProductOut:
     from app.models.price_history import PriceHistory
+    _require_catalog_editor(current_user)
     repo = ProductRepository(session)
     product = await repo.get(product_id)
     if not product or product.org_id != current_user.org_id:
