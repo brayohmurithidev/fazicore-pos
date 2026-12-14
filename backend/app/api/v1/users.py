@@ -6,7 +6,7 @@ from app.core.audit import diff, log_action
 from app.core.database import get_session
 from app.core.branch_scope import limit_error, scoped_branch, seat_count
 from app.core.deps import get_current_active_user, require_roles
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.models.branch import Branch
 from app.models.organization import Organization
 from app.models.user import User, UserRole
@@ -81,6 +81,14 @@ async def update_me(
 ) -> UserOut:
     repo = UserRepository(session)
     update_dict = data.model_dump(exclude_unset=True)
+    current_pin = update_dict.pop("current_pin", None)
+    if update_dict.get("pin") is not None:
+        from app.services import pin_security
+        await pin_security.assert_not_locked(current_user.id)
+        if not current_pin or not verify_password(current_pin, current_user.pin_hash):
+            left = await pin_security.record_failure(session, current_user, current_user.id, current_user.org_id)
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Your current PIN is not right. " + pin_security.wrong_pin_detail(left))
+        await pin_security.clear_failures(current_user.id)
     # Bringing someone back (or moving them to an open branch) takes a plan slot again.
     if "is_active" in update_dict or "branch_id" in update_dict:
         new_active = update_dict.get("is_active", user.is_active)

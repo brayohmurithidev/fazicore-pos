@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token, create_refresh_token, decode_token
 from app.models.user import User
+from app.services import pin_security
 from app.repositories.organization import OrganizationRepository
 from app.repositories.user import UserRepository
 from jose import JWTError
@@ -34,12 +35,16 @@ class AuthService:
                 detail="Invalid organization",
             )
 
+        await pin_security.assert_not_locked(user_id)
         user = await self.user_repo.authenticate(user_id, pin)
         if not user:
+            known = await self.user_repo.get(user_id)
+            left = await pin_security.record_failure(self.session, known, user_id, org.id)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid user ID or PIN",
+                detail=pin_security.wrong_pin_detail(left),
             )
+        await pin_security.clear_failures(user_id)
 
         if user.org_id != org.id:
             raise HTTPException(
@@ -61,9 +66,13 @@ class AuthService:
         org = await self.org_repo.get_by_slug(org_slug)
         if not org or not org.is_active:
             return False, None
+        await pin_security.assert_not_locked(user_id)
         user = await self.user_repo.authenticate(user_id, pin)
         if not user or user.org_id != org.id or user.branch_closed:
+            known = await self.user_repo.get(user_id)
+            await pin_security.record_failure(self.session, known if known and known.org_id == org.id else None, user_id, org.id)
             return False, None
+        await pin_security.clear_failures(user_id)
         return True, user
 
     async def refresh(self, refresh_token: str) -> str:

@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
-from app.schemas.auth import PinLoginRequest, RefreshRequest, TokenResponse, VerifyPinRequest
+from app.core.redis import get_redis
+from app.schemas.auth import PinLoginRequest, PinResetConfirm, PinResetRequest, RefreshRequest, TokenResponse, VerifyPinRequest
+from app.services import pin_security
 from app.schemas.user import UserOut
 from app.services.auth import AuthService
 
@@ -57,3 +59,21 @@ async def refresh_token(
     service = AuthService(session)
     access_token = await service.refresh(body.refresh_token)
     return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.post("/pin-reset/request")
+async def pin_reset_request(body: PinResetRequest, session: AsyncSession = Depends(get_session)) -> dict:
+    """Admin only: texts a 6-digit code to the business phone on file."""
+    try:
+        return await pin_security.request_reset(session, await get_redis(), body.org_slug, body.user_id)
+    except pin_security.ResetError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+
+
+@router.post("/pin-reset/confirm")
+async def pin_reset_confirm(body: PinResetConfirm, session: AsyncSession = Depends(get_session)) -> dict:
+    try:
+        await pin_security.confirm_reset(session, await get_redis(), body.org_slug, body.user_id, body.code, body.new_pin)
+    except pin_security.ResetError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+    return {"ok": True}

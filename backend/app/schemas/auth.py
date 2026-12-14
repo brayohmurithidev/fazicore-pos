@@ -24,3 +24,15 @@ class VerifyPinRequest(BaseModel):
     org_slug: str
     user_id: int
     pin: str
+
+
+class PinResetRequest(BaseModel):
+    org_slug: str
+    user_id: int
+
+
+class PinResetConfirm(BaseModel):
+    org_slug: str
+    user_id: int
+    code: str
+    new_pin: str
