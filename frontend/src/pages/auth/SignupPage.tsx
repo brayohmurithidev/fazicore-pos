@@ -18,6 +18,7 @@ const TYPES: { value: BusinessType; label: string }[] = [
   { value: 'retail', label: 'Retail store' },
   { value: 'wholesale', label: 'Wholesale' },
   { value: 'boutique', label: 'Boutique / clothes' },
+  { value: 'electronics', label: 'Electronics / computers' },
   { value: 'bar', label: 'Bar / liquor' },
 ]
 

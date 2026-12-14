@@ -20,6 +20,7 @@ const _types = <(String, String)>[
   ('retail', 'Retail store'),
   ('wholesale', 'Wholesale'),
   ('boutique', 'Boutique / clothes'),
+  ('electronics', 'Electronics / computers'),
   ('bar', 'Bar / liquor'),
 ];
 

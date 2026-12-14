@@ -2476,7 +2476,7 @@ export function usePaystackMobileMoneyStatus(reference: string | null, enabled: 
 
 export type BusinessType =
   | 'shop' | 'minimart' | 'supermarket' | 'grocery' | 'retail'
-  | 'wholesale' | 'boutique' | 'bar' | 'restaurant' | 'other'
+  | 'wholesale' | 'boutique' | 'electronics' | 'bar' | 'restaurant' | 'other'
 
 export interface SignupResult extends TokenResponse {
   org_slug: string
