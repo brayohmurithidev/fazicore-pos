@@ -614,9 +614,29 @@ export function useImportProducts() {
       const byParent = new Map<string, ImportRow[]>()
       for (const k of orphanKids) byParent.set(key(k.variant_of as string), [...(byParent.get(key(k.variant_of as string)) ?? []), k])
       for (const [pk, list] of byParent) {
-        const parent = existing.find((p) => key(p.name) === pk && !p.is_variant)
-        if (!parent) { for (const k of list) skipped.push({ ref: k.ref, label: k.name, reason: `No product called "${k.variant_of}"` }); continue }
-        await attach(parent, list)
+        let parent = existing.find((p) => key(p.name) === pk && !p.is_variant)
+        if (!parent) {
+          // Parent is neither in the shop nor in the file: create it from the first option so the file still imports.
+          const f = list[0]
+          const pname = (f.variant_of as string).trim()
+          try {
+            if (isLocalMode) {
+              const p = await localCreateProduct({
+                name: pname, price: f.price, cost: f.cost ?? null, sku: null, barcode: null,
+                unit: f.unit ?? 'piece', categoryId: f.category_id ?? null, categoryName: f.category_name ?? null,
+                stockQuantity: 0, minStock: f.min_stock, vatRate: f.vat_rate, trackInventory: true,
+              })
+              parent = { id: p.id, name: pname } as ApiProduct
+            } else {
+              parent = await api.post('/products/', {
+                name: pname, price: f.price, category_id: f.category_id ?? null, cost: f.cost ?? null,
+                unit: f.unit ?? 'piece', vat_rate: f.vat_rate, min_stock: f.min_stock, initial_stock: 0,
+              }).then((x) => x.data as ApiProduct)
+            }
+            created++
+          } catch (e) { for (const k of list) skipped.push({ ref: k.ref, label: k.name, reason: `Could not create "${pname}": ${errText(e)}` }); continue }
+        }
+        await attach(parent as ApiProduct, list)
       }
       return { created, variants: variantCount, skipped }
     },

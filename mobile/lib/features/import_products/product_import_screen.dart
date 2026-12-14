@@ -41,6 +41,13 @@ class _Row {
     required this.units,
     required this.variantOf,
   });
+
+  /// A parent product made from a variant row whose parent was not in the file.
+  _Row copyAsParent() => _Row(
+        line: line, name: variantOf, price: price, description: '', sku: '', barcode: '',
+        category: category, cost: cost, unit: unit, vat: vat, minStock: minStock, stock: 0,
+        units: const [], variantOf: '',
+      );
 }
 
 /// Small CSV reader: quoted fields, doubled quotes, commas and line breaks inside quotes.
@@ -273,12 +280,20 @@ class _ProductImportScreenState extends ConsumerState<ProductImportScreen> {
         final existing = await ref.read(productsProvider.future);
         final byName = {for (final p in existing) _key(p.name): p.id};
         for (final k in orphans) {
-          final id = byName[_key(k.variantOf)];
+          var id = byName[_key(k.variantOf)];
           if (id == null) {
-            skipped.add('${k.name}: no product called "${k.variantOf}"');
-          } else {
-            await attach(id, k.variantOf, [k]);
+            // The parent is not in the shop or the file: create it from the first option so the file still imports.
+            try {
+              final res = await api.post('/products/', data: body(k.copyAsParent(), 0));
+              id = res.data['id'] as int;
+              byName[_key(k.variantOf)] = id;
+              created++;
+            } catch (e) {
+              skipped.add('${k.name}: could not create "${k.variantOf}": ${apiError(e)}');
+              continue;
+            }
           }
+          await attach(id, k.variantOf, [k]);
         }
       }
     } catch (e) {
