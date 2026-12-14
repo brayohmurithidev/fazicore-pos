@@ -149,13 +149,18 @@ class SuppliersScreen extends ConsumerWidget {
   }
 
   void _openForm(BuildContext context, WidgetRef ref, Supplier? existing) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _SupplierForm(existing: existing, ref: ref),
-    );
+    showSupplierForm(context, ref, existing: existing);
   }
+}
+
+/// The add / edit supplier sheet. Returns the saved supplier's name, or null if closed.
+Future<String?> showSupplierForm(BuildContext context, WidgetRef ref, {Supplier? existing}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => _SupplierForm(existing: existing, ref: ref),
+  );
 }
 
 class _SupplierForm extends StatefulWidget {
@@ -213,7 +218,7 @@ class _SupplierFormState extends State<_SupplierForm> {
         });
       }
       widget.ref.invalidate(suppliersProvider);
-      if (mounted) Navigator.pop(context);
+      if (mounted) Navigator.pop(context, _name.text.trim());
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiError(e))));
