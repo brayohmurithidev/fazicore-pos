@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/format.dart';
 import '../../core/qty.dart';
 import '../../core/theme.dart';
+import '../auth/permissions.dart';
 import '../promotions/promotion.dart';
 import 'cart_controller.dart';
 import 'catalog_providers.dart';
@@ -18,6 +19,28 @@ Future<void> showCartSheet(BuildContext context) {
     showDragHandle: true,
     builder: (_) => const _CartSheet(),
   );
+}
+
+/// Asks for a discount %, honouring the owner's permissions: no discounts if switched off, and
+/// cashiers need a manager PIN above [kCashierDiscountLimit]%.
+Future<void> _applyPercent(
+    BuildContext context, WidgetRef ref, String title, num current, void Function(num) apply) async {
+  final caps = ref.read(capsProvider);
+  if (!caps.canDiscount) {
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You do not have permission to give discounts. Ask a manager.')));
+    return;
+  }
+  final v = await askPercent(context, title, current);
+  if (v == null) return;
+  final limit = caps.discountLimit;
+  if (limit != null && v > limit && v != current) {
+    if (!context.mounted) return;
+    final ok = await requestManagerApproval(
+        context, ref, 'A discount of ${v % 1 == 0 ? v.toInt() : v}% is above the $limit% cashiers can give.');
+    if (!ok) return;
+  }
+  apply(v);
 }
 
 /// Prompt for a 0–100 percentage. Returns the value (0 clears), or null if dismissed.
@@ -123,8 +146,7 @@ class _CartSheet extends ConsumerWidget {
             // Cart discount row (tappable).
             InkWell(
               onTap: () async {
-                final v = await askPercent(context, 'Cart discount', cart.cartDiscountPct);
-                if (v != null) notifier.setCartDiscount(v);
+                await _applyPercent(context, ref, 'Cart discount', cart.cartDiscountPct, notifier.setCartDiscount);
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -262,8 +284,8 @@ class _LineRow extends ConsumerWidget {
               label: Text(discounted ? 'Item discount: ${_pct(line.discountPct)}% off' : 'Add item discount',
                   style: const TextStyle(fontSize: 12)),
               onPressed: () async {
-                final v = await askPercent(context, line.product.name, line.discountPct);
-                if (v != null) notifier.setItemDiscount(line.key, v);
+                await _applyPercent(context, ref, line.product.name, line.discountPct,
+                    (v) => notifier.setItemDiscount(line.key, v));
               },
             ),
           ),

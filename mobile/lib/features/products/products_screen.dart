@@ -8,6 +8,7 @@ import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
+import '../auth/permissions.dart';
 import '../manage/plan_provider.dart';
 import '../sync/sync_engine.dart';
 import 'product_form_screen.dart';
@@ -192,7 +193,7 @@ class _ProductTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).user;
-    final canManageInventory = user?.canManageInventory ?? false;
+    final canManageInventory = ref.watch(capsProvider).canManageInventory;
     final canManageProducts = user?.canManageProducts ?? false;
     final hasAnyAction = canManageInventory || canManageProducts;
 
