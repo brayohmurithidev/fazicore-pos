@@ -1963,7 +1963,7 @@ export function useCreateExpenditure() {
       isLocalMode
         ? localCreateExpense(data.category, data.amount, data.description ?? null, data.date, Number(useAuthStore.getState().user?.id ?? 0) || null, data.from_till ?? false)
         : orQueue('expense.create', data, () => api.post('/expenditures/', data).then((r) => r.data)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['expenditures'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['expenditures'] }); qc.invalidateQueries({ queryKey: ['expenditures-summary'] }); qc.invalidateQueries({ queryKey: ['report-shift'] }) },
   })
 }
 
@@ -1972,7 +1972,7 @@ export function useUpdateExpenditure() {
   return useMutation({
     mutationFn: ({ id, ...data }: { id: number; category?: string; amount?: number; description?: string; date?: string; branch_id?: number; from_till?: boolean }) =>
       isLocalMode ? localUpdateExpense(id, data) : api.patch(`/expenditures/${id}`, data).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['expenditures'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['expenditures'] }); qc.invalidateQueries({ queryKey: ['expenditures-summary'] }); qc.invalidateQueries({ queryKey: ['report-shift'] }) },
   })
 }
 
@@ -1980,7 +1980,7 @@ export function useDeleteExpenditure() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: number) => { if (isLocalMode) await localDeleteExpense(id); else await api.delete(`/expenditures/${id}`) },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['expenditures'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['expenditures'] }); qc.invalidateQueries({ queryKey: ['expenditures-summary'] }); qc.invalidateQueries({ queryKey: ['report-shift'] }) },
   })
 }
 

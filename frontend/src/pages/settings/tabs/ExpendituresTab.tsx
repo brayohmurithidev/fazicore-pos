@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Plus, Pencil, Trash2, Loader2, X, TrendingDown, Wallet, Tag } from 'lucide-react'
+import { Plus, Pencil, Trash2, Loader2, X, TrendingDown, Wallet, Tag, Search, Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
-  useExpenditures, useExpenditureSummary,
+  useExpenditures,
   useCreateExpenditure, useUpdateExpenditure, useDeleteExpenditure,
   useBranches,
 } from '@/lib/queries'
@@ -37,15 +37,57 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 const fmt = (n: number) => `KES ${n.toLocaleString('en-KE', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
 
+// Local-day dates (toISOString is UTC, which shifts the day in Nairobi after 9pm / before 3am)
+const isoLocal = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
 function todayISO() {
-  return new Date().toISOString().slice(0, 10)
+  return isoLocal(new Date())
 }
 
 function thisMonthRange() {
   const now = new Date()
-  const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-  const to = todayISO()
-  return { from, to }
+  return { from: isoLocal(new Date(now.getFullYear(), now.getMonth(), 1)), to: todayISO() }
+}
+
+type RangeKey = 'today' | 'week' | 'month' | 'last' | 'all' | 'custom'
+const RANGES: { key: Exclude<RangeKey, 'custom'>; label: string }[] = [
+  { key: 'today', label: 'Today' },
+  { key: 'week', label: 'This week' },
+  { key: 'month', label: 'This month' },
+  { key: 'last', label: 'Last month' },
+  { key: 'all', label: 'All time' },
+]
+
+function rangeFor(key: Exclude<RangeKey, 'custom'>): { from: string; to: string } {
+  const now = new Date()
+  if (key === 'today') return { from: todayISO(), to: todayISO() }
+  if (key === 'week') {
+    const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+    return { from: isoLocal(d), to: todayISO() }
+  }
+  if (key === 'last') {
+    return { from: isoLocal(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: isoLocal(new Date(now.getFullYear(), now.getMonth(), 0)) }
+  }
+  if (key === 'all') return { from: '', to: '' }
+  return thisMonthRange()
+}
+
+function prettyDate(iso: string) {
+  const d = new Date(iso + 'T00:00:00')
+  return isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function downloadCsv(rows: ApiExpenditure[]) {
+  const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
+  const lines = [['Date', 'Category', 'Description', 'Amount', 'Paid from till'].join(',')]
+  for (const r of rows) lines.push([r.date, r.category, r.description ?? '', r.amount, r.from_till ? 'Yes' : 'No'].map(esc).join(','))
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `expenses-${todayISO()}.csv`
+  a.click()
+  URL.revokeObjectURL(a.href)
 }
 
 function ExpenditureModal({
@@ -107,37 +149,50 @@ function ExpenditureModal({
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 mt-1">
           <div>
-            <Label className="text-xs text-gray-500 mb-1.5 block">Category</Label>
-            <Select value={form.category} onValueChange={(v) => set('category', v ?? '')}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {CATEGORIES.map((c) => (
-                  <SelectItem key={c} value={c} className="capitalize">{c}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label className="text-xs text-gray-500 mb-1.5 block">What was it for?</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => set('category', c)}
+                  className={cn(
+                    'px-3 py-1.5 rounded-full text-xs font-semibold capitalize border transition-colors',
+                    form.category === c ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400',
+                  )}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
           </div>
           <div>
             <Label className="text-xs text-gray-500 mb-1.5 block">Amount (KES) *</Label>
             <Input
               type="number"
+              inputMode="decimal"
               min="0"
               step="0.01"
-              placeholder="0.00"
+              autoFocus
+              className="text-lg font-semibold h-11"
+              placeholder="0"
               value={form.amount}
               onChange={(e) => set('amount', e.target.value)}
             />
           </div>
           <div>
             <Label className="text-xs text-gray-500 mb-1.5 block">Date *</Label>
-            <Input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} />
+            <div className="flex gap-2 items-center">
+              <Input type="date" max={todayISO()} value={form.date} onChange={(e) => set('date', e.target.value)} />
+              <button type="button" onClick={() => set('date', todayISO())} className="text-xs font-semibold text-gray-600 border border-gray-200 rounded-lg px-3 h-9 hover:bg-gray-50 shrink-0">Today</button>
+            </div>
           </div>
           <div>
             <Label className="text-xs text-gray-500 mb-1.5 block">Description</Label>
-            <Input placeholder="Optional notes" value={form.description} onChange={(e) => set('description', e.target.value)} />
+            <Input placeholder="e.g. Shop rent for December, paid to landlord" value={form.description} onChange={(e) => set('description', e.target.value)} />
           </div>
           <label className="flex items-start gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm cursor-pointer">
-            <input type="checkbox" className="mt-0.5" checked={fromTill} onChange={(e) => setFromTill(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 h-4 w-4" checked={fromTill} onChange={(e) => setFromTill(e.target.checked)} />
             <span>
               <span className="font-medium text-gray-800">Paid from the till cash</span>
               <span className="block text-xs text-gray-500">Tick this when the money came out of the cash drawer. It lowers the cash expected when you close the till.</span>
@@ -181,7 +236,9 @@ export function ExpendituresTab() {
   const { from: defaultFrom, to: defaultTo } = thisMonthRange()
   const [dateFrom, setDateFrom] = useState(defaultFrom)
   const [dateTo, setDateTo] = useState(defaultTo)
+  const [rangeKey, setRangeKey] = useState<RangeKey>('month')
   const [categoryFilter, setCategoryFilter] = useState('')
+  const [search, setSearch] = useState('')
   const [modal, setModal] = useState<'create' | ApiExpenditure | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ApiExpenditure | null>(null)
 
@@ -191,8 +248,7 @@ export function ExpendituresTab() {
     category: categoryFilter || undefined,
   }
 
-  const { data: expenditures = [], isLoading } = useExpenditures(params)
-  const { data: summary } = useExpenditureSummary({ date_from: dateFrom || undefined, date_to: dateTo || undefined })
+  const { data: allRows = [], isLoading } = useExpenditures(params)
   const deleteMutation = useDeleteExpenditure()
 
   if (!hasExpenditure) {
@@ -209,9 +265,27 @@ export function ExpendituresTab() {
     }
   }
 
-  const topCategory = summary
-    ? Object.entries(summary.by_category).sort((a, b) => b[1] - a[1])[0]
-    : null
+  // Search is applied here; the cards, table and breakdown all come from the same list so they always agree
+  const q = search.trim().toLowerCase()
+  const expenditures = (q
+    ? allRows.filter((x) => x.category.toLowerCase().includes(q) || (x.description ?? '').toLowerCase().includes(q) || String(x.amount).includes(q))
+    : allRows
+  ).slice().sort((a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1))
+  const byCategory: Record<string, number> = {}
+  let total = 0
+  let tillTotal = 0
+  for (const x of expenditures) {
+    total += x.amount
+    byCategory[x.category] = (byCategory[x.category] ?? 0) + x.amount
+    if (x.from_till) tillTotal += x.amount
+  }
+  const summary = { total, by_category: byCategory }
+  const topCategory = Object.entries(byCategory).sort((a, b) => b[1] - a[1])[0] ?? null
+
+  function pickRange(key: Exclude<RangeKey, 'custom'>) {
+    const r = rangeFor(key)
+    setRangeKey(key); setDateFrom(r.from); setDateTo(r.to)
+  }
 
   return (
     <div className="p-4 sm:p-6">
@@ -234,13 +308,13 @@ export function ExpendituresTab() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
         <SummaryCard
           label="Total this period"
-          value={summary ? fmt(summary.total) : '—'}
+          value={fmt(summary.total)}
           icon={Wallet}
           accent="#6366F1"
         />
         <SummaryCard
-          label="No. of entries"
-          value={String(expenditures.length)}
+          label={`${expenditures.length} ${expenditures.length === 1 ? 'entry' : 'entries'}`}
+          value={tillTotal > 0 ? `${fmt(tillTotal)} from till` : 'None from till'}
           icon={TrendingDown}
           accent="#EF4444"
         />
@@ -254,38 +328,65 @@ export function ExpendituresTab() {
       </div>
 
       {/* Filters */}
+      <div className="flex flex-wrap items-center gap-1.5 mb-2">
+        {RANGES.map((r) => (
+          <button
+            key={r.key}
+            onClick={() => pickRange(r.key)}
+            className={cn(
+              'px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
+              rangeKey === r.key ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400',
+            )}
+          >
+            {r.label}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap gap-2 mb-4">
         <input
           type="date"
           value={dateFrom}
-          onChange={(e) => setDateFrom(e.target.value)}
+          max={dateTo || undefined}
+          onChange={(e) => { setDateFrom(e.target.value); setRangeKey('custom') }}
           className="text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300"
         />
         <input
           type="date"
           value={dateTo}
-          onChange={(e) => setDateTo(e.target.value)}
+          min={dateFrom || undefined}
+          onChange={(e) => { setDateTo(e.target.value); setRangeKey('custom') }}
           className="text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300"
         />
-        <Select value={categoryFilter} onValueChange={(v) => setCategoryFilter(v ?? '')}>
-          <SelectTrigger className="w-40 text-sm h-9">
-            <SelectValue placeholder="All categories" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="">All categories</SelectItem>
-            {CATEGORIES.map((c) => <SelectItem key={c} value={c} className="capitalize">{c}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        {(categoryFilter || dateFrom !== defaultFrom || dateTo !== defaultTo) && (
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white capitalize focus:outline-none focus:ring-2 focus:ring-gray-300"
+        >
+          <option value="">All categories</option>
+          {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <div className="relative flex-1 min-w-[160px]">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search notes or amount"
+            className="w-full text-sm border border-gray-200 rounded-lg pl-8 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300"
+          />
+        </div>
+        {(categoryFilter || search || rangeKey !== 'month') && (
           <Button
             variant="outline"
             size="sm"
-            onClick={() => { setCategoryFilter(''); setDateFrom(defaultFrom); setDateTo(defaultTo) }}
-            className="flex items-center gap-1 text-gray-500"
+            onClick={() => { setCategoryFilter(''); setSearch(''); pickRange('month') }}
+            className="flex items-center gap-1 text-gray-500 h-9"
           >
             <X size={13} /> Reset
           </Button>
         )}
+        <Button variant="outline" size="sm" className="h-9 flex items-center gap-1" disabled={expenditures.length === 0} onClick={() => downloadCsv(expenditures)}>
+          <Download size={13} /> Export
+        </Button>
       </div>
 
       {/* Table */}
@@ -317,14 +418,18 @@ export function ExpendituresTab() {
             </thead>
             <tbody className="divide-y divide-gray-100">
               {expenditures.map((exp) => (
-                <tr key={exp.id} className="hover:bg-gray-50 transition-colors">
-                  <td className="px-4 py-3 text-gray-500 tabular-nums whitespace-nowrap">{exp.date}</td>
+                <tr key={exp.id} className="group hover:bg-gray-50 transition-colors">
+                  <td className="px-4 py-3 text-gray-500 tabular-nums whitespace-nowrap">{prettyDate(exp.date)}</td>
                   <td className="px-4 py-3">
                     <span className={cn('text-xs font-semibold px-2 py-0.5 rounded-full capitalize', CATEGORY_COLORS[exp.category] ?? CATEGORY_COLORS.other)}>
                       {exp.category}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-gray-600 max-w-xs truncate">{exp.description ?? <span className="text-gray-300">—</span>}</td>
+                  <td className="px-4 py-3 text-gray-600 max-w-xs">
+                    <div className="truncate">{exp.description ?? <span className="text-gray-300">—</span>}</div>
+                    {exp.from_till && <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full mt-0.5"><Wallet size={10} />Paid from till</span>}
+                    {exp.id < 0 && <span className="ml-1 text-[10px] font-semibold text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full">Not sent yet</span>}
+                  </td>
                   <td className="px-4 py-3 text-right font-semibold text-gray-900 tabular-nums">{fmt(exp.amount)}</td>
                   {isAdmin && (
                     <td className="px-4 py-3">
@@ -342,16 +447,18 @@ export function ExpendituresTab() {
                           </button>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 justify-end">
+                        <div className="flex items-center gap-1 justify-end opacity-50 group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() => setModal(exp)}
+                            title="Edit"
                             className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
                           >
                             <Pencil size={13} />
                           </button>
                           <button
                             onClick={() => setDeleteTarget(exp)}
-                            className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg"
+                            title="Delete"
+                            className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg"
                           >
                             <Trash2 size={13} />
                           </button>
@@ -365,7 +472,7 @@ export function ExpendituresTab() {
             <tfoot className="border-t border-gray-200 bg-gray-50">
               <tr>
                 <td colSpan={isAdmin ? 3 : 3} className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Total</td>
-                <td className="px-4 py-3 text-right font-bold text-gray-900 tabular-nums">{fmt(summary?.total ?? 0)}</td>
+                <td className="px-4 py-3 text-right font-bold text-gray-900 tabular-nums">{fmt(summary.total)}</td>
                 {isAdmin && <td />}
               </tr>
             </tfoot>
@@ -374,7 +481,7 @@ export function ExpendituresTab() {
       </div>
 
       {/* Category breakdown */}
-      {summary && Object.keys(summary.by_category).length > 0 && (
+      {Object.keys(summary.by_category).length > 0 && (
         <div className="mt-5 bg-white rounded-xl border border-gray-200 p-5">
           <h3 className="text-sm font-semibold text-gray-900 mb-4">Breakdown by Category</h3>
           <div className="space-y-3">
