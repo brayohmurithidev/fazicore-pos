@@ -41,6 +41,7 @@ import {
 } from '@/lib/queries'
 import { usePlanLimits, atPlanLimit } from '@/hooks/usePlanLimits'
 import { useAuthStore } from '@/stores/auth'
+import { useCan } from '@/lib/can'
 import { useSettingsStore } from '@/stores/settings'
 import { toast } from '@/lib/toast'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
@@ -337,6 +338,8 @@ function ProductFormModal({ open, onClose, initial, categories, allProducts, isP
   onSelectExisting: (product: ApiProduct) => void
   branches?: { id: number; name: string }[]; defaultBranchId?: number
 }) {
+  const can = useCan()
+  const pricesLocked = !!initial && !can('edit_prices')
   const [form, setForm] = useState(BLANK_FORM)
   const [stockBranch, setStockBranch] = useState<number | undefined>(defaultBranchId)
   const [creatingCat, setCreatingCat] = useState(false)
@@ -527,11 +530,12 @@ function ProductFormModal({ open, onClose, initial, categories, allProducts, isP
           </div>
           <div>
             <Label className="mb-1.5 block text-xs text-gray-500">Selling Price (KES) *</Label>
-            <Input value={form.price} onChange={(e) => set('price', e.target.value)} type="number" placeholder="0.00" />
+            <Input value={form.price} onChange={(e) => set('price', e.target.value)} type="number" placeholder="0.00" disabled={pricesLocked} />
           </div>
           <div>
             <Label className="mb-1.5 block text-xs text-gray-500">Cost Price (KES)</Label>
-            <Input value={form.cost} onChange={(e) => set('cost', e.target.value)} type="number" placeholder="0.00" />
+            <Input value={form.cost} onChange={(e) => set('cost', e.target.value)} type="number" placeholder="0.00" disabled={pricesLocked} />
+            {pricesLocked && <p className="mt-1 text-[11px] text-gray-400">Changing prices is turned off for your role.</p>}
           </div>
           <div>
             <Label className="mb-1.5 block text-xs text-gray-500">SKU</Label>

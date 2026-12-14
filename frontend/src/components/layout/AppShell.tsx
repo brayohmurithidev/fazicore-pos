@@ -13,6 +13,7 @@ import { NotificationBell } from '@/components/shared/NotificationBell'
 import { OutboxStatus } from '@/components/shared/OutboxStatus'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
+import { useCan } from '@/lib/can'
 import { isLocalMode } from '@/lib/local-mode'
 import { useThemeStore } from '@/stores/theme'
 import { useBranchStore, useSeesAllBranches } from '@/stores/branch'
@@ -100,6 +101,7 @@ export function AppShell() {
   const switchableBranches = liveBranches.filter((b) => b.is_active !== false)
   const { data: dashData } = useDashboard()
   const { data: orgInfo } = useOrgInfo()
+  const can = useCan()
   const seedFromOrg = useSettingsStore((s) => s.seedFromOrg)
   const syncProfile = useSettingsStore((s) => s.syncProfile)
   const shopName = useSettingsStore((s) => s.settings.businessName)
@@ -146,6 +148,9 @@ export function AppShell() {
 
   const allowedNav = NAV.filter((n) => {
     if (!n.roles.includes(user.role)) return false
+    // The owner can switch these off per role (Settings > Permissions).
+    if (user.role === 'manager' && (n.id === 'dashboard' || n.id === 'reports') && !can('view_reports')) return false
+    if (n.id === 'pos' && !can('process_sales')) return false
     if (n.id === 'customers' && featureFlags.credit_system === false) return false
     if (n.id === 'reports' && featureFlags.advanced_reports === false) return false
     return true
