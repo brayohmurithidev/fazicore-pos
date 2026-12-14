@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/env.dart';
 import '../../core/theme.dart';
@@ -38,6 +39,28 @@ class HelpScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.storefront_outlined),
+                  title: const Text('Fazistore web platform'),
+                  subtitle: const Text('fazistore.fazilabs.com'),
+                  trailing: const Icon(Icons.open_in_new, size: 18),
+                  onTap: () => _open(context, 'https://fazistore.fazilabs.com'),
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.public),
+                  title: const Text('Fazilabs'),
+                  subtitle: const Text('fazilabs.com'),
+                  trailing: const Icon(Icons.open_in_new, size: 18),
+                  onTap: () => _open(context, 'https://fazilabs.com'),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 20),
           const Text('Tips', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.grey)),
           const SizedBox(height: 8),
@@ -69,6 +92,13 @@ class HelpScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _open(BuildContext context, String url) async {
+    final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open the link')));
+    }
   }
 
   void _copy(BuildContext context, String text) {

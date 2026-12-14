@@ -629,6 +629,49 @@ function BackupSection() {
   )
 }
 
+const HELP_LINKS = [
+  { label: 'Fazistore web platform', url: 'https://fazistore.fazilabs.com' },
+  { label: 'Fazilabs', url: 'https://fazilabs.com' },
+]
+
+async function openLink(url: string) {
+  try {
+    if ('__TAURI_INTERNALS__' in window) {
+      const { open } = await import('@tauri-apps/plugin-shell')
+      await open(url)
+    } else {
+      window.open(url, '_blank', 'noopener')
+    }
+  } catch {
+    toast.error('Could not open the link. Check your internet connection.')
+  }
+}
+
+function HelpSection() {
+  return (
+    <Section title="Help & Support">
+      <div className="space-y-2 text-sm">
+        {HELP_LINKS.map((l) => (
+          <div key={l.url} className="flex items-center justify-between">
+            <span className="text-gray-600">{l.label}</span>
+            <button type="button" onClick={() => openLink(l.url)} className="text-amber-600 hover:underline">
+              {l.url.replace('https://', '')}
+            </button>
+          </div>
+        ))}
+        <div className="flex items-center justify-between">
+          <span className="text-gray-600">Email</span>
+          <span className="text-gray-900">support@fazilabs.com</span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-gray-600">Call or WhatsApp</span>
+          <span className="text-gray-900">+254 786 839 604</span>
+        </div>
+      </div>
+    </Section>
+  )
+}
+
 function AppearanceSection() {
   const chrome = useThemeStore((s) => s.chrome)
   const setChrome = useThemeStore((s) => s.setChrome)
@@ -790,6 +833,7 @@ function GeneralTab() {
         {!isLocalMode && <TillBranchSection />}
         <AppearanceSection />
         {isTauri && <BackupSection />}
+        <HelpSection />
       </Group>
     </div>
   )
