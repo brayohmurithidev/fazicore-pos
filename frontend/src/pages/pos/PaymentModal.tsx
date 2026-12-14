@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/api-error'
 import { useState, useEffect, useRef } from 'react'
 import {
   Phone, CheckCircle2, XCircle, Wifi, Search, RefreshCw, Banknote,
@@ -116,7 +117,7 @@ function StkFlow({
       setStage('waiting')
     } catch (e: unknown) {
       const err = e as { response?: { data?: { detail?: string } } }
-      setErrMsg(err?.response?.data?.detail ?? 'Could not send STK push. Check M-Pesa settings.')
+      setErrMsg(apiErrorText(err, 'Could not send STK push. Check M-Pesa settings.'))
     }
   }
 
