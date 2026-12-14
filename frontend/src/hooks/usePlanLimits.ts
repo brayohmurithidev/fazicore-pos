@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useOrgInfo } from '@/lib/queries'
 import { usePlanStore } from '@/stores/plan'
+import { isLocalMode } from '@/lib/local-mode'
 
 /**
  * Effective plan limits that work online AND offline.
@@ -21,6 +22,8 @@ export function usePlanLimits() {
     if (orgInfo) setFromOrg(orgInfo)
   }, [orgInfo, setFromOrg])
 
+  // The offline edition is licensed per machine, with no plan limits.
+  if (isLocalMode) return { maxBranches: null, maxUsers: null, maxProducts: null }
   if (orgInfo) {
     return {
       maxBranches: orgInfo.max_branches,
