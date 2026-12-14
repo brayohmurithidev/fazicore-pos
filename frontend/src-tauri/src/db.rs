@@ -919,7 +919,7 @@ pub fn get_local_sales_report(
         .collect::<SqlResult<_>>()?;
 
     let mut daily_stmt = conn.prepare(
-        "SELECT substr(created_at,1,10) as day, SUM(total), COUNT(*)
+        "SELECT date(created_at, 'localtime') as day, SUM(total), COUNT(*)
          FROM local_orders WHERE created_at >= ?1 AND created_at <= ?2 AND id NOT IN (SELECT order_id FROM local_voids)
          GROUP BY day ORDER BY day",
     )?;

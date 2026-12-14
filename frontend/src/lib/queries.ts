@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { isLocalMode } from '@/lib/local-mode'
+import { dayOf as localDayOf } from '@/lib/localReports'
 import { useActiveBranchId } from '@/stores/branch'
 import { licenceBusiness } from '@/lib/licence'
 import * as LR from '@/lib/localReports'
@@ -756,7 +757,7 @@ export function useOrders(filters: OrderFilters | number = {}) {
         const voids = new Map(await localGetVoids())
         const local = (await localGetOrders(params.limit, 0, params.date_from, params.date_to)).map((o) => localOrderToApi(o, voids))
         const q = params.search?.trim().toLowerCase()
-        const day = (o: ApiOrder) => o.created_at.slice(0, 10)
+        const day = (o: ApiOrder) => localDayOf(o.created_at)
         const fromCache = saved.filter((o) =>
           (!params.date_from || day(o) >= params.date_from) &&
           (!params.date_to || day(o) <= params.date_to) &&
