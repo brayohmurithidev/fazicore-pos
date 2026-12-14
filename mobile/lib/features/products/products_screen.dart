@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/api_client.dart';
 import '../../core/format.dart';
@@ -83,7 +84,17 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     final canManageProducts = user?.canManageProducts ?? false;
     final canAdd = ref.watch(planProvider).valueOrNull?.canAddProduct ?? true;
     return Scaffold(
-      appBar: AppBar(title: const Text('Products')),
+      appBar: AppBar(
+        title: const Text('Products'),
+        actions: [
+          if (canManageProducts)
+            IconButton(
+              tooltip: 'Import from a file',
+              icon: const Icon(Icons.upload_file),
+              onPressed: () => context.push('/import-products'),
+            ),
+        ],
+      ),
       floatingActionButton: canManageProducts
           ? FloatingActionButton.extended(
               onPressed: () {
