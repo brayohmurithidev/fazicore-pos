@@ -12,7 +12,9 @@ class CartLine {
   final num discountPct; // 0–100, per-item percentage discount
   /// null = the product's own unit.
   final SaleUnit? unit;
-  const CartLine(this.product, this.qty, [this.discountPct = 0, this.unit]);
+  /// For a variant: the product it belongs to. Offers are set on that parent.
+  final int? parentId;
+  const CartLine(this.product, this.qty, [this.discountPct = 0, this.unit, this.parentId]);
 
   /// Cart key: the same product in two units makes two lines.
   String get key => lineKey(product.id, unit);
@@ -30,7 +32,7 @@ class CartLine {
   num get lineTotal => lineGross - lineDiscount; // net of the item discount
 
   CartLine copyWith({double? qty, num? discountPct}) =>
-      CartLine(product, qty ?? this.qty, discountPct ?? this.discountPct, unit);
+      CartLine(product, qty ?? this.qty, discountPct ?? this.discountPct, unit, parentId);
 }
 
 class Cart {
@@ -69,6 +71,7 @@ class Cart {
         PromoLine(
           id: l.promoId,
           productId: l.product.id,
+          parentId: l.parentId,
           categoryId: l.product.categoryId,
           unitPrice: l.unitPrice.toDouble(),
           qty: l.qty,
@@ -140,7 +143,7 @@ class CartController extends StateNotifier<Cart> {
 
   void add(LocalProduct p, [SaleUnit? unit]) => addWithQty(p, 1, unit);
 
-  void addWithQty(LocalProduct p, num qty, [SaleUnit? unit]) {
+  void addWithQty(LocalProduct p, num qty, [SaleUnit? unit, int? parentId]) {
     if (qty <= 0) return;
     final u = (unit == null || unit.isBase) ? null : unit;
     final key = CartLine.lineKey(p.id, u);
@@ -149,7 +152,7 @@ class CartController extends StateNotifier<Cart> {
     final wanted = (existing?.qty ?? 0) + qty.toDouble();
     final capped = _cap(p, wanted, unit: u, except: key);
     if (capped == (existing?.qty ?? 0)) return; // already at stock ceiling
-    lines[key] = existing == null ? CartLine(p, capped, 0, u) : existing.copyWith(qty: capped);
+    lines[key] = existing == null ? CartLine(p, capped, 0, u, parentId) : existing.copyWith(qty: capped);
     state = state.copyWith(lines: lines);
   }
 
@@ -195,7 +198,7 @@ class CartController extends StateNotifier<Cart> {
     final target = CartLine.lineKey(line.product.id, unit);
     final ex = lines[target];
     lines[target] = ex == null
-        ? CartLine(line.product, count.toDouble(), line.discountPct, unit)
+        ? CartLine(line.product, count.toDouble(), line.discountPct, unit, line.parentId)
         : ex.copyWith(qty: ex.qty + count);
     state = state.copyWith(lines: lines);
   }

@@ -49,6 +49,8 @@ export interface Product {
   units: ProductUnit[]
   variantCount: number
   variants: ProductVariant[]
+  /** Set on a variant added to the cart: the product it belongs to (offers are set there) */
+  parentId?: string
 }
 
 export interface Branch {

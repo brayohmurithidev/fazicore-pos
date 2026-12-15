@@ -747,7 +747,7 @@ class _VariantPickerSheetState extends State<_VariantPickerSheet> {
       isActive: true,
       trackInventory: widget.parent.trackInventory,
     );
-    widget.ref.read(cartProvider.notifier).addWithQty(synthetic, qty, _unit);
+    widget.ref.read(cartProvider.notifier).addWithQty(synthetic, qty, _unit, widget.parent.id);
     Navigator.of(context).pop();
   }
 

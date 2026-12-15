@@ -90,6 +90,7 @@ class Promotion {
 class PromoLine {
   final int id;
   final int productId;
+  final int? parentId; // a variant's parent: offers are set on the parent
   final int? categoryId;
   final double unitPrice;
   final double qty;
@@ -101,6 +102,7 @@ class PromoLine {
   const PromoLine({
     required this.id,
     required this.productId,
+    this.parentId,
     required this.categoryId,
     required this.unitPrice,
     required this.qty,
@@ -147,7 +149,7 @@ bool isLive(Promotion p, DateTime now) {
 bool _matches(Promotion p, PromoLine l) {
   if (p.scope == 'all') return true;
   if (p.scope == 'category') return l.categoryId != null && p.categoryIds.contains(l.categoryId);
-  return p.productIds.contains(l.productId);
+  return p.productIds.contains(l.productId) || (l.parentId != null && p.productIds.contains(l.parentId));
 }
 
 double _round2(double v) => (v * 100).round() / 100;
