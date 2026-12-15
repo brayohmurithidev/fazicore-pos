@@ -6,10 +6,10 @@ import '../../core/api_client.dart';
 import '../../core/format.dart';
 import 'purchase_orders_repository.dart';
 
-const _statuses = ['All', 'pending', 'in_transit', 'received', 'cancelled'];
+const _statuses = ['All', 'pending', 'transit', 'received', 'cancelled'];
 const _statusLabels = {
   'pending': 'Pending',
-  'in_transit': 'In Transit',
+  'transit': 'In Transit',
   'received': 'Received',
   'cancelled': 'Cancelled',
 };
@@ -17,7 +17,7 @@ const _statusLabels = {
 Color _statusColor(BuildContext context, String status) {
   return switch (status) {
     'pending' => Colors.orange,
-    'in_transit' => Colors.blue,
+    'transit' => Colors.blue,
     'received' => Colors.green,
     'cancelled' => Colors.red,
     _ => Colors.grey,
