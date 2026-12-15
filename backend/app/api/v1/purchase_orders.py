@@ -129,6 +129,11 @@ async def update_po_status(
     po = await _get_po_with_items(session, po_id)
     if not po or po.org_id != current_user.org_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase order not found")
+    # A received order has already added its stock; receiving again (double tap, two devices) would add it twice.
+    if po.status in (POStatus.RECEIVED, POStatus.CANCELLED) and new_status != po.status:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"This order is already {po.status.value}")
+    if po.status == new_status == POStatus.RECEIVED:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This order is already received")
     po.status = new_status
     session.add(po)
     await session.flush()
