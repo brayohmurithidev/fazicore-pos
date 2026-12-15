@@ -9,7 +9,7 @@ import '../sync/sync_engine.dart';
 
 const _statusLabels = {
   'pending': 'Pending',
-  'in_transit': 'In Transit',
+  'transit': 'In Transit',
   'received': 'Received',
   'cancelled': 'Cancelled',
 };
@@ -17,7 +17,7 @@ const _statusLabels = {
 Color _statusColor(String status) {
   return switch (status) {
     'pending' => Colors.orange,
-    'in_transit' => Colors.blue,
+    'transit' => Colors.blue,
     'received' => Colors.green,
     'cancelled' => Colors.red,
     _ => Colors.grey,
@@ -200,7 +200,7 @@ class _ActionButtonsState extends ConsumerState<_ActionButtons> {
       children: [
         if (status == 'pending') ...[
           FilledButton.icon(
-            onPressed: _loading ? null : () => _doAction('in_transit'),
+            onPressed: _loading ? null : () => _doAction('transit'),
             icon: const Icon(Icons.local_shipping_outlined),
             label: const Text('Mark In Transit'),
           ),
@@ -220,7 +220,7 @@ class _ActionButtonsState extends ConsumerState<_ActionButtons> {
             label: const Text('Delete'),
           ),
         ],
-        if (status == 'in_transit') ...[
+        if (status == 'transit') ...[
           FilledButton.icon(
             onPressed: _loading ? null : () => _doAction('received'),
             icon: const Icon(Icons.check_circle_outlined),
