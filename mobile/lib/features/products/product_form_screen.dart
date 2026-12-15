@@ -320,7 +320,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             options: [
               const SelectOption('No category', null),
               ...categories.map((c) => SelectOption(c.name, c.id)),
-              const SelectOption('+ New category', _kNewCategory,
+              const SelectOption('New category', _kNewCategory,
                   leading: Icon(Icons.add, color: AppColors.brand)),
             ],
             onChanged: (v) {

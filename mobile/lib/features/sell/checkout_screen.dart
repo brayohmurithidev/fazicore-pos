@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/app_select.dart';
 import '../auth/auth_controller.dart';
 import '../manage/plan_provider.dart';
+import '../loyalty/loyalty_repository.dart';
 import '../printing/printer_service.dart';
 import '../printing/receipt.dart';
 import '../sync/connectivity.dart';
@@ -30,7 +31,10 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 }
 
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
-  late final num _total = ref.read(cartProvider).total;
+  late final num _baseTotal = ref.read(cartProvider).total;
+  int _redeemPts = 0; // loyalty points being used on this sale
+  int _redeemKes = 0; // what those points take off the bill
+  num get _total => (_baseTotal - _redeemKes).clamp(0, double.infinity);
   int _tab = 0; // 0 = cash, 1 = non-cash
 
   // Cash entry
@@ -83,11 +87,156 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       body: Column(
         children: [
           _totalBar(),
+          _loyaltyBar(),
           _tabs(),
           Expanded(child: _tab == 0 ? _cashTab() : _nonCashTab()),
         ],
       ),
     );
+  }
+
+  // ── Loyalty: works on every sale, whatever the payment method ────────────
+  Widget _loyaltyBar() {
+    final loy = ref.watch(loyaltySettingsProvider).valueOrNull;
+    if (loy == null || !loy.enabled) return const SizedBox.shrink();
+    final c = _customer;
+    final online = ref.watch(isOnlineProvider);
+    if (c == null) {
+      return Container(
+        color: Colors.white,
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: OutlinedButton.icon(
+          onPressed: _pickLoyaltyCustomer,
+          icon: const Icon(Icons.card_giftcard_outlined, size: 18),
+          label: const Text('Loyalty card? Add customer by phone number'),
+        ),
+      );
+    }
+    final earned = (_total * loy.pointsPerKes).floor();
+    final maxPts = c.loyaltyPoints < (_baseTotal / loy.kesPerPoint).floor() ? c.loyaltyPoints : (_baseTotal / loy.kesPerPoint).floor();
+    final canRedeem = online && maxPts >= loy.minRedeemPoints && maxPts > 0;
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        decoration: BoxDecoration(color: const Color(0xFFFFF7E8), borderRadius: BorderRadius.circular(12)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              const Icon(Icons.card_giftcard_outlined, size: 20, color: AppColors.brand),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text('${c.loyaltyPoints} points  ·  earns $earned on this sale',
+                      style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                ]),
+              ),
+              IconButton(
+                tooltip: 'Remove customer',
+                icon: const Icon(Icons.close, size: 20),
+                onPressed: () => setState(() { _customer = null; _redeemPts = 0; _redeemKes = 0; }),
+              ),
+            ]),
+            if (canRedeem)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      _redeemPts > 0
+                          ? 'Using $_redeemPts points: KES $_redeemKes off'
+                          : 'Use $maxPts points: KES ${(maxPts * loy.kesPerPoint).floor()} off',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                  Switch(
+                    value: _redeemPts > 0,
+                    onChanged: (on) => setState(() {
+                      _redeemPts = on ? maxPts : 0;
+                      _redeemKes = on ? (maxPts * loy.kesPerPoint).floor() : 0;
+                      _cash = '';
+                    }),
+                  ),
+                ]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Find the customer by phone number (like asking for the loyalty card), or add them on the spot.
+  Future<void> _pickLoyaltyCustomer() async {
+    final all = ref.read(cachedCustomersProvider).valueOrNull ?? const <LocalCustomer>[];
+    final picked = await showModalBottomSheet<LocalCustomer?>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) {
+        var q = '';
+        return StatefulBuilder(builder: (ctx, setSheet) {
+          final digits = q.replaceAll(RegExp(r'\D'), '');
+          final list = digits.length < 3
+              ? <LocalCustomer>[]
+              : all.where((c) => (c.phone ?? '').replaceAll(RegExp(r'\D'), '').contains(digits)).take(8).toList();
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: TextField(
+                    autofocus: true,
+                    keyboardType: TextInputType.phone,
+                    onChanged: (v) => setSheet(() => q = v),
+                    decoration: const InputDecoration(
+                      labelText: 'Customer phone number',
+                      prefixIcon: Icon(Icons.phone_outlined),
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                for (final c in list)
+                  ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                    title: Text(c.name),
+                    subtitle: Text('${c.phone ?? ''}  ·  ${c.loyaltyPoints} points'),
+                    onTap: () => Navigator.pop(ctx, c),
+                  ),
+                if (digits.length >= 3 && list.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('No customer with that number yet', style: TextStyle(color: Colors.grey)),
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.person_add_alt_1_outlined, color: AppColors.brand),
+                  title: const Text('New customer'),
+                  onTap: () => Navigator.pop(ctx, null),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          );
+        });
+      },
+    );
+    if (!mounted) return;
+    if (picked != null) {
+      setState(() {
+        _customer = picked;
+        _redeemPts = 0;
+        _redeemKes = 0;
+        if ((picked.phone ?? '').isNotEmpty && _phone.text.isEmpty) _phone.text = picked.phone!;
+      });
+    } else {
+      await _addCustomer();
+    }
   }
 
   Widget _totalBar() => Container(
@@ -338,8 +487,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final mpesaPortion = (cash > 0 && cash < _total) ? _total - cash : _total;
     final online     = ref.watch(isOnlineProvider);
     return [
-      _customerPicker(optional: true),
-      const SizedBox(height: 12),
+      if (ref.watch(loyaltySettingsProvider).valueOrNull?.enabled != true) ...[
+        _customerPicker(optional: true),
+        const SizedBox(height: 12),
+      ],
       _phoneField(),
       _textField(_mpesaCash, 'Part paid in cash (optional)', number: true),
       if (cash > 0 && cash < _total)
@@ -485,13 +636,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   );
 
   /// Quick add so a new credit customer doesn't need a trip to Manage > Customers.
-  Future<void> _addCustomer() async {
+  Future<void> _addCustomer({String? presetPhone}) async {
     if (!ref.read(isOnlineProvider)) {
       setState(() => _error = 'Adding a customer needs internet. Pick an existing one or reconnect.');
       return;
     }
     final name = TextEditingController();
-    final phone = TextEditingController(text: _phone.text);
+    final phone = TextEditingController(text: presetPhone ?? _phone.text);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -542,7 +693,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       final db = ref.read(appDatabaseProvider);
       await db.into(db.localCustomers).insertOnConflictUpdate(created);
       ref.invalidate(cachedCustomersProvider);
-      if (mounted) setState(() { _customer = created; _error = null; });
+      if (mounted) setState(() { _customer = created; _redeemPts = 0; _redeemKes = 0; _error = null; });
     } catch (e) {
       if (mounted) setState(() => _error = apiError(e));
     }
@@ -589,6 +740,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         ],
         onChanged: (c) => setState(() {
           _customer = c;
+          _redeemPts = 0;
+          _redeemKes = 0;
           if (c?.phone != null && c!.phone!.isNotEmpty && _phone.text.isEmpty) {
             _phone.text = c.phone!;
           }
@@ -689,7 +842,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 'discount_amount': cart.lineDiscountWithOffer(l),
               })
           .toList(),
-      'discount_amount': cart.cartDiscountAmt + cart.cartOfferAmt,
+      'discount_amount': cart.cartDiscountAmt + cart.cartOfferAmt + _redeemKes,
+      if (_redeemPts > 0) 'loyalty_points_redeemed': _redeemPts,
       'payment_method': method,
       'amount_paid': amountPaid,
       if (cashAmount > 0) 'cash_amount': cashAmount,
@@ -717,8 +871,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       dateTime: DateTime.now(),
       items: cart.items.map((l) => ReceiptLine(l.unit == null ? l.product.name : '${l.product.name} (${l.unit!.name})', l.qty, l.unitPrice, cart.lineNet(l))).toList(),
       subtotal: cart.subtotal,
-      discount: cart.cartDiscountAmt + cart.cartOfferAmt,
-      total: cart.total,
+      discount: cart.cartDiscountAmt + cart.cartOfferAmt + _redeemKes,
+      total: _total,
       paymentMethod: method,
       amountPaid: amountPaid,
       change: change,

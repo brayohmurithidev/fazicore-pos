@@ -85,3 +85,11 @@ Future<void> setLiveMpesaEnvironment(WidgetRef ref, String environment) async {
 Future<void> registerC2bUrls(WidgetRef ref, String environment) async {
   await ref.read(apiClientProvider).dio.post('/mpesa/register-c2b', queryParameters: {'environment': environment});
 }
+
+/// POST /mpesa/credentials/{environment}/test — asks Safaricom for a token. No money moves.
+/// Returns (ok, message) in plain words.
+Future<({bool ok, String message})> testMpesaCredentials(WidgetRef ref, String environment) async {
+  final res = await ref.read(apiClientProvider).dio.post('/mpesa/credentials/$environment/test');
+  final d = res.data as Map<String, dynamic>;
+  return (ok: (d['ok'] ?? false) as bool, message: (d['message'] ?? '').toString());
+}
