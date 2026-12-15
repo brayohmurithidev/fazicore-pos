@@ -88,6 +88,7 @@ function VariantPicker({ product, onSelect, onClose }: {
       stock: chosenVariant.stock_quantity,
       variantCount: 0,
       variants: [],
+      parentId: product.id,
     }
     const picked = unitId == null ? undefined : variantAsProduct.units.find((u) => u.id === unitId)
     const unit: SelectedUnit | undefined = picked
@@ -1043,6 +1044,7 @@ export function POSPage() {
           return {
             id: i.id,
             productId: Number(i.id.split(':')[0]) || 0,
+            parentId: i.parentId ? Number(i.parentId) || null : null,
             categoryId: i.category ? Number(i.category) || null : null,
             unitPrice: i.price,
             qty: i.qty,

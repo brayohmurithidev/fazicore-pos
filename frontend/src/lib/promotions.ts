@@ -32,6 +32,8 @@ export interface Promotion {
 export interface PromoLine {
   id: string
   productId: number
+  /** a variant's parent: offers are set on the parent */
+  parentId?: number | null
   categoryId: number | null
   unitPrice: number
   qty: number
@@ -71,7 +73,7 @@ export function isLive(p: Promotion, now: Date): boolean {
 function matches(p: Promotion, l: PromoLine): boolean {
   if (p.scope === 'all') return true
   if (p.scope === 'category') return l.categoryId != null && p.category_ids.includes(l.categoryId)
-  return p.product_ids.includes(l.productId)
+  return p.product_ids.includes(l.productId) || (l.parentId != null && p.product_ids.includes(l.parentId))
 }
 
 function lineSaving(p: Promotion, l: PromoLine): number {
