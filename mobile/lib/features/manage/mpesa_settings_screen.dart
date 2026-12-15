@@ -82,6 +82,8 @@ class _EnvPanelState extends ConsumerState<_EnvPanel> {
   bool _saving = false;
   bool _settingLive = false;
   bool _registering = false;
+  bool _testing = false;
+  ({bool ok, String message})? _testResult;
   String? _error;
 
   @override
@@ -151,6 +153,18 @@ class _EnvPanelState extends ConsumerState<_EnvPanel> {
       }
     } finally {
       if (mounted) setState(() => _settingLive = false);
+    }
+  }
+
+  Future<void> _testConnection() async {
+    setState(() { _testing = true; _testResult = null; });
+    try {
+      final r = await testMpesaCredentials(ref, widget.environment);
+      if (mounted) setState(() => _testResult = r);
+    } catch (e) {
+      if (mounted) setState(() => _testResult = (ok: false, message: apiError(e)));
+    } finally {
+      if (mounted) setState(() => _testing = false);
     }
   }
 
@@ -260,6 +274,30 @@ class _EnvPanelState extends ConsumerState<_EnvPanel> {
               _urlRow('C2B Confirm', existing.c2bConfirmationUrl),
               _urlRow('C2B Validate', existing.c2bValidationUrl),
               const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _testing ? null : _testConnection,
+                  icon: _testing
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.wifi_tethering, size: 18),
+                  label: const Text('Test connection'),
+                ),
+              ),
+              if (_testResult != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(_testResult!.ok ? Icons.check_circle : Icons.error_outline,
+                        size: 18, color: _testResult!.ok ? Colors.green : Colors.red),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(_testResult!.message,
+                          style: TextStyle(fontSize: 13, color: _testResult!.ok ? Colors.green.shade800 : Colors.red.shade700)),
+                    ),
+                  ]),
+                ),
+              const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
