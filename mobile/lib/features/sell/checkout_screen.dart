@@ -20,6 +20,8 @@ import 'catalog_providers.dart';
 import 'stk_service.dart';
 import 'success_screen.dart';
 import '../../core/qty.dart';
+import '../branch/active_branch.dart';
+import '../manage/manage_repository.dart';
 
 enum PayMethod { cash, mpesa, credit }
 
@@ -781,6 +783,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }) async {
     final cart = ref.read(cartProvider);
     if (cart.isEmpty) return;
+    // An admin / head manager on "All branches" in a multi-branch shop must say which branch sells.
+    final me = ref.read(authControllerProvider).user;
+    final branchCount = (ref.read(branchesProvider).valueOrNull ?? const <Branch>[]).where((b) => b.isActive).length;
+    if (me != null && seesAllBranches(me.role, me.branchId) && branchCount > 1 && ref.read(activeBranchIdProvider) == null) {
+      setState(() => _error = 'Pick the branch you are selling for (top right of the Sell screen), then try again.');
+      return;
+    }
     setState(() { _saving = true; _error = null; });
 
     final navigator = Navigator.of(context);
@@ -845,6 +854,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       'discount_amount': cart.cartDiscountAmt + cart.cartOfferAmt + _redeemKes,
       if (_redeemPts > 0) 'loyalty_points_redeemed': _redeemPts,
       'payment_method': method,
+      if (this.ref.read(activeBranchIdProvider) != null) 'branch_id': this.ref.read(activeBranchIdProvider),
       'amount_paid': amountPaid,
       if (cashAmount > 0) 'cash_amount': cashAmount,
       if (mpesaAmount > 0) 'mpesa_amount': mpesaAmount,

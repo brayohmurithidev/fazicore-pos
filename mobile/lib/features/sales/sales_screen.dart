@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../branch/branch_switcher.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -51,6 +52,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
       appBar: AppBar(
         title: const Text('Sales'),
         actions: [
+          const BranchSwitcher(),
           const AlertsBell(),
           IconButton(
             tooltip: 'Filters',

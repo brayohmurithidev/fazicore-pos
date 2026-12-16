@@ -1,4 +1,5 @@
 import '../../core/widgets/clear_suffix.dart';
+import '../branch/branch_switcher.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -53,7 +54,7 @@ class _SellScreenState extends ConsumerState<SellScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Sell')),
+      appBar: AppBar(title: const Text('Sell'), actions: const [BranchSwitcher()]),
       body: Column(
         children: [
           _FilterRow(
