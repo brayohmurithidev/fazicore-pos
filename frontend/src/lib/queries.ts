@@ -2234,6 +2234,30 @@ export function useMpesaTransactionsByDate(dateFrom: string, dateTo: string) {
   })
 }
 
+export interface MpesaRecon {
+  date_from: string
+  date_to: string
+  received_total: number
+  received_count: number
+  recorded_total: number
+  recorded_count: number
+  unmatched_payments: { id: number; receipt: string | null; phone: string | null; sender_name: string | null; amount: number; created_at: string }[]
+  unmatched_total: number
+  unverified_sales: { order_id: number; order_number: string; amount: number; mpesa_ref: string | null; cashier: string | null; created_at: string }[]
+  unverified_total: number
+}
+
+/** Day-end check: M-Pesa money received vs sales recorded as M-Pesa. Online only (no Daraja offline). */
+export function useMpesaReconciliation(dateFrom: string, dateTo: string) {
+  return useQuery({
+    queryKey: ['mpesa-recon', dateFrom, dateTo],
+    queryFn: () => api.get(`/mpesa/reconciliation?date_from=${dateFrom}&date_to=${dateTo}&tz_offset=${-new Date().getTimezoneOffset()}`)
+      .then((r) => r.data as MpesaRecon),
+    enabled: !isLocalMode && !!dateFrom && !!dateTo,
+    retry: false,
+  })
+}
+
 // ── M-Pesa types ──────────────────────────────────────────────────────────
 
 export interface MpesaCredentialsOut {

@@ -566,6 +566,145 @@ async def list_transactions(
     ]
 
 
+# ── Day-end check: money received vs sales recorded ───────────────────────────
+
+class ReconPayment(BaseModel):
+    id: int
+    receipt: str | None
+    phone: str | None
+    sender_name: str | None
+    amount: float
+    created_at: str
+
+
+class ReconSale(BaseModel):
+    order_id: int
+    order_number: str
+    amount: float
+    mpesa_ref: str | None
+    cashier: str | None
+    created_at: str
+
+
+class ReconciliationOut(BaseModel):
+    date_from: str
+    date_to: str
+    received_total: float       # completed M-Pesa payments that reached the shop's till or paybill
+    received_count: int
+    recorded_total: float       # M-Pesa amount on sales rung up in the same days
+    recorded_count: int
+    unmatched_payments: list[ReconPayment]   # money in, no sale linked to it
+    unmatched_total: float
+    unverified_sales: list[ReconSale]        # M-Pesa sale with no payment on record
+    unverified_total: float
+
+
+@router.get("/reconciliation", response_model=ReconciliationOut)
+async def reconciliation(
+    user: Annotated[User, Depends(get_current_active_user)],
+    session: AsyncSession = Depends(get_session),
+    date_from: date = Query(...),
+    date_to: date = Query(...),
+    tz_offset: int = Query(0, ge=-840, le=840, description="Minutes the shop's clock is ahead of UTC (Nairobi = 180)"),
+):
+    """Compares what Safaricom says came in with what the till says was paid by M-Pesa.
+
+    A payment is matched when a sale is attached to it, or when a sale carries its
+    receipt number. A sale is verified the same way. Whatever is left on either side
+    is what the owner should look at."""
+    from app.api.v1.reports import _require_manager
+    from app.models.order import Order, OrderStatus, PaymentMethod
+    from sqlalchemy import func
+
+    await _require_manager(session, user)
+    if date_to < date_from or (date_to - date_from).days > 92:
+        raise HTTPException(status_code=400, detail="Pick a range of up to 3 months")
+    offset = timedelta(minutes=tz_offset)
+    start = datetime(date_from.year, date_from.month, date_from.day, tzinfo=timezone.utc) - offset
+    end = datetime(date_to.year, date_to.month, date_to.day, tzinfo=timezone.utc) + timedelta(days=1) - offset
+
+    txs = (await session.scalars(
+        select(MpesaTransaction).where(
+            MpesaTransaction.org_id == user.org_id,
+            MpesaTransaction.status == MpesaTransactionStatus.COMPLETED,
+            MpesaTransaction.created_at >= start,
+            MpesaTransaction.created_at < end,
+        ).order_by(MpesaTransaction.created_at.desc())
+    )).all()
+    orders = (await session.scalars(
+        select(Order).where(
+            Order.org_id == user.org_id,
+            Order.payment_method.in_([PaymentMethod.MPESA, PaymentMethod.MPESA_CASH]),
+            Order.status.notin_([OrderStatus.VOIDED, OrderStatus.CANCELLED]),
+            Order.created_at >= start,
+            Order.created_at < end,
+        ).order_by(Order.created_at.desc())
+    )).all()
+
+    def _amt(o) -> float:
+        m = float(o.mpesa_amount or 0)
+        return m if m > 0 else (float(o.total) if o.payment_method == PaymentMethod.MPESA else 0.0)
+
+    # Which payments carry a sale: attached directly, or named by a sale's receipt number
+    # (a sale made on another day still counts, so look beyond the date range).
+    refs = {(o.mpesa_ref or "").strip().upper() for o in orders if o.mpesa_ref}
+    receipts = {(t.mpesa_receipt_number or "").strip().upper() for t in txs if t.mpesa_receipt_number}
+    sale_refs_for_txs: set[str] = set()
+    if receipts:
+        rows = await session.scalars(
+            select(func.upper(Order.mpesa_ref)).where(
+                Order.org_id == user.org_id,
+                Order.status.notin_([OrderStatus.VOIDED, OrderStatus.CANCELLED]),
+                func.upper(Order.mpesa_ref).in_(receipts),
+            )
+        )
+        sale_refs_for_txs = {r for r in rows if r}
+    order_ids = [o.id for o in orders]
+    paid_order_ids: set[int] = set()
+    paid_receipts: set[str] = set()
+    if order_ids or refs:
+        rows = (await session.execute(
+            select(MpesaTransaction.order_id, func.upper(MpesaTransaction.mpesa_receipt_number)).where(
+                MpesaTransaction.org_id == user.org_id,
+                MpesaTransaction.status == MpesaTransactionStatus.COMPLETED,
+                (MpesaTransaction.order_id.in_(order_ids)) | (func.upper(MpesaTransaction.mpesa_receipt_number).in_(refs or {""})),
+            )
+        )).all()
+        paid_order_ids = {r[0] for r in rows if r[0]}
+        paid_receipts = {r[1] for r in rows if r[1]}
+
+    unmatched = [
+        t for t in txs
+        if t.order_id is None and (t.mpesa_receipt_number or "").strip().upper() not in sale_refs_for_txs
+    ]
+    unverified = [
+        o for o in orders
+        if o.id not in paid_order_ids and (o.mpesa_ref or "").strip().upper() not in paid_receipts
+    ]
+    return ReconciliationOut(
+        date_from=date_from.isoformat(),
+        date_to=date_to.isoformat(),
+        received_total=round(sum(float(t.amount) for t in txs), 2),
+        received_count=len(txs),
+        recorded_total=round(sum(_amt(o) for o in orders), 2),
+        recorded_count=len(orders),
+        unmatched_payments=[
+            ReconPayment(
+                id=t.id, receipt=t.mpesa_receipt_number, phone=t.phone, sender_name=t.sender_name,
+                amount=float(t.amount), created_at=t.created_at.isoformat(),
+            ) for t in unmatched[:200]
+        ],
+        unmatched_total=round(sum(float(t.amount) for t in unmatched), 2),
+        unverified_sales=[
+            ReconSale(
+                order_id=o.id, order_number=o.order_number, amount=_amt(o), mpesa_ref=o.mpesa_ref,
+                cashier=o.cashier_name, created_at=o.created_at.isoformat(),
+            ) for o in unverified[:200]
+        ],
+        unverified_total=round(sum(_amt(o) for o in unverified), 2),
+    )
+
+
 @router.post("/transactions/{tx_id}/reconcile")
 async def reconcile_transaction(
     tx_id: int,
