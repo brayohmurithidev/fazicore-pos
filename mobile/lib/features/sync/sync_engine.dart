@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../settings/phone_settings.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -403,5 +404,8 @@ class SyncController extends StateNotifier<SyncState> {
     await _db.setMeta('org_phone', (j['phone'] ?? '').toString());
     await _db.setMeta('org_email', (j['email'] ?? '').toString());
     await _db.setMeta('org_currency', (j['currency'] ?? 'KES').toString());
+    final bs = j['business_settings'];
+    await _db.setMeta('business_settings_v1', bs == null ? '' : jsonEncode(bs));
+    await ref.read(phoneSettingsProvider.notifier).reload();
   }
 }

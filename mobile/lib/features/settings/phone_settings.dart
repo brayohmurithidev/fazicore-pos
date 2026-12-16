@@ -3,50 +3,42 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api_client.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 
-const _kPhoneSettings = 'phone_settings_v1';
+const _kPhoneLocal = 'phone_settings_v1'; // this phone only: auto-print
+const _kBusiness = 'business_settings_v1'; // shared with desktop through the server
 
-/// Selling and alert choices for THIS phone (desktop keeps its own per computer).
+/// Selling and alert choices. The business-wide ones (payment methods, alerts) are saved on the
+/// server so phone and desktop agree; auto-print belongs to this phone and its printer.
 /// Defaults match how the app behaved before these switches existed.
 class PhoneSettings {
-  final bool cash, mpesa, credit, split, autoPrint, lowStockAlerts, expiryAlerts;
+  final bool cash, mpesa, credit, lowStockAlerts, expiryAlerts, autoPrint;
   const PhoneSettings({
     this.cash = true,
     this.mpesa = true,
     this.credit = true,
-    this.split = true,
-    this.autoPrint = false,
     this.lowStockAlerts = true,
     this.expiryAlerts = true,
+    this.autoPrint = false,
   });
 
-  PhoneSettings copyWith({bool? cash, bool? mpesa, bool? credit, bool? split, bool? autoPrint, bool? lowStockAlerts, bool? expiryAlerts}) =>
-      PhoneSettings(
-        cash: cash ?? this.cash,
-        mpesa: mpesa ?? this.mpesa,
-        credit: credit ?? this.credit,
-        split: split ?? this.split,
-        autoPrint: autoPrint ?? this.autoPrint,
-        lowStockAlerts: lowStockAlerts ?? this.lowStockAlerts,
-        expiryAlerts: expiryAlerts ?? this.expiryAlerts,
-      );
+  /// Part cash, part M-Pesa: on whenever both are (same rule as desktop).
+  bool get split => cash && mpesa;
 
-  Map<String, dynamic> toJson() => {
-        'cash': cash, 'mpesa': mpesa, 'credit': credit, 'split': split,
-        'auto_print': autoPrint, 'low_stock': lowStockAlerts, 'expiry': expiryAlerts,
-      };
-
-  factory PhoneSettings.fromJson(Map<String, dynamic> j) => PhoneSettings(
-        cash: j['cash'] as bool? ?? true,
-        mpesa: j['mpesa'] as bool? ?? true,
-        credit: j['credit'] as bool? ?? true,
-        split: j['split'] as bool? ?? true,
-        autoPrint: j['auto_print'] as bool? ?? false,
-        lowStockAlerts: j['low_stock'] as bool? ?? true,
-        expiryAlerts: j['expiry'] as bool? ?? true,
-      );
+  /// From the server's business_settings. M-Pesa counts as on when manual or STK is on.
+  factory PhoneSettings.fromBusiness(Map<String, dynamic>? j, {bool autoPrint = false}) {
+    bool b(String k, bool d) => (j?[k] as bool?) ?? d;
+    return PhoneSettings(
+      cash: b('cash', true),
+      mpesa: b('mpesa_manual', true) || b('mpesa_stk', false),
+      credit: b('credit', true),
+      lowStockAlerts: b('low_stock_alerts', true),
+      expiryAlerts: b('expiry_tracking', true),
+      autoPrint: autoPrint,
+    );
+  }
 
   /// At least one way to be paid must stay on.
   bool get hasPayMethod => cash || mpesa || credit;
@@ -54,24 +46,41 @@ class PhoneSettings {
 
 class PhoneSettingsController extends StateNotifier<PhoneSettings> {
   final Ref ref;
+  Map<String, dynamic>? _business;
+  bool _autoPrint = false;
   PhoneSettingsController(this.ref) : super(const PhoneSettings()) {
-    _load();
+    reload();
   }
 
-  Future<void> _load() async {
-    final raw = await ref.read(appDatabaseProvider).getMeta(_kPhoneSettings);
-    if (raw == null || !mounted) return;
+  Future<void> reload() async {
+    final db = ref.read(appDatabaseProvider);
     try {
-      state = PhoneSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      final rawB = await db.getMeta(_kBusiness);
+      _business = (rawB == null || rawB.isEmpty) ? null : jsonDecode(rawB) as Map<String, dynamic>;
+      final rawL = await db.getMeta(_kPhoneLocal);
+      _autoPrint = rawL != null && rawL.isNotEmpty && ((jsonDecode(rawL) as Map)['auto_print'] as bool? ?? false);
     } catch (_) {}
+    if (mounted) state = PhoneSettings.fromBusiness(_business, autoPrint: _autoPrint);
   }
 
-  /// Returns false (and changes nothing) if it would leave no way to take payment.
-  Future<bool> update(PhoneSettings next) async {
-    if (!next.hasPayMethod) return false;
-    state = next;
-    await ref.read(appDatabaseProvider).setMeta(_kPhoneSettings, jsonEncode(next.toJson()));
-    return true;
+  Future<void> setAutoPrint(bool v) async {
+    _autoPrint = v;
+    state = PhoneSettings.fromBusiness(_business, autoPrint: v);
+    await ref.read(appDatabaseProvider).setMeta(_kPhoneLocal, jsonEncode({'auto_print': v}));
+  }
+
+  /// Saves business-wide switches on the server. Returns an error message, or null when saved.
+  Future<String?> setBusiness(Map<String, bool> patch) async {
+    try {
+      final res = await ref.read(apiClientProvider).dio.patch('/org/settings', data: {'business_settings': patch});
+      final bs = (res.data as Map)['business_settings'];
+      _business = bs == null ? null : Map<String, dynamic>.from(bs as Map);
+      await ref.read(appDatabaseProvider).setMeta(_kBusiness, _business == null ? '' : jsonEncode(_business));
+      if (mounted) state = PhoneSettings.fromBusiness(_business, autoPrint: _autoPrint);
+      return null;
+    } catch (e) {
+      return apiError(e);
+    }
   }
 }
 
@@ -87,11 +96,15 @@ class SellingSettingsScreen extends ConsumerWidget {
     final s = ref.watch(phoneSettingsProvider);
     final ctl = ref.read(phoneSettingsProvider.notifier);
 
-    Future<void> set(PhoneSettings next) async {
-      final ok = await ctl.update(next);
-      if (!ok && context.mounted) {
+    Future<void> save(Map<String, bool> patch, PhoneSettings after) async {
+      if (!after.hasPayMethod) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Keep at least one way to be paid turned on.')));
+        return;
+      }
+      final err = await ctl.setBusiness(patch);
+      if (err != null && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not saved: $err')));
       }
     }
 
@@ -124,27 +137,36 @@ class SellingSettingsScreen extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-            child: Text('These apply to this phone only. Desktop keeps its own settings.',
+            child: Text('Payment methods and alerts are the business\'s, so they match desktop. Auto-print is for this phone.',
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
           ),
-          head('Payment methods', 'What shows at checkout'),
+          head('Payment methods', 'What shows at checkout. Shared with desktop.'),
           card([
-            sw('Cash', 'Accept cash payments', s.cash, (v) => set(s.copyWith(cash: v))),
-            sw('M-Pesa', 'Customer pays by M-Pesa', s.mpesa, (v) => set(s.copyWith(mpesa: v))),
-            sw('Credit sales', 'Allow sales on credit with debt tracking', s.credit, (v) => set(s.copyWith(credit: v))),
-            sw('Split payment', 'Allow part cash, part M-Pesa', s.split, (v) => set(s.copyWith(split: v))),
+            sw('Cash', 'Accept cash payments', s.cash,
+                (v) => save({'cash': v}, PhoneSettings(cash: v, mpesa: s.mpesa, credit: s.credit))),
+            sw('M-Pesa', 'Customer pays by M-Pesa', s.mpesa,
+                (v) => save(v ? {'mpesa_manual': true} : {'mpesa_manual': false, 'mpesa_stk': false},
+                    PhoneSettings(cash: s.cash, mpesa: v, credit: s.credit))),
+            sw('Credit sales', 'Allow sales on credit with debt tracking', s.credit,
+                (v) => save({'credit': v}, PhoneSettings(cash: s.cash, mpesa: s.mpesa, credit: v))),
+            ListTile(
+              dense: true,
+              title: const Text('Part cash, part M-Pesa'),
+              subtitle: Text(s.split ? 'On, because cash and M-Pesa are both on' : 'Off until cash and M-Pesa are both on',
+                  style: const TextStyle(fontSize: 12)),
+            ),
           ]),
-          head('Receipts'),
+          head('Receipts', 'This phone only'),
           card([
             sw('Auto-print after a sale', 'Prints as soon as a sale is paid, when a printer is set up', s.autoPrint,
-                (v) => set(s.copyWith(autoPrint: v))),
+                (v) => ctl.setAutoPrint(v)),
           ]),
-          head('Alerts', 'What the bell tells you about'),
+          head('Alerts', 'What the bell tells you about. Shared with desktop.'),
           card([
             sw('Low stock alerts', 'Warn when stock is below the minimum', s.lowStockAlerts,
-                (v) => set(s.copyWith(lowStockAlerts: v))),
+                (v) => save({'low_stock_alerts': v}, s)),
             sw('Expiry alerts', 'Warn when products are expired or close to it', s.expiryAlerts,
-                (v) => set(s.copyWith(expiryAlerts: v))),
+                (v) => save({'expiry_tracking': v}, s)),
           ]),
         ],
       ),

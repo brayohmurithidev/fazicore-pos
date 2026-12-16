@@ -65,6 +65,8 @@ class Organization(Base, TimestampMixin):
     currency: Mapped[str] = mapped_column(String(10), default="KES", nullable=False)
     custom_units: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     permissions: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Business-wide on/off switches (payment methods, alerts, VAT on receipts) shared by every device.
+    business_settings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     branches: Mapped[list["Branch"]] = relationship("Branch", back_populates="org")
     users: Mapped[list["User"]] = relationship("User", back_populates="org")
