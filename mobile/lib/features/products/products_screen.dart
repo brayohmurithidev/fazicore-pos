@@ -10,6 +10,8 @@ import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
 import '../auth/permissions.dart';
+import '../inventory/inventory_screen.dart';
+import '../manage/manage_repository.dart';
 import '../manage/plan_provider.dart';
 import '../sync/sync_engine.dart';
 import 'product_form_screen.dart';
@@ -283,7 +285,7 @@ class _ProductTile extends ConsumerWidget {
 
 // ── Product actions sheet ─────────────────────────────────────────────────────
 
-class _ProductActionsSheet extends StatelessWidget {
+class _ProductActionsSheet extends ConsumerWidget {
   final Product product;
   final bool canManageInventory;
   final bool canManageProducts;
@@ -323,8 +325,29 @@ class _ProductActionsSheet extends StatelessWidget {
     );
   }
 
+  /// Adds or removes stock. A shop with several branches picks the branch on the Stock screen,
+  /// so the change never lands on the wrong one.
+  Future<void> _adjustStock(BuildContext context, WidgetRef ref) async {
+    final me = ref.read(authControllerProvider).user;
+    int? branchId;
+    if (me?.branchId == null) {
+      final branches = (await ref.read(branchesProvider.future)).where((b) => b.isActive).toList();
+      if (!context.mounted) return;
+      if (branches.length > 1) {
+        Navigator.of(context).pop();
+        context.push('/inventory');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('You have several branches. Tap ${product.name} in the branch you want to change.')));
+        return;
+      }
+      branchId = branches.isEmpty ? null : branches.first.id;
+    }
+    Navigator.of(context).pop();
+    showAdjustStock(context, productId: product.id, name: product.name, branchId: branchId, current: product.stockQuantity);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final hasVariants = product.hasVariants;
     return SafeArea(
       child: Padding(
@@ -348,6 +371,16 @@ class _ProductActionsSheet extends StatelessWidget {
               style: const TextStyle(color: Colors.grey, fontSize: 13),
             ),
             const SizedBox(height: 16),
+            if (!hasVariants && canManageInventory && product.trackInventory) ...[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.inventory_2_outlined),
+                title: const Text('Adjust stock'),
+                subtitle: Text('Now ${fmtQty(product.stockQuantity)}. Add or remove stock'),
+                onTap: () => _adjustStock(context, ref),
+              ),
+              const Divider(height: 1),
+            ],
             if (hasVariants && canManageInventory) ...[
               ListTile(
                 contentPadding: EdgeInsets.zero,

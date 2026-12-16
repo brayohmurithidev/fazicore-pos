@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../products/products_repository.dart';
 import 'inventory_repository.dart';
 import '../../core/qty.dart';
 import '../sync/sync_engine.dart';
@@ -68,6 +70,14 @@ class InventoryScreen extends ConsumerWidget {
                   onChanged: (v) => ref.read(_invSearch.notifier).state = v,
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Tap an item to add or remove stock',
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                ),
+              ),
               if (branches.length > 1)
                 SizedBox(
                   height: 44,
@@ -120,6 +130,7 @@ class InventoryScreen extends ConsumerWidget {
                       if (it.branchName != null) it.branchName!,
                       if (it.reservedQuantity > 0) '${fmtQty(it.reservedQuantity)} reserved',
                     ].join(' · ')),
+                    leading: const Icon(Icons.edit_note_outlined, color: Colors.grey),
                     trailing: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.end,
@@ -151,40 +162,65 @@ class InventoryScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _showAdjust(BuildContext context, WidgetRef ref, InventoryItem it) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _AdjustDialog(item: it, ref: ref),
-    );
-  }
+  Future<void> _showAdjust(BuildContext context, WidgetRef ref, InventoryItem it) =>
+      showAdjustStock(context,
+          productId: it.productId,
+          name: it.productName ?? 'Product #${it.productId}',
+          branchId: it.branchId,
+          current: it.quantity);
 }
 
-class _AdjustDialog extends StatefulWidget {
-  final InventoryItem item;
-  final WidgetRef ref;
-  const _AdjustDialog({required this.item, required this.ref});
+/// Opens the add / remove stock dialog for one product.
+Future<void> showAdjustStock(
+  BuildContext context, {
+  required int productId,
+  required String name,
+  int? branchId,
+  required double current,
+}) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => AdjustStockDialog(productId: productId, name: name, branchId: branchId, current: current),
+    );
+
+/// Quick reasons, so the owner taps instead of typing.
+const _addReasons = ['Received stock', 'Customer return', 'Counted more'];
+const _removeReasons = ['Damaged', 'Lost or stolen', 'Used or given out', 'Counted less'];
+
+class AdjustStockDialog extends ConsumerStatefulWidget {
+  final int productId;
+  final String name;
+  final int? branchId;
+  final double current;
+  const AdjustStockDialog({super.key, required this.productId, required this.name, this.branchId, required this.current});
 
   @override
-  State<_AdjustDialog> createState() => _AdjustDialogState();
+  ConsumerState<AdjustStockDialog> createState() => _AdjustStockDialogState();
 }
 
-class _AdjustDialogState extends State<_AdjustDialog> {
-  final _qtyController = TextEditingController();
-  final _notesController = TextEditingController();
+class _AdjustStockDialogState extends ConsumerState<AdjustStockDialog> {
+  final _qty = TextEditingController();
+  final _notes = TextEditingController();
+  bool _adding = true;
   bool _saving = false;
   String? _error;
 
   @override
   void dispose() {
-    _qtyController.dispose();
-    _notesController.dispose();
+    _qty.dispose();
+    _notes.dispose();
     super.dispose();
   }
 
+  double? get _amount {
+    final v = double.tryParse(_qty.text.trim().replaceAll('-', ''));
+    return (v == null || v <= 0) ? null : v;
+  }
+
   Future<void> _submit() async {
-    final delta = double.tryParse(_qtyController.text.trim());
-    if (delta == null || delta == 0) {
-      setState(() => _error = 'Enter a non-zero quantity (use - to remove)');
+    final amount = _amount;
+    if (amount == null) {
+      setState(() => _error = 'Type how many');
       return;
     }
     setState(() {
@@ -193,19 +229,22 @@ class _AdjustDialogState extends State<_AdjustDialog> {
     });
     try {
       final sent = await adjustInventory(
-        widget.ref,
-        productId: widget.item.productId,
-        branchId: widget.item.branchId,
-        qtyChange: delta,
-        notes: _notesController.text.trim(),
+        ref,
+        productId: widget.productId,
+        branchId: widget.branchId,
+        qtyChange: _adding ? amount : -amount,
+        notes: _notes.text.trim(),
       );
-      widget.ref.invalidate(inventoryProvider);
-      widget.ref.read(syncControllerProvider.notifier).syncNow(); // keep Sell and Products fresh
-      if (!sent && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Saved on this phone. It will be sent when you are back online.')));
-      }
-      if (mounted) Navigator.of(context).pop();
+      ref.invalidate(inventoryProvider);
+      ref.invalidate(productsProvider);
+      ref.read(syncControllerProvider.notifier).syncNow(); // keep Sell and Products fresh
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      messenger.showSnackBar(SnackBar(
+          content: Text(sent
+              ? 'Stock updated: ${widget.name} is now ${fmtQty(widget.current + (_adding ? amount : -amount))}'
+              : 'Saved on this phone. It will be sent when you are back online.')));
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -218,44 +257,68 @@ class _AdjustDialogState extends State<_AdjustDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final it = widget.item;
+    final amount = _amount;
+    final after = amount == null ? null : widget.current + (_adding ? amount : -amount);
+    final reasons = _adding ? _addReasons : _removeReasons;
     return AlertDialog(
-      title: Text(it.productName ?? 'Adjust stock'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Current: ${fmtQty(it.quantity)}', style: const TextStyle(color: Colors.grey)),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _qtyController,
-            keyboardType: const TextInputType.numberWithOptions(signed: true, decimal: true),
-            autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Quantity change',
-              hintText: 'e.g. 10 to add, -5 to remove',
-              border: OutlineInputBorder(),
+      title: Text(widget.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('In stock now: ${fmtQty(widget.current)}', style: const TextStyle(color: Colors.grey)),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: true, label: Text('Add'), icon: Icon(Icons.add)),
+                  ButtonSegment(value: false, label: Text('Remove'), icon: Icon(Icons.remove)),
+                ],
+                selected: {_adding},
+                onSelectionChanged: (v) => setState(() {
+                  _adding = v.first;
+                  _notes.clear();
+                }),
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _notesController,
-            decoration: const InputDecoration(
-              labelText: 'Reason (optional)',
-              border: OutlineInputBorder(),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _qty,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              autofocus: true,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: _adding ? 'How many to add' : 'How many to remove',
+                border: const OutlineInputBorder(),
+                helperText: after == null ? null : 'Stock will be ${fmtQty(after)}',
+              ),
             ),
-          ),
-          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Wrap(spacing: 6, runSpacing: 0, children: [
+              for (final r in reasons)
+                ChoiceChip(
+                  label: Text(r, style: const TextStyle(fontSize: 12)),
+                  selected: _notes.text == r,
+                  onSelected: (_) => setState(() => _notes.text = r),
+                ),
+            ]),
             const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+            TextField(
+              controller: _notes,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: 'Reason (optional)', border: OutlineInputBorder()),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+            ],
           ],
-        ],
+        ),
       ),
       actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
+        TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
           onPressed: _saving ? null : _submit,
           child: _saving
