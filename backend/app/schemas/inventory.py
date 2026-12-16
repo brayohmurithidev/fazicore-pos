@@ -26,6 +26,8 @@ class InventoryOut(BaseModel):
     product_name: str | None = None
     branch_id: int | None = None
     branch_name: str | None = None
+    parent_product_id: int | None = None
+    parent_name: str | None = None
     quantity: Qty
     reserved_quantity: Qty
     low_stock_threshold: Qty
