@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/app_lock.dart';
+import '../branch/active_branch.dart';
 import '../push/push.dart';
 import '../auth/permissions.dart';
 import '../../core/theme.dart';
@@ -131,7 +132,10 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       onPointerMove: (_) => _lastTouch = DateTime.now(),
       child: Stack(children: [
       Scaffold(
-      body: IndexedStack(index: safeIndex, children: tabs),
+      body: KeyedSubtree(
+        key: ValueKey('branch-${ref.watch(activeBranchIdProvider)}'),
+        child: IndexedStack(index: safeIndex, children: tabs),
+      ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: isStock ? null : SizedBox(
         width: 64,

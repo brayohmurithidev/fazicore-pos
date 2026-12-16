@@ -1,4 +1,5 @@
 import 'package:fl_chart/fl_chart.dart';
+import '../branch/branch_switcher.dart';
 import '../alerts/alerts.dart';
 import '../../core/qty.dart';
 import 'package:flutter/material.dart';
@@ -26,7 +27,7 @@ class DashboardScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dashboard'),
-        actions: const [AlertsBell()],
+        actions: const [BranchSwitcher(), AlertsBell()],
       ),
       body: RefreshIndicator(
         onRefresh: () {

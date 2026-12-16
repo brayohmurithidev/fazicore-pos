@@ -3,6 +3,11 @@ import 'package:dio/dio.dart';
 import 'env.dart';
 import 'secure_store.dart';
 
+/// Branch an admin / head manager is looking at (null = all). Set by the branch switcher.
+int? activeBranchForApi;
+
+const _branchGetPaths = {'/products/', '/sync/catalog-changes', '/inventory/', '/orders/', '/dashboard/', '/expenditures/', '/attendance/'};
+
 /// Dio wrapper that attaches the JWT + X-Org-Slug to every request and
 /// transparently refreshes the token once on a 401.
 class ApiClient {
@@ -27,6 +32,18 @@ class ApiClient {
           final slug = await store.orgSlug;
           if (token != null) options.headers['Authorization'] = 'Bearer $token';
           if (slug != null) options.headers['X-Org-Slug'] = slug;
+          final branch = activeBranchForApi;
+          if (branch != null) {
+            final path = options.path;
+            if (options.method == 'GET' &&
+                (_branchGetPaths.contains(path) || path.startsWith('/reports/')) &&
+                !options.queryParameters.containsKey('branch_id')) {
+              options.queryParameters = {...options.queryParameters, 'branch_id': branch};
+            } else if (options.method == 'POST' && path == '/orders/' && options.data is Map) {
+              final body = options.data as Map;
+              if (!body.containsKey('branch_id')) options.data = {...body, 'branch_id': branch};
+            }
+          }
           handler.next(options);
         },
         onError: (e, handler) async {

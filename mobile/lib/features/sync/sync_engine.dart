@@ -111,6 +111,13 @@ class SyncController extends StateNotifier<SyncState> {
     return id;
   }
 
+  /// Branch changed: forget what we know about the catalogue so the next pull is a full one.
+  Future<void> resetCatalogAndSync() async {
+    await _db.setMeta(_kCatalogCursor, '');
+    ref.invalidate(cachedProductsProvider);
+    await syncNow();
+  }
+
   /// Push queued sales, then pull catalog + customers. Safe to call repeatedly.
   bool _again = false;
   DateTime? _lastRun;

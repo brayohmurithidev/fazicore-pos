@@ -1,4 +1,5 @@
 import 'package:fl_chart/fl_chart.dart';
+import '../branch/branch_switcher.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -19,7 +20,7 @@ class ReportsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final daily = ref.watch(dailyReportProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Reports'), actions: const [AlertsBell()]),
+      appBar: AppBar(title: const Text('Reports'), actions: const [BranchSwitcher(), AlertsBell()]),
       body: RefreshIndicator(
         onRefresh: () {
           ref.invalidate(salesTrendEndingProvider);
