@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../settings/phone_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -28,6 +29,14 @@ class SuccessScreen extends ConsumerStatefulWidget {
 
 class _SuccessScreenState extends ConsumerState<SuccessScreen> {
   bool _printing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(phoneSettingsProvider).autoPrint && ref.read(printerProvider).isConfigured) _print();
+    });
+  }
 
   Future<void> _print() async {
     setState(() => _printing = true);

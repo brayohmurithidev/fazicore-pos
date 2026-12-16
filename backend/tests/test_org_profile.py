@@ -66,3 +66,21 @@ async def test_name_cannot_be_blank(db):
     with pytest.raises(HTTPException) as e:
         await org_api.update_org_settings(org_api.OrgSettingsUpdate(name="  "), s, admin)
     assert e.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_business_switches_are_admin_only_merged_and_audited(db):
+    s, org, admin, mgr = db
+    with pytest.raises(HTTPException) as e:
+        await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"credit": False}), s, mgr)
+    assert e.value.status_code == 403
+    with pytest.raises(HTTPException) as e:
+        await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"nonsense": True}), s, admin)
+    assert e.value.status_code == 422
+    out = await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"credit": False}), s, admin)
+    assert out.business_settings == {"credit": False}
+    out = await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"cash": True}), s, admin)
+    assert out.business_settings == {"credit": False, "cash": True}  # merged, not replaced
+    from sqlalchemy import select
+    rows = (await s.execute(select(AuditLog))).scalars().all()
+    assert [r.action for r in rows] == ["org.business_settings_changed"] * 2

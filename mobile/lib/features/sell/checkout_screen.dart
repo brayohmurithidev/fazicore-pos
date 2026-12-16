@@ -21,6 +21,7 @@ import 'stk_service.dart';
 import 'success_screen.dart';
 import '../../core/qty.dart';
 import '../branch/active_branch.dart';
+import '../settings/phone_settings.dart';
 import '../manage/manage_repository.dart';
 
 enum PayMethod { cash, mpesa, credit }
@@ -84,6 +85,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cfg = ref.watch(phoneSettingsProvider);
+    final creditOn = cfg.credit && planAllows(ref, Feat.creditSystem);
+    final nonCashOn = cfg.mpesa || creditOn;
+    // Keep the screen on a method that is switched on.
+    if (_tab == 0 && !cfg.cash && nonCashOn) _tab = 1;
+    if (_tab == 1 && !nonCashOn && cfg.cash) _tab = 0;
+    if (_nonCash == PayMethod.mpesa && !cfg.mpesa && creditOn) _nonCash = PayMethod.credit;
+    if (_nonCash == PayMethod.credit && !creditOn && cfg.mpesa) _nonCash = PayMethod.mpesa;
     return Scaffold(
       appBar: AppBar(title: const Text('Payment')),
       body: Column(
@@ -256,7 +265,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   Widget _tabs() => Container(
     color: Colors.white,
-    child: Row(children: [_tabBtn('Cash', 0), _tabBtn('Non-cash', 1)]),
+    child: Row(children: [
+      if (ref.watch(phoneSettingsProvider).cash) _tabBtn('Cash', 0),
+      if (ref.watch(phoneSettingsProvider).mpesa ||
+          (ref.watch(phoneSettingsProvider).credit && planAllows(ref, Feat.creditSystem)))
+        _tabBtn('Non-cash', 1),
+    ]),
   );
 
   Widget _tabBtn(String label, int i) {
@@ -416,8 +430,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   Widget _methodChipBar() {
     final methods = <_MethodDef>[
-      const _MethodDef(PayMethod.mpesa,  'M-Pesa', Icon(Icons.mobile_friendly, size: 18, color: Color(0xFF00A550))),
-      if (planAllows(ref, Feat.creditSystem))
+      if (ref.watch(phoneSettingsProvider).mpesa)
+        const _MethodDef(PayMethod.mpesa,  'M-Pesa', Icon(Icons.mobile_friendly, size: 18, color: Color(0xFF00A550))),
+      if (ref.watch(phoneSettingsProvider).credit && planAllows(ref, Feat.creditSystem))
         const _MethodDef(PayMethod.credit, 'Credit', Icon(Icons.receipt_long, size: 18, color: Colors.grey)),
     ];
     return Container(
@@ -494,7 +509,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         const SizedBox(height: 12),
       ],
       _phoneField(),
-      _textField(_mpesaCash, 'Part paid in cash (optional)', number: true),
+      if (ref.watch(phoneSettingsProvider).split) _textField(_mpesaCash, 'Part paid in cash (optional)', number: true),
       if (cash > 0 && cash < _total)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),

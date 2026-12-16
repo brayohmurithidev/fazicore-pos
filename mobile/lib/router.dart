@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'features/settings/phone_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -81,6 +82,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/inventory', builder: (_, __) => const InventoryScreen()),
       GoRoute(path: '/printer', builder: (_, __) => const PrinterSettingsScreen()),
       GoRoute(path: '/mpesa-settings', builder: (_, __) => const MpesaSettingsScreen()),
+      GoRoute(path: '/selling-settings', builder: (_, __) => const SellingSettingsScreen()),
       GoRoute(path: '/mpesa-check', builder: (_, __) => const MpesaCheckScreen()),
       GoRoute(path: '/customers', builder: (_, __) => const CustomersScreen()),
       GoRoute(

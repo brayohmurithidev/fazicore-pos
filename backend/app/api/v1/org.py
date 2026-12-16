@@ -80,6 +80,14 @@ class OrgInfo(BaseModel):
     active_product_count: int
     currency: str = "KES"
     custom_units: list[str] | None = None
+    business_settings: dict | None = None
+
+
+# Switches that belong to the business, not to one device. Everything else stays per device.
+BUSINESS_SWITCHES = (
+    "cash", "mpesa_manual", "mpesa_stk", "credit", "other",
+    "low_stock_alerts", "expiry_tracking", "show_vat",
+)
 
 
 @router.get("/info", response_model=OrgInfo)
@@ -114,6 +122,7 @@ async def get_org_info(
         active_product_count=active_product_count,
         currency=org.currency,
         custom_units=org.custom_units,
+        business_settings=org.business_settings,
     )
 
 
@@ -124,6 +133,8 @@ class OrgSettingsUpdate(BaseModel):
     name: str | None = None
     phone: str | None = None
     email: str | None = None
+    # Business-wide switches, e.g. {"credit": false}. Admin only; only known keys, only true/false.
+    business_settings: dict[str, bool] | None = None
 
 
 @router.patch("/settings", response_model=OrgInfo)
@@ -152,6 +163,18 @@ async def update_org_settings(
             org.phone = data.phone.strip() or None
         if data.email is not None:
             org.email = data.email.strip() or None
+    if data.business_settings is not None:
+        if current_user.role.value != "admin":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the owner can change business settings")
+        unknown = [k for k in data.business_settings if k not in BUSINESS_SWITCHES]
+        if unknown:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Unknown setting: {unknown[0]}")
+        old_bs = dict(org.business_settings or {})
+        new_bs = {**old_bs, **data.business_settings}
+        if new_bs != old_bs:
+            org.business_settings = new_bs
+            bs_changes = {k: [old_bs.get(k), v] for k, v in new_bs.items() if old_bs.get(k) != v}
+            await log_action(session, current_user, "org.business_settings_changed", "organization", org.id, org.name, {"changes": bs_changes})
     if data.currency is not None:
         org.currency = data.currency.upper()
     if data.custom_units is not None:
@@ -187,6 +210,7 @@ async def update_org_settings(
         active_product_count=active_product_count,
         currency=org.currency,
         custom_units=org.custom_units,
+        business_settings=org.business_settings,
     )
 
 

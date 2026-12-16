@@ -50,6 +50,17 @@ class ManageStoreScreen extends ConsumerWidget {
             ]),
             const SizedBox(height: 20),
           ],
+          if (isAdmin) ...[
+            _section('Selling'),
+            _group([
+              _Row(
+                icon: Icons.tune,
+                title: 'Selling & alerts',
+                onTap: () => context.push('/selling-settings'),
+              ),
+            ]),
+            const SizedBox(height: 20),
+          ],
           _section('Printer & receipt'),
           _group([
             _Row(
