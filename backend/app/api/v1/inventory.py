@@ -56,6 +56,20 @@ class InventoryTransactionOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+async def _fill_parent_names(session: AsyncSession, rows: list[InventoryOut]) -> None:
+    """Variants carry their parent's id and name so the phone can group them."""
+    ids = {r.parent_product_id for r in rows if r.parent_product_id}
+    if not ids:
+        return
+    from app.models.product import Product
+
+    res = await session.execute(select(Product.id, Product.name).where(Product.id.in_(ids)))
+    names = {pid: name for pid, name in res.all()}
+    for r in rows:
+        if r.parent_product_id:
+            r.parent_name = names.get(r.parent_product_id)
+
+
 @router.get("/", response_model=list[InventoryOut])
 async def list_inventory(
     branch_id: int | None = Query(None),
@@ -76,7 +90,9 @@ async def list_inventory(
             out.product_name = product.name
             out.branch_id = inv.branch_id
             out.branch_name = inv.branch.name if inv.branch else None
+            out.parent_product_id = product.parent_product_id
             result.append(out)
+        await _fill_parent_names(session, result)
         return result
     inventories = await repo.get_by_org(current_user.org_id, effective_branch, skip, limit, product_id)
     result = []
@@ -86,7 +102,10 @@ async def list_inventory(
             out.product_name = inv.product.name
         out.branch_id = inv.branch_id
         out.branch_name = inv.branch.name if inv.branch else None
+        if inv.product:
+            out.parent_product_id = inv.product.parent_product_id
         result.append(out)
+    await _fill_parent_names(session, result)
     return result
 
 

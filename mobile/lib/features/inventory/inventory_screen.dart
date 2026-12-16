@@ -3,11 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
-import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../products/products_repository.dart';
 import 'inventory_repository.dart';
 import '../../core/qty.dart';
+import '../../core/expiry.dart';
+import '../sell/catalog_providers.dart';
 import '../sync/sync_engine.dart';
 
 final _invSearch = StateProvider.autoDispose<String>((_) => '');
@@ -19,24 +20,12 @@ class InventoryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(inventoryProvider);
-    final lowOnly = ref.watch(inventoryLowOnlyProvider);
+    final filter = ref.watch(inventoryFilterProvider);
+    final expiry = ref.watch(expiryMetaProvider).valueOrNull ?? const <int, String>{};
     final q = ref.watch(_invSearch).trim().toLowerCase();
     final branchSel = ref.watch(_invBranch);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Stock'),
-        actions: [
-          Row(
-            children: [
-              const Text('Low only', style: TextStyle(fontSize: 13)),
-              Switch(
-                value: lowOnly,
-                onChanged: (v) => ref.read(inventoryLowOnlyProvider.notifier).state = v,
-              ),
-            ],
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Stock')),
       body: RefreshIndicator(
         onRefresh: () async => ref.refresh(inventoryProvider.future),
         child: async.when(
@@ -56,11 +45,63 @@ class InventoryScreen extends ConsumerWidget {
           ),
           data: (all) {
             final branches = <String>{for (final i in all) if (i.branchName != null) i.branchName!}.toList()..sort();
-            final items = all.where((i) {
+            bool isExpiring(InventoryItem i) {
+              final d = daysToExpiry(expiry[i.productId]);
+              return d != null && d <= expirySoonDays && i.quantity > 0;
+            }
+
+            final inBranch = all.where((i) {
               if (branchSel != null && i.branchName != branchSel) return false;
-              if (q.isNotEmpty && !(i.productName ?? '').toLowerCase().contains(q)) return false;
+              if (q.isNotEmpty &&
+                  !((i.productName ?? '').toLowerCase().contains(q) ||
+                      (i.parentName ?? '').toLowerCase().contains(q))) {
+                return false;
+              }
               return true;
             }).toList();
+            final counts = {
+              StockFilter.all: inBranch.length,
+              StockFilter.low: inBranch.where((i) => i.quantity > 0 && i.isLow).length,
+              StockFilter.out: inBranch.where((i) => i.quantity <= 0).length,
+              StockFilter.expiring: inBranch.where(isExpiring).length,
+            };
+            final items = inBranch.where((i) {
+              switch (filter) {
+                case StockFilter.all:
+                  return true;
+                case StockFilter.low:
+                  return i.quantity > 0 && i.isLow;
+                case StockFilter.out:
+                  return i.quantity <= 0;
+                case StockFilter.expiring:
+                  return isExpiring(i);
+              }
+            }).toList();
+
+            // Variants are folded under their parent product.
+            final entries = <Object>[];
+            final groups = <String, List<InventoryItem>>{};
+            for (final it in items) {
+              if (it.parentProductId == null) {
+                entries.add(it);
+              } else {
+                final key = '${it.parentProductId}|${it.branchId}';
+                final g = groups[key];
+                if (g == null) {
+                  groups[key] = [it];
+                  entries.add(key);
+                } else {
+                  g.add(it);
+                }
+              }
+            }
+
+            const labels = {
+              StockFilter.all: 'All',
+              StockFilter.low: 'Low',
+              StockFilter.out: 'Out',
+              StockFilter.expiring: 'Expiring',
+            };
             final header = Column(children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -70,12 +111,22 @@ class InventoryScreen extends ConsumerWidget {
                   onChanged: (v) => ref.read(_invSearch.notifier).state = v,
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Tap an item to add or remove stock',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    for (final f in StockFilter.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text('${labels[f]} (${counts[f]})'),
+                          selected: filter == f,
+                          onSelected: (_) => ref.read(inventoryFilterProvider.notifier).state = f,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               if (branches.length > 1)
@@ -98,65 +149,115 @@ class InventoryScreen extends ConsumerWidget {
                   ),
                 ),
             ]);
-            if (items.isEmpty) {
+            if (entries.isEmpty) {
+              const empty = {
+                StockFilter.all: 'No inventory records',
+                StockFilter.low: 'Nothing low on stock',
+                StockFilter.out: 'Nothing is out of stock',
+                StockFilter.expiring: 'Nothing is close to expiry',
+              };
               return ListView(
                 children: [
                   header,
                   const SizedBox(height: 100),
-                  Center(
-                    child: Text(lowOnly ? 'Nothing low on stock' : 'No inventory records',
-                        style: const TextStyle(color: Colors.grey)),
-                  ),
+                  Center(child: Text(empty[filter]!, style: const TextStyle(color: Colors.grey))),
                 ],
               );
             }
             return ListView.separated(
               padding: const EdgeInsets.only(bottom: 16),
-              itemCount: items.length + 1,
+              itemCount: entries.length + 1,
               separatorBuilder: (_, i) => SizedBox(height: i == 0 ? 0 : 8),
               itemBuilder: (_, idx) {
                 if (idx == 0) return header;
-                final it = items[idx - 1];
-                final out = it.quantity <= 0;
+                final e = entries[idx - 1];
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Card(
-                  margin: EdgeInsets.zero,
-                  child: ListTile(
-                    onTap: () => _showAdjust(context, ref, it),
-                    title: Text(it.productName ?? 'Product #${it.productId}',
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text([
-                      if (it.branchName != null) it.branchName!,
-                      if (it.reservedQuantity > 0) '${fmtQty(it.reservedQuantity)} reserved',
-                    ].join(' · ')),
-                    leading: const Icon(Icons.edit_note_outlined, color: Colors.grey),
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          fmtQty(it.quantity),
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: out ? Colors.red : (it.isLow ? AppColors.warning : null),
-                          ),
-                        ),
-                        if (out || it.isLow)
-                          Text(out ? 'Out' : 'Low',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: out ? Colors.red : AppColors.warning,
-                                  fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                  ),
-                  ),
+                  child: e is InventoryItem
+                      ? _row(context, ref, e, expiry)
+                      : _group(context, ref, groups[e as String]!, expiry),
                 );
               },
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _qtyBadge(InventoryItem it) {
+    final out = it.quantity <= 0;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          fmtQty(it.quantity),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: out ? Colors.red : (it.isLow ? AppColors.warning : null),
+          ),
+        ),
+        if (out || it.isLow)
+          Text(out ? 'Out' : 'Low',
+              style: TextStyle(
+                  fontSize: 11, color: out ? Colors.red : AppColors.warning, fontWeight: FontWeight.w600)),
+      ],
+    );
+  }
+
+  Widget _row(BuildContext context, WidgetRef ref, InventoryItem it, Map<int, String> expiry,
+      {bool variant = false}) {
+    final exp = expiryLabel(expiry[it.productId]);
+    final name = it.productName ?? 'Product #${it.productId}';
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        onTap: () => _showAdjust(context, ref, it),
+        leading: const Icon(Icons.edit_note_outlined),
+        title: Text(variant && it.parentName != null && name.startsWith(it.parentName!)
+            ? name.substring(it.parentName!.length).replaceFirst(RegExp(r'^[\s\-–:]+'), '')
+            : name,
+            maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text([
+          if (!variant && it.branchName != null) it.branchName!,
+          if (it.reservedQuantity > 0) '${fmtQty(it.reservedQuantity)} reserved',
+          if (exp != null) exp,
+        ].join(' · ')),
+        trailing: _qtyBadge(it),
+      ),
+    );
+  }
+
+  Widget _group(BuildContext context, WidgetRef ref, List<InventoryItem> kids, Map<int, String> expiry) {
+    final first = kids.first;
+    final total = kids.fold<double>(0, (a, k) => a + k.quantity);
+    final lowCount = kids.where((k) => k.quantity > 0 && k.isLow).length;
+    final outCount = kids.where((k) => k.quantity <= 0).length;
+    final notes = [
+      '${kids.length} variants',
+      if (first.branchName != null) first.branchName!,
+      if (outCount > 0) '$outCount out',
+      if (lowCount > 0) '$lowCount low',
+    ].join(' · ');
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          title: Text(first.parentName ?? 'Product', maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(notes),
+          trailing: Text(fmtQty(total), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          children: [
+            for (final k in kids)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: _row(context, ref, k, expiry, variant: true),
+              ),
+          ],
         ),
       ),
     );

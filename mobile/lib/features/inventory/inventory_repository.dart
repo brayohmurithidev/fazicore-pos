@@ -10,6 +10,8 @@ class InventoryItem {
   final String? productName;
   final int? branchId;
   final String? branchName;
+  final int? parentProductId;
+  final String? parentName;
   final double quantity;
   final double reservedQuantity;
   final double lowStockThreshold;
@@ -20,6 +22,8 @@ class InventoryItem {
     this.productName,
     this.branchId,
     this.branchName,
+    this.parentProductId,
+    this.parentName,
     required this.quantity,
     required this.reservedQuantity,
     required this.lowStockThreshold,
@@ -33,23 +37,23 @@ class InventoryItem {
         productName: j['product_name'] as String?,
         branchId: j['branch_id'] as int?,
         branchName: j['branch_name'] as String?,
+        parentProductId: j['parent_product_id'] as int?,
+        parentName: j['parent_name'] as String?,
         quantity: parseQty(j['quantity']),
         reservedQuantity: parseQty(j['reserved_quantity']),
         lowStockThreshold: parseQty(j['low_stock_threshold']),
       );
 }
 
-/// Toggle for the low-stock-only filter.
-final inventoryLowOnlyProvider = StateProvider.autoDispose<bool>((_) => false);
+/// Which stock the Stock screen shows.
+enum StockFilter { all, low, out, expiring }
 
-/// GET /inventory/?low_stock_only=<bool>
+final inventoryFilterProvider = StateProvider.autoDispose<StockFilter>((_) => StockFilter.all);
+
+/// GET /inventory/ (the filter chips are applied on the phone, so counts stay right)
 final inventoryProvider = FutureProvider.autoDispose<List<InventoryItem>>((ref) async {
   final api = ref.read(apiClientProvider);
-  final lowOnly = ref.watch(inventoryLowOnlyProvider);
-  final res = await api.dio.get('/inventory/', queryParameters: {
-    if (lowOnly) 'low_stock_only': true,
-    'limit': 300,
-  });
+  final res = await api.dio.get('/inventory/', queryParameters: {'limit': 300});
   return (res.data as List)
       .map((e) => InventoryItem.fromJson(e as Map<String, dynamic>))
       .toList();
