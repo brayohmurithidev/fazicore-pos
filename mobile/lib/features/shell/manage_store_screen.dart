@@ -59,14 +59,20 @@ class ManageStoreScreen extends ConsumerWidget {
             ),
           ]),
           const SizedBox(height: 20),
-          if (isAdmin) ...[
+          if (isAdmin || canManageProducts) ...[
             _section('Payments'),
             _group([
               _Row(
-                icon: Icons.phone_iphone_outlined,
-                title: 'M-Pesa Daraja API',
-                onTap: () => context.push('/mpesa-settings'),
+                icon: Icons.fact_check_outlined,
+                title: 'M-Pesa check',
+                onTap: () => context.push('/mpesa-check'),
               ),
+              if (isAdmin)
+                _Row(
+                  icon: Icons.phone_iphone_outlined,
+                  title: 'M-Pesa Daraja API',
+                  onTap: () => context.push('/mpesa-settings'),
+                ),
             ]),
             const SizedBox(height: 20),
           ],

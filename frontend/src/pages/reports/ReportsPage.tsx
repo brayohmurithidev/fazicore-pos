@@ -15,6 +15,7 @@ import {
   useReorderSuggestions, useInventoryAging,
   useDailySummary, useShiftReport, useOrders, useExpenditures, useStockLevels, useVoidLog,
   useMpesaTransactionsByDate,
+  useMpesaReconciliation,
 } from '@/lib/queries'
 import { useFeature, useFeatureFlags } from '@/hooks/useFeature'
 import { UpgradeWall } from '@/components/shared/UpgradeWall'
@@ -778,6 +779,7 @@ function MpesaTab() {
   const [dateFrom, setDateFrom] = useState(today())
   const [dateTo,   setDateTo]   = useState(today())
   const { data: txs = [], isLoading } = useMpesaTransactionsByDate(dateFrom, dateTo)
+  const { data: recon } = useMpesaReconciliation(dateFrom, dateTo)
 
   const fmtTs = (iso: string) => {
     const d = new Date(iso)
@@ -812,6 +814,48 @@ function MpesaTab() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Day-end check: what Safaricom says came in vs what the till recorded */}
+      {recon && (
+        <Card>
+          <CardHeader className="pb-2 pt-4">
+            <CardTitle className="text-sm font-semibold">Day-end check</CardTitle>
+            <p className="text-xs text-gray-400">Money received on M-Pesa against sales recorded as M-Pesa.</p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+              <div className="rounded-xl bg-gray-50 p-3"><div className="text-xs text-gray-500">Received</div><div className="font-bold">{fmt(recon.received_total)}</div><div className="text-xs text-gray-400">{recon.received_count} payments</div></div>
+              <div className="rounded-xl bg-gray-50 p-3"><div className="text-xs text-gray-500">Recorded at the till</div><div className="font-bold">{fmt(recon.recorded_total)}</div><div className="text-xs text-gray-400">{recon.recorded_count} sales</div></div>
+              <div className={`rounded-xl p-3 ${recon.unmatched_total > 0 ? 'bg-amber-50' : 'bg-green-50'}`}><div className="text-xs text-gray-500">Paid, no sale</div><div className="font-bold">{fmt(recon.unmatched_total)}</div><div className="text-xs text-gray-400">{recon.unmatched_payments.length} payments</div></div>
+              <div className={`rounded-xl p-3 ${recon.unverified_total > 0 ? 'bg-red-50' : 'bg-green-50'}`}><div className="text-xs text-gray-500">Sale, no payment found</div><div className="font-bold">{fmt(recon.unverified_total)}</div><div className="text-xs text-gray-400">{recon.unverified_sales.length} sales</div></div>
+            </div>
+            {recon.unmatched_payments.length === 0 && recon.unverified_sales.length === 0 ? (
+              <p className="text-sm text-green-700">Everything matches.</p>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-4">
+                <div>
+                  <div className="text-xs font-semibold text-gray-600 mb-1">Money came in, no sale linked</div>
+                  {recon.unmatched_payments.length === 0 ? <div className="text-xs text-gray-400">None</div> : recon.unmatched_payments.map((p) => (
+                    <div key={p.id} className="flex justify-between text-xs py-1.5 border-b border-gray-100">
+                      <span>{fmtTs(p.created_at)} · {p.sender_name || p.phone || '—'} · <span className="font-mono">{p.receipt || '—'}</span></span>
+                      <span className="font-semibold">{fmt(p.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-gray-600 mb-1">Sold as M-Pesa, no payment found</div>
+                  {recon.unverified_sales.length === 0 ? <div className="text-xs text-gray-400">None</div> : recon.unverified_sales.map((o) => (
+                    <div key={o.order_id} className="flex justify-between text-xs py-1.5 border-b border-gray-100">
+                      <span>{fmtTs(o.created_at)} · {o.order_number} · {o.cashier || '—'} · <span className="font-mono">{o.mpesa_ref || 'no code'}</span></span>
+                      <span className="font-semibold">{fmt(o.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Transactions table */}
       <Card>

@@ -19,6 +19,7 @@ import 'features/manage/audit_log_screen.dart';
 import 'features/alerts/alerts.dart';
 import 'features/manage/business_info_screen.dart';
 import 'features/manage/categories_screen.dart';
+import 'features/manage/mpesa_check_screen.dart';
 import 'features/manage/mpesa_settings_screen.dart';
 import 'features/manage/subscription_screen.dart';
 import 'features/manage/users_screen.dart';
@@ -80,6 +81,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/inventory', builder: (_, __) => const InventoryScreen()),
       GoRoute(path: '/printer', builder: (_, __) => const PrinterSettingsScreen()),
       GoRoute(path: '/mpesa-settings', builder: (_, __) => const MpesaSettingsScreen()),
+      GoRoute(path: '/mpesa-check', builder: (_, __) => const MpesaCheckScreen()),
       GoRoute(path: '/customers', builder: (_, __) => const CustomersScreen()),
       GoRoute(
         path: '/customers/:id',
