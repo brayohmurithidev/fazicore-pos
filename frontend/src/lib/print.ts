@@ -8,9 +8,6 @@ export function printReceipt(sale: SaleInfo, settings: Settings) {
 }
 
 async function _printReceipt(sale: SaleInfo, settings: Settings) {
-  const win = isTauri ? null : window.open('', '_blank', 'width=420,height=700,toolbar=0,menubar=0,scrollbars=1')
-  if (!isTauri && !win) { window.print(); return }
-
   const paper = settings.receiptPaper ?? '80mm'
   const isA4 = paper === 'a4'
   const paperWidth = paper === '58mm' ? '58mm' : paper === '80mm' ? '80mm' : '210mm'
@@ -208,14 +205,29 @@ async function _printReceipt(sale: SaleInfo, settings: Settings) {
     const label = isCredit ? `Invoice-${sale.id}` : `Receipt-${sale.id}`
     await openPrintHtml(html, label)
   } else {
-    win!.document.write(html)
-    win!.document.close()
-    setTimeout(() => {
-      win!.focus()
-      win!.print()
-      win!.onafterprint = () => win!.close()
-    }, 250)
+    printHtmlInFrame(html)
   }
+}
+
+// Web: print through a hidden iframe. A popup opened after an `await` (the ESC/POS
+// attempt) is blocked by browsers, and the old fallback then printed the whole POS page.
+function printHtmlInFrame(html: string) {
+  const frame = document.createElement('iframe')
+  frame.setAttribute('aria-hidden', 'true')
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'
+  document.body.appendChild(frame)
+  const doc = frame.contentDocument
+  const win = frame.contentWindow
+  if (!doc || !win) { frame.remove(); return }
+  const cleanup = () => setTimeout(() => frame.remove(), 1000)
+  win.addEventListener('afterprint', cleanup)
+  doc.open()
+  doc.write(html)
+  doc.close()
+  setTimeout(() => {
+    try { win.focus(); win.print() } catch { /* ignore */ }
+    setTimeout(cleanup, 60_000) // safety net if afterprint never fires
+  }, 250)
 }
 
 interface A4Ctx {
