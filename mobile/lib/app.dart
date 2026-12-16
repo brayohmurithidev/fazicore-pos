@@ -55,7 +55,14 @@ class FaziPosApp extends ConsumerWidget {
         final scale = (sys * 1.12).clamp(1.0, 1.4);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
-          child: child!,
+          // On a tablet, screens stay a readable width in the middle instead of stretching edge to edge.
+          child: ColoredBox(
+            color: appTheme.scaffoldBackgroundColor,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 900), child: child!),
+            ),
+          ),
         );
       },
     );
