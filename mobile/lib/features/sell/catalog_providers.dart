@@ -79,3 +79,12 @@ final unitMetaProvider = FutureProvider.autoDispose<Map<int, List<Map<String, dy
       int.parse(e.key): (e.value as List).cast<Map<String, dynamic>>(),
   };
 });
+
+/// Expiry date of each product that has one ('yyyy-MM-dd'), from the last sync.
+final expiryMetaProvider = FutureProvider.autoDispose<Map<int, String>>((ref) async {
+  final db = ref.watch(appDatabaseProvider);
+  final raw = await db.getMeta('expiry_meta');
+  if (raw == null) return const {};
+  final j = jsonDecode(raw) as Map<String, dynamic>;
+  return {for (final e in j.entries) int.parse(e.key): e.value as String};
+});

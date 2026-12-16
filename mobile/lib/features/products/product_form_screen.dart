@@ -44,6 +44,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   late final _minStock = TextEditingController(
       text: widget.product == null ? '' : parseQty(widget.product!.minStock).toString());
   late bool _trackStock = widget.product?.trackInventory ?? true;
+  /// Expiry date as 'yyyy-MM-dd', or null for none.
+  late String? _expiry = (widget.product?.expiryDate == null || widget.product!.expiryDate!.length < 10)
+      ? null
+      : widget.product!.expiryDate!.substring(0, 10);
   final List<_UnitDraft> _units = [];
   bool _withVariants = false;
   final List<_VariantDraft> _variantRows = [_VariantDraft(name: 'Size')];
@@ -203,6 +207,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       'category_id': _categoryId,
       if (_sku.text.trim().isNotEmpty) 'sku': _sku.text.trim(),
       if (_barcode.text.trim().isNotEmpty) 'barcode': _barcode.text.trim(),
+      if (_expiry != null || _isEdit) 'expiry_date': _expiry,
       if (!_isEdit && _stock.text.trim().isNotEmpty) 'initial_stock': double.tryParse(_stock.text.trim()) ?? 0,
     };
 
@@ -345,6 +350,28 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             onChanged: (v) => setState(() => _trackStock = v),
           ),
           if (_trackStock) _field(_minStock, 'Warn me when stock is at or below', number: true),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.event_busy_outlined),
+            title: Text(_expiry == null ? 'Expiry date (optional)' : 'Expires: $_expiry'),
+            subtitle: const Text('Food, medicine, cosmetics. The till warns you and stops selling it after this date.'),
+            trailing: _expiry == null
+                ? null
+                : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _expiry = null)),
+            onTap: () async {
+              final now = DateTime.now();
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: _expiry == null ? now : (DateTime.tryParse(_expiry!) ?? now),
+                firstDate: DateTime(now.year - 1),
+                lastDate: DateTime(now.year + 10),
+              );
+              if (picked != null) {
+                String two(int n) => n.toString().padLeft(2, '0');
+                setState(() => _expiry = '${picked.year}-${two(picked.month)}-${two(picked.day)}');
+              }
+            },
+          ),
           _sectionTitle('Other ways to sell it'),
           Text(
             'For example a crate of 24 bottles, or a dozen. Stock stays in '

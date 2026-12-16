@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../core/expiry.dart';
 import '../../core/providers.dart';
+import 'catalog_providers.dart';
 import 'cart_controller.dart';
 
 /// Full-screen barcode scanner. Scanned products are added to the cart;
@@ -47,6 +49,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
     if (!mounted) return;
     if (product != null) {
+      final expiry = (await ref.read(expiryMetaProvider.future))[product.id];
+      if (!mounted) return;
+      if (expiryLabel(expiry) == 'Expired') {
+        setState(() => _message = '${product.name} expired on ${expiry!.substring(0, 10)}');
+        await Future.delayed(const Duration(milliseconds: 1800));
+        if (mounted) setState(() => _handling = false);
+        return;
+      }
       ref.read(cartProvider.notifier).add(product);
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(

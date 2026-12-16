@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/expiry.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
@@ -239,7 +240,21 @@ class _ProductTile extends ConsumerWidget {
             ],
           ],
         ),
-        subtitle: subtitleParts.isEmpty ? null : Text(subtitleParts.join(' · ')),
+        subtitle: (subtitleParts.isEmpty && expiryLabel(p.expiryDate) == null)
+            ? null
+            : Text.rich(TextSpan(children: [
+                TextSpan(text: subtitleParts.join(' · ')),
+                if (expiryLabel(p.expiryDate) != null) ...[
+                  if (subtitleParts.isNotEmpty) const TextSpan(text: ' · '),
+                  TextSpan(
+                    text: expiryLabel(p.expiryDate),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: expiryLabel(p.expiryDate) == 'Expired' ? Colors.red.shade700 : const Color(0xFFC2410C),
+                    ),
+                  ),
+                ],
+              ])),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,

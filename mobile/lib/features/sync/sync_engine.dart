@@ -20,6 +20,7 @@ const _kCustomersSync = 'customers_last_sync';
 const _kVariantMeta = 'variant_meta';
 // Stores JSON: {productId: [unit,...]} for products sold in more than one unit.
 const _kUnitMeta = 'unit_meta';
+const _kExpiryMeta = 'expiry_meta';
 // Highest server change id applied locally; lets the next sync fetch only what changed.
 const _kCatalogCursor = 'catalog_cursor';
 const _uuid = Uuid();
@@ -140,6 +141,7 @@ class SyncController extends StateNotifier<SyncState> {
       ref.invalidate(variantMetaProvider);
       ref.invalidate(cachedProductsProvider);
       ref.invalidate(unitMetaProvider);
+      ref.invalidate(expiryMetaProvider);
       ref.invalidate(cachedCategoriesProvider);
       await _pullCustomers();
       ref.invalidate(cachedCustomersProvider);
@@ -193,7 +195,7 @@ class SyncController extends StateNotifier<SyncState> {
   Future<void> _pullProducts() async {
     final saved = int.tryParse(await _db.getMeta(_kCatalogCursor) ?? '');
     // No unit data yet (first run after this was added): pull everything once.
-    final haveUnits = await _db.getMeta(_kUnitMeta) != null;
+    final haveUnits = await _db.getMeta(_kUnitMeta) != null && await _db.getMeta(_kExpiryMeta) != null;
     if (saved != null && haveUnits && await _tryDeltaPull(saved)) return;
     await _fullPullProducts();
   }
@@ -216,12 +218,31 @@ class SyncController extends StateNotifier<SyncState> {
         deleteIds: delta.deletedIds,
       );
       await _mergeUnitMeta(delta.products, delta.deletedIds);
+      await _mergeExpiryMeta(delta.products, delta.deletedIds);
       await _db.setMeta(_kCatalogCursor, delta.cursor.toString());
       await _db.setMeta(_kProductsSync, DateTime.now().toIso8601String());
       return true;
     } catch (_) {
       return false; // any doubt: fall back to the full pull, which is always right
     }
+  }
+
+  /// Expiry dates of products that changed replace what was stored for them.
+  Future<void> _mergeExpiryMeta(List<Map<String, dynamic>> changed, List<int> deleted) async {
+    final raw = await _db.getMeta(_kExpiryMeta);
+    final m = raw == null ? <String, dynamic>{} : (jsonDecode(raw) as Map<String, dynamic>);
+    for (final id in deleted) {
+      m.remove(id.toString());
+    }
+    for (final j in changed) {
+      final d = j['expiry_date'] as String?;
+      if (d == null || d.isEmpty) {
+        m.remove(j['id'].toString());
+      } else {
+        m[j['id'].toString()] = d;
+      }
+    }
+    await _db.setMeta(_kExpiryMeta, jsonEncode(m));
   }
 
   /// Units of products that changed replace what was stored for them.
@@ -331,6 +352,13 @@ class SyncController extends StateNotifier<SyncState> {
       if (units.isNotEmpty && (j['parent_product_id'] as int?) == null) unitMap[(j['id'] as int).toString()] = units;
     }
     await _db.setMeta(_kUnitMeta, jsonEncode(unitMap));
+
+    final expiryMap = <String, String>{};
+    for (final j in allPages) {
+      final d = j['expiry_date'] as String?;
+      if (d != null && d.isNotEmpty) expiryMap[(j['id'] as int).toString()] = d;
+    }
+    await _db.setMeta(_kExpiryMeta, jsonEncode(expiryMap));
   }
 
   Future<void> _pullCustomers() async {

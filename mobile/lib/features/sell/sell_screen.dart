@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/permissions.dart';
 import '../../core/api_client.dart';
 import '../../core/db/app_database.dart';
+import '../../core/expiry.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../sync/sync_engine.dart';
@@ -196,6 +197,15 @@ class _FilterRow extends ConsumerWidget {
 }
 
 Future<void> _onProductTap(BuildContext context, WidgetRef ref, LocalProduct p) async {
+  // Expired goods are not sold (the desktop till does the same).
+  final expiry = (await ref.read(expiryMetaProvider.future))[p.id];
+  if (!context.mounted) return;
+  if (expiryLabel(expiry) == 'Expired') {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('${p.name} expired on ${expiry!.substring(0, 10)}. Take it off the shelf, or change the date in Products if it is wrong.')));
+    return;
+  }
   final unitRaw = (await ref.read(unitMetaProvider.future))[p.id] ?? const <Map<String, dynamic>>[];
   if (!context.mounted) return;
   // Use watch result already present in the widget tree; fall back to read for
@@ -401,7 +411,8 @@ bool _allVariantsOut(dynamic variantMeta, LocalProduct p) {
   return list.every((v) => parseQty(v['stock_quantity']) <= 0);
 }
 
-List<Widget> _badges(LocalProduct p, bool hasVariants, int variantCount, {bool allVariantsOut = false}) {
+List<Widget> _badges(LocalProduct p, bool hasVariants, int variantCount, {bool allVariantsOut = false, String? expiry}) {
+  final exp = expiryLabel(expiry);
   final out = p.trackInventory && ((!hasVariants && p.stockQuantity <= 0) || allVariantsOut);
   final low = p.trackInventory && !hasVariants && !out && p.minStock > 0 && p.stockQuantity <= p.minStock;
   return [
@@ -410,6 +421,10 @@ List<Widget> _badges(LocalProduct p, bool hasVariants, int variantCount, {bool a
           bg: const Color(0xFFEEF2FF), fg: const Color(0xFF4F46E5)),
     if (out) const _Pill('Out of stock', bg: Color(0xFFFEE2E2), fg: Color(0xFFB91C1C)),
     if (low) _Pill('Low · ${fmtQty(p.stockQuantity)} left', bg: const Color(0xFFFEF3C7), fg: const Color(0xFFB45309)),
+    if (exp != null)
+      exp == 'Expired'
+          ? const _Pill('Expired', bg: Color(0xFFFEE2E2), fg: Color(0xFFB91C1C))
+          : _Pill(exp, bg: const Color(0xFFFFEDD5), fg: const Color(0xFFC2410C)),
   ];
 }
 
@@ -423,6 +438,7 @@ class _ProductGrid extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.watch(cartProvider);
     final variantMeta = ref.watch(variantMetaProvider).valueOrNull;
+    final expiryMeta = ref.watch(expiryMetaProvider).valueOrNull ?? const <int, String>{};
     return GridView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -438,7 +454,7 @@ class _ProductGrid extends ConsumerWidget {
         final hasVariants = variantMeta?.hasVariants.contains(p.id) ?? false;
         final qty = hasVariants ? _totalVariantQty(cart, variantMeta, p.id) : cart.qtyOf(p.id);
         final variantCount = variantMeta?.variants[p.id]?.length ?? 0;
-        final badges = _badges(p, hasVariants, variantCount, allVariantsOut: _allVariantsOut(variantMeta, p));
+        final badges = _badges(p, hasVariants, variantCount, allVariantsOut: _allVariantsOut(variantMeta, p), expiry: expiryMeta[p.id]);
         final inCart = qty > 0;
         return Material(
           color: Colors.white,
@@ -534,6 +550,7 @@ class _ProductList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.watch(cartProvider);
     final variantMeta = ref.watch(variantMetaProvider).valueOrNull;
+    final expiryMeta = ref.watch(expiryMetaProvider).valueOrNull ?? const <int, String>{};
     return ListView.separated(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -544,7 +561,7 @@ class _ProductList extends ConsumerWidget {
         final hasVariants = variantMeta?.hasVariants.contains(p.id) ?? false;
         final qty = hasVariants ? _totalVariantQty(cart, variantMeta, p.id) : cart.qtyOf(p.id);
         final variantCount = variantMeta?.variants[p.id]?.length ?? 0;
-        final badges = _badges(p, hasVariants, variantCount, allVariantsOut: _allVariantsOut(variantMeta, p));
+        final badges = _badges(p, hasVariants, variantCount, allVariantsOut: _allVariantsOut(variantMeta, p), expiry: expiryMeta[p.id]);
         final inCart = qty > 0;
         return Material(
           color: Colors.white,

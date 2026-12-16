@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/expiry.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
 import '../../core/qty.dart';
 import '../../core/theme.dart';
 import '../auth/auth_controller.dart';
+import '../sell/catalog_providers.dart';
 import '../sync/sync_engine.dart';
 
 /// One thing that needs the owner's attention.
@@ -61,6 +63,34 @@ final alertsProvider = FutureProvider.autoDispose<List<AppAlert>>((ref) async {
     }
     if (low.isNotEmpty) {
       out.add(AppAlert(Icons.warning_amber_rounded, AppColors.warning, '${low.length} running low', some(low), '/inventory'));
+    }
+  } catch (_) {}
+
+  // Goods past or close to their expiry date. Read from this phone's copy, so it also works offline.
+  try {
+    final expiry = await ref.read(expiryMetaProvider.future);
+    if (expiry.isNotEmpty) {
+      final byId = {for (final p in await ref.read(appDatabaseProvider).allProducts()) p.id: p};
+      final expired = <String>[];
+      final soon = <String>[];
+      for (final e in expiry.entries) {
+        final p = byId[e.key];
+        if (p == null || !p.isActive || (p.trackInventory && p.stockQuantity <= 0)) continue;
+        final d = daysToExpiry(e.value);
+        if (d == null) continue;
+        if (d < 0) {
+          expired.add(p.name);
+        } else if (d <= expirySoonDays) {
+          soon.add('${p.name} ($d d)');
+        }
+      }
+      String some(List<String> l) => l.take(3).join(', ') + (l.length > 3 ? ' and ${l.length - 3} more' : '');
+      if (expired.isNotEmpty) {
+        out.add(AppAlert(Icons.event_busy_outlined, Colors.red.shade700, '${expired.length} expired and still in stock', some(expired), '/products'));
+      }
+      if (soon.isNotEmpty) {
+        out.add(AppAlert(Icons.hourglass_bottom, AppColors.warning, '${soon.length} expiring within $expirySoonDays days', some(soon), '/products'));
+      }
     }
   } catch (_) {}
 
