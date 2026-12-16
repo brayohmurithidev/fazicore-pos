@@ -48,6 +48,7 @@ class Product {
   final bool trackInventory;
   final double stockQuantity;
   final int variantCount;
+  final String? expiryDate; // 'yyyy-MM-dd'
   // {"options": {"Size": ["S","M","L"], "Color": ["Red","Blue"]}}
   final Map<String, List<String>> variantOptions;
 
@@ -67,6 +68,7 @@ class Product {
     required this.trackInventory,
     required this.stockQuantity,
     this.variantCount = 0,
+    this.expiryDate,
     this.variantOptions = const {},
   });
 
@@ -103,6 +105,7 @@ class Product {
       trackInventory: (j['track_inventory'] ?? true) as bool,
       stockQuantity: stock,
       variantCount: (j['variant_count'] ?? 0) as int,
+      expiryDate: j['expiry_date'] as String?,
       variantOptions: variantOptions,
     );
   }
