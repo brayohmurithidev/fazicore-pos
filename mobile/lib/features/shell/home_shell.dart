@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../settings/phone_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -99,6 +100,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       if (wasOffline && isOnline) ref.read(syncControllerProvider.notifier).syncNow();
     });
 
+    ref.watch(phoneSettingsProvider); // load this phone's settings early
     final user = ref.watch(authControllerProvider).user;
     final isCashier = user?.isCashier ?? false;
 

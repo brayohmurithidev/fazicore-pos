@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../settings/phone_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -58,10 +59,11 @@ final alertsProvider = FutureProvider.autoDispose<List<AppAlert>>((ref) async {
     if (oversold.isNotEmpty) {
       out.add(AppAlert(Icons.error_outline, Colors.red.shade700, '${oversold.length} sold more than in stock', some(oversold), '/inventory'));
     }
-    if (out0.isNotEmpty) {
+    final lowOn = ref.read(phoneSettingsProvider).lowStockAlerts;
+    if (lowOn && out0.isNotEmpty) {
       out.add(AppAlert(Icons.remove_shopping_cart_outlined, Colors.red.shade700, '${out0.length} out of stock', some(out0), '/inventory'));
     }
-    if (low.isNotEmpty) {
+    if (lowOn && low.isNotEmpty) {
       out.add(AppAlert(Icons.warning_amber_rounded, AppColors.warning, '${low.length} running low', some(low), '/inventory'));
     }
   } catch (_) {}
@@ -69,7 +71,7 @@ final alertsProvider = FutureProvider.autoDispose<List<AppAlert>>((ref) async {
   // Goods past or close to their expiry date. Read from this phone's copy, so it also works offline.
   try {
     final expiry = await ref.read(expiryMetaProvider.future);
-    if (expiry.isNotEmpty) {
+    if (ref.read(phoneSettingsProvider).expiryAlerts && expiry.isNotEmpty) {
       final byId = {for (final p in await ref.read(appDatabaseProvider).allProducts()) p.id: p};
       final expired = <String>[];
       final soon = <String>[];
