@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.etims import EtimsConfig, EtimsSubmission
 from app.models.order import Order, PaymentMethod
+from app.models.product import Product
 from app.services.etims_client import EtimsApiError, EtimsClient
 
 log = logging.getLogger(__name__)
@@ -31,7 +32,10 @@ def _tax_cat(vat_rate: float) -> str:
     return _TAX_CAT.get(round(vat_rate, 1), "B")
 
 
-def _build_payload(order: Order, config: EtimsConfig, seq: int, org_name: str) -> dict:
+def _build_payload(
+    order: Order, config: EtimsConfig, seq: int, org_name: str,
+    vat_by_product: dict[int, float] | None = None,
+) -> dict:
     now = datetime.now(timezone.utc)
 
     item_list = []
@@ -40,7 +44,11 @@ def _build_payload(order: Order, config: EtimsConfig, seq: int, org_name: str) -
     band_rate   = {"A": 0, "B": 16, "C": 8, "D": 0, "E": 0}
 
     for idx, item in enumerate(order.items, 1):
-        vat = float(getattr(item, "vat_rate", 16.0) or 16.0)
+        # Product.vat_rate is a fraction (0.16); KRA needs the class per item.
+        # A rate of 0 is a real answer (zero-rated), so only fall back to 16%
+        # when the product is unknown (e.g. deleted or a custom line).
+        known = (vat_by_product or {}).get(item.product_id) if item.product_id else None
+        vat = 16.0 if known is None else round(float(known) * 100, 1)
         cat = _tax_cat(vat)
         sply = round(float(item.total), 2)
 
@@ -160,7 +168,15 @@ class EtimsService:
         )
         seq = (seq_result.scalar() or 0) + 1
 
-        payload = _build_payload(order, config, seq, org_name)
+        ids = [i.product_id for i in order.items if i.product_id]
+        vat_by_product: dict[int, float] = {}
+        if ids:
+            rows = await self.session.execute(
+                select(Product.id, Product.vat_rate).where(Product.id.in_(ids))
+            )
+            vat_by_product = {pid: float(v) for pid, v in rows.all() if v is not None}
+
+        payload = _build_payload(order, config, seq, org_name, vat_by_product)
         sub = EtimsSubmission(
             org_id=order.org_id,
             order_id=order.id,
