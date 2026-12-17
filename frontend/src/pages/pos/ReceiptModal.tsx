@@ -19,6 +19,8 @@ interface Props {
 export function ReceiptModal({ open, onClose, sale }: Props) {
   const { settings } = useSettingsStore()
   const [printing, setPrinting] = useState(false)
+  const [full, setFull] = useState(false) // full receipt preview; off = small Sale complete panel
+  const close = () => { setFull(false); onClose() }
 
   async function handlePrint() {
     if (!sale) return
@@ -75,7 +77,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
   // Full-page invoice preview only when A4 paper is chosen; otherwise the credit invoice
   // prints on the thermal printer, so the preview below shows that layout.
   if (isCredit && settings.receiptPaper === 'a4') return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+    <Dialog open={open} onOpenChange={(v) => !v && close()}>
       <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>Invoice Preview</DialogTitle></DialogHeader>
         <div className="border border-gray-200 rounded-lg p-7 mb-4 bg-white receipt-print">
@@ -89,7 +91,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
               {rf.branchLocation && <div className="text-xs text-gray-500">{rf.branchLocation}</div>}
               {(rf.phone || rf.email) && (
                 <div className="text-xs text-gray-500">
-                  {[rf.phone, rf.email].filter(Boolean).join(' | ')}
+                  {[rf.phone, rf.email, rf.website].filter(Boolean).join(' | ')}
                 </div>
               )}
               {rf.kraPin && <div className="text-xs text-gray-500">KRA PIN: {rf.kraPin}</div>}
@@ -161,7 +163,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
               <MessageSquare size={14} className="mr-2" /> Send SMS
             </Button>
           )}
-          <Button className="flex-1" onClick={onClose}>New Sale</Button>
+          <Button className="flex-1" onClick={close}>New Sale</Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -169,8 +171,40 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
 
   const rc = { fontFamily: "'Courier New', monospace", fontSize: 12 }
 
+  // A normal receipt needs no review: show a small "Sale complete" panel with the change due in big
+  // type. The full preview is one tap away. Credit invoices keep the full preview.
+  if (!isCredit && !full) {
+    const tendered = sale.cashTendered ?? 0
+    const changeDue = sale.payment === 'cash' && tendered > sale.total ? tendered - sale.total : 0
+    return (
+      <Dialog open={open} onOpenChange={(v) => !v && close()}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader><DialogTitle>Sale complete</DialogTitle></DialogHeader>
+          <div className="text-center py-2">
+            <div className="text-xs text-gray-400 uppercase tracking-wide">Total</div>
+            <div className="text-3xl font-extrabold text-gray-900">KES {sale.total.toLocaleString()}</div>
+            {sale.payment === 'cash' && (
+              <div className={`mt-3 rounded-xl px-4 py-3 ${changeDue > 0 ? 'bg-green-50' : 'bg-gray-50'}`}>
+                <div className="text-xs text-gray-500 uppercase tracking-wide">Change due</div>
+                <div className={`text-4xl font-extrabold ${changeDue > 0 ? 'text-green-700' : 'text-gray-900'}`}>KES {changeDue.toLocaleString()}</div>
+              </div>
+            )}
+            <div className="text-xs text-gray-400 mt-3">Receipt #{sale.id}</div>
+            <button type="button" onClick={() => setFull(true)} className="text-xs font-semibold text-amber-700 hover:underline mt-1">View receipt</button>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" className="flex-1" onClick={handlePrint} disabled={printing}>
+              {printing ? <Loader2 size={14} className="mr-2 animate-spin" /> : <Printer size={14} className="mr-2" />} Print
+            </Button>
+            <Button className="flex-1" autoFocus onClick={close}>New Sale</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+    <Dialog open={open} onOpenChange={(v) => !v && close()}>
       <DialogContent className="sm:max-w-[400px] max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>{isCredit ? 'Invoice Preview' : 'Receipt Preview'}</DialogTitle></DialogHeader>
         <div className="flex justify-center mb-4">
@@ -183,7 +217,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
               {rf.branchName && <div style={{ fontSize: 12, fontWeight: 600 }}>{rf.branchName}</div>}
               {rf.branchLocation && <div style={{ fontSize: 11 }}>{rf.branchLocation}</div>}
               {(rf.phone || rf.email) && (
-                <div style={{ fontSize: 11 }}>{[rf.phone, rf.email].filter(Boolean).join(' | ')}</div>
+                <div style={{ fontSize: 11 }}>{[rf.phone, rf.email, rf.website].filter(Boolean).join(' | ')}</div>
               )}
               {rf.kraPin && <div style={{ fontSize: 11 }}>KRA PIN: {rf.kraPin}</div>}
               {rf.vatNo && <div style={{ fontSize: 11 }}>VAT: {rf.vatNo}</div>}
@@ -271,7 +305,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
               <MessageSquare size={14} className="mr-2" /> Send SMS
             </Button>
           )}
-          <Button className="flex-1" onClick={onClose}>New Sale</Button>
+          <Button className="flex-1" onClick={close}>New Sale</Button>
         </div>
       </DialogContent>
     </Dialog>
