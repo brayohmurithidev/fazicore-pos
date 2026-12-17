@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Printer, MessageSquare, Loader2 } from 'lucide-react'
 import { useSettingsStore } from '@/stores/settings'
 import { printReceipt } from '@/lib/print'
+import { receiptFields } from '@/lib/receiptFields'
 import { printESCPOS } from '@/lib/escpos'
 import { isTauri } from '@/hooks/useTauri'
 import type { SaleInfo } from '@/types'
@@ -57,6 +58,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
     vatNo: settings.vatNumber || '',
   }
 
+  const rf = receiptFields(sale, settings)
   const isCredit = sale.payment === 'credit'
   const now = new Date()
   const dateStr = now.toLocaleDateString('en-KE', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -83,15 +85,15 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
                 <div className="w-14 h-14 rounded-lg bg-gray-100 border border-gray-200 flex items-center justify-center mb-2 text-[10px] font-bold text-gray-400 tracking-widest">LOGO</div>
               )}
               <div className="font-extrabold text-lg text-gray-900 mb-0.5 leading-tight">{biz.name}</div>
-              {sale.branchName && <div className="text-sm font-semibold text-gray-700">{sale.branchName}</div>}
-              {sale.branchLocation && <div className="text-xs text-gray-500">{sale.branchLocation}</div>}
-              {(biz.phone || biz.email) && (
+              {rf.branchName && <div className="text-sm font-semibold text-gray-700">{rf.branchName}</div>}
+              {rf.branchLocation && <div className="text-xs text-gray-500">{rf.branchLocation}</div>}
+              {(rf.phone || rf.email) && (
                 <div className="text-xs text-gray-500">
-                  {[biz.phone, biz.email].filter(Boolean).join(' | ')}
+                  {[rf.phone, rf.email].filter(Boolean).join(' | ')}
                 </div>
               )}
-              {biz.pin && <div className="text-xs text-gray-500">KRA PIN: {biz.pin}</div>}
-              {biz.vatNo && <div className="text-xs text-gray-500">VAT: {biz.vatNo}</div>}
+              {rf.kraPin && <div className="text-xs text-gray-500">KRA PIN: {rf.kraPin}</div>}
+              {rf.vatNo && <div className="text-xs text-gray-500">VAT: {rf.vatNo}</div>}
             </div>
             <div className="text-right">
               <div className="text-2xl font-extrabold text-gray-900 tracking-tight">INVOICE</div>
@@ -103,6 +105,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
             <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-1.5">Bill To</div>
             <div className="font-bold text-sm text-gray-900">{sale.creditName}</div>
             <div className="text-sm text-gray-500">{sale.creditPhone}</div>
+            {rf.customerPin && <div className="text-sm text-gray-500">PIN: {rf.customerPin}</div>}
           </div>
           <table className="w-full text-sm mb-4 border-collapse">
             <thead>
@@ -145,7 +148,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
             </div>
           )}
           <div className="mt-6 pt-4 border-t border-gray-100 flex justify-between text-[11px] text-gray-400">
-            <span>Cashier: {sale.cashier}</span>
+            <span>{rf.cashier ? `Cashier: ${rf.cashier}` : ''}</span>
             <span>Powered by Fazistore</span>
           </div>
         </div>
@@ -177,20 +180,21 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
                 <div style={{ width: 48, height: 48, background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 6px', fontSize: 9, fontWeight: 700, color: '#9ca3af', letterSpacing: 2 }}>LOGO</div>
               )}
               <div style={{ fontWeight: 700, fontSize: 15, letterSpacing: 1 }}>{biz.name.toUpperCase()}</div>
-              {sale.branchName && <div style={{ fontSize: 12, fontWeight: 600 }}>{sale.branchName}</div>}
-              {sale.branchLocation && <div style={{ fontSize: 11 }}>{sale.branchLocation}</div>}
-              {(biz.phone || biz.email) && (
-                <div style={{ fontSize: 11 }}>{[biz.phone, biz.email].filter(Boolean).join(' | ')}</div>
+              {rf.branchName && <div style={{ fontSize: 12, fontWeight: 600 }}>{rf.branchName}</div>}
+              {rf.branchLocation && <div style={{ fontSize: 11 }}>{rf.branchLocation}</div>}
+              {(rf.phone || rf.email) && (
+                <div style={{ fontSize: 11 }}>{[rf.phone, rf.email].filter(Boolean).join(' | ')}</div>
               )}
-              {biz.pin && <div style={{ fontSize: 11 }}>KRA PIN: {biz.pin}</div>}
-              {biz.vatNo && <div style={{ fontSize: 11 }}>VAT: {biz.vatNo}</div>}
+              {rf.kraPin && <div style={{ fontSize: 11 }}>KRA PIN: {rf.kraPin}</div>}
+              {rf.vatNo && <div style={{ fontSize: 11 }}>VAT: {rf.vatNo}</div>}
             </div>
             <div style={{ borderTop: '1px dashed #999', margin: '6px 0' }} />
             <div style={{ fontSize: 11, marginBottom: 6 }}>
               {isCredit && <div style={{ fontWeight: 700 }}>INVOICE</div>}
               <div>Receipt: #{sale.id}</div>
               <div>Date: {dateStr} {timeStr}</div>
-              <div>Cashier: {sale.cashier}</div>
+              {rf.cashier && <div>Cashier: {rf.cashier}</div>}
+              {rf.customerPin && <div>Customer PIN: {rf.customerPin}</div>}
             </div>
             {isCredit && sale.creditName && (
               <>
@@ -253,7 +257,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
             )}
             <div style={{ borderTop: '1px dashed #999', margin: '6px 0' }} />
             <div style={{ textAlign: 'center', fontSize: 11, marginTop: 6 }}>
-              <div>Thank you for shopping with us!</div>
+              <div>{rf.footer}</div>
               <div style={{ marginTop: 4 }}>Powered by Fazistore</div>
             </div>
           </div>

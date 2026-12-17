@@ -87,7 +87,12 @@ class OrgInfo(BaseModel):
 BUSINESS_SWITCHES = (
     "cash", "mpesa_manual", "mpesa_stk", "credit", "other",
     "low_stock_alerts", "expiry_tracking", "show_vat",
+    # What the business shows on receipts and invoices
+    "receipt_branch", "receipt_phone", "receipt_email", "receipt_kra_pin", "receipt_vat_no",
+    "receipt_cashier", "receipt_footer",
 )
+RECEIPT_TEXT_KEYS = ("receipt_footer",)
+RECEIPT_TEXT_MAX = 120
 
 
 @router.get("/info", response_model=OrgInfo)
@@ -133,8 +138,9 @@ class OrgSettingsUpdate(BaseModel):
     name: str | None = None
     phone: str | None = None
     email: str | None = None
-    # Business-wide switches, e.g. {"credit": false}. Admin only; only known keys, only true/false.
-    business_settings: dict[str, bool] | None = None
+    # Business-wide settings, e.g. {"credit": false}. Admin only; only known keys. Switches are
+    # true/false; the receipt footer is a short text.
+    business_settings: dict[str, bool | str] | None = None
 
 
 @router.patch("/settings", response_model=OrgInfo)
@@ -169,6 +175,13 @@ async def update_org_settings(
         unknown = [k for k in data.business_settings if k not in BUSINESS_SWITCHES]
         if unknown:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Unknown setting: {unknown[0]}")
+        for k, v in data.business_settings.items():
+            if k in RECEIPT_TEXT_KEYS:
+                if not isinstance(v, str) or len(v.strip()) > RECEIPT_TEXT_MAX:
+                    raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"{k} must be text of at most {RECEIPT_TEXT_MAX} characters")
+                data.business_settings[k] = v.strip()
+            elif not isinstance(v, bool):
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"{k} must be true or false")
         old_bs = dict(org.business_settings or {})
         new_bs = {**old_bs, **data.business_settings}
         if new_bs != old_bs:

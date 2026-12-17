@@ -2,6 +2,7 @@ import type { SaleInfo, Settings } from '@/types'
 import { isTauri } from '@/hooks/useTauri'
 import { openPrintHtml } from '@/lib/download'
 import { fmtQty, lineAmount } from '@/lib/qty'
+import { receiptFields } from '@/lib/receiptFields'
 
 export function printReceipt(sale: SaleInfo, settings: Settings) {
   void _printReceipt(sale, settings)
@@ -26,6 +27,7 @@ async function _printReceipt(sale: SaleInfo, settings: Settings) {
   const showVat = settings.showVat && !!settings.vatNumber?.trim() && vatTotal > 0.5
   const discountAmt = Math.round(sale.subtotal - sale.total)
 
+  const rf = receiptFields(sale, settings)
   const isCredit = sale.payment === 'credit'
   const isSplit = sale.payment === 'mpesa_cash'
   const isMpesa = sale.payment === 'mpesa'
@@ -94,12 +96,12 @@ async function _printReceipt(sale: SaleInfo, settings: Settings) {
   const header = `
     <div class="center" style="margin-bottom:6px">
       <div class="title">${esc(settings.businessName.toUpperCase())}</div>
-      ${sale.branchName ? `<div class="bold small">${esc(sale.branchName)}</div>` : ''}
-      ${sale.branchLocation ? `<div class="small">${esc(sale.branchLocation)}</div>` : ''}
-      ${settings.businessPhone ? `<div class="small">${esc(settings.businessPhone)}</div>` : ''}
-      ${settings.businessEmail ? `<div class="small">${esc(settings.businessEmail)}</div>` : ''}
-      ${settings.kraPin ? `<div class="small">KRA PIN: ${esc(settings.kraPin)}</div>` : ''}
-      ${settings.vatNumber ? `<div class="small">VAT No: ${esc(settings.vatNumber)}</div>` : ''}
+      ${rf.branchName ? `<div class="bold small">${esc(rf.branchName)}</div>` : ''}
+      ${rf.branchLocation ? `<div class="small">${esc(rf.branchLocation)}</div>` : ''}
+      ${rf.phone ? `<div class="small">${esc(rf.phone)}</div>` : ''}
+      ${rf.email ? `<div class="small">${esc(rf.email)}</div>` : ''}
+      ${rf.kraPin ? `<div class="small">KRA PIN: ${esc(rf.kraPin)}</div>` : ''}
+      ${rf.vatNo ? `<div class="small">VAT No: ${esc(rf.vatNo)}</div>` : ''}
     </div>
   `
 
@@ -109,7 +111,8 @@ async function _printReceipt(sale: SaleInfo, settings: Settings) {
       ${isCredit ? '<div class="bold" style="margin-bottom:2px">INVOICE</div>' : ''}
       <div class="row"><span>Receipt:</span><span>#${esc(sale.id)}</span></div>
       <div class="row"><span>Date:</span><span>${dateStr} ${timeStr}</span></div>
-      <div class="row"><span>Cashier:</span><span>${esc(sale.cashier)}</span></div>
+      ${rf.cashier ? `<div class="row"><span>Cashier:</span><span>${esc(rf.cashier)}</span></div>` : ''}
+      ${rf.customerPin ? `<div class="row"><span>Customer PIN:</span><span>${esc(rf.customerPin)}</span></div>` : ''}
     </div>
     ${isCredit && sale.creditName ? `
       <hr class="divider">
@@ -175,7 +178,7 @@ async function _printReceipt(sale: SaleInfo, settings: Settings) {
   const footer = `
     <hr class="divider">
     <div class="footer">
-      <div>Thank you for your purchase!</div>
+      <div>${esc(rf.footer)}</div>
       <div style="margin-top:2px">Powered by Fazistore</div>
     </div>
   `
@@ -241,21 +244,22 @@ function buildA4Invoice(sale: SaleInfo, settings: Settings, ctx: A4Ctx): string 
   const { dateStr, timeStr, cur, fmt, vatTotal, showVat, discountAmt, isCredit, isCash, isMpesa, isSplit } = ctx
   const docTitle = isCredit ? 'INVOICE' : 'SALES RECEIPT'
 
+  const rf = receiptFields(sale, settings)
   const contactLines = [
-    sale.branchName ? esc(sale.branchName) + (sale.branchLocation ? ` — ${esc(sale.branchLocation)}` : '') : (sale.branchLocation ? esc(sale.branchLocation) : ''),
+    rf.branchName ? esc(rf.branchName) + (rf.branchLocation ? ` — ${esc(rf.branchLocation)}` : '') : (rf.branchLocation ? esc(rf.branchLocation) : ''),
     settings.country ? esc(settings.country) : '',
-    settings.businessPhone ? `Tel: ${esc(settings.businessPhone)}` : '',
-    settings.businessEmail ? esc(settings.businessEmail) : '',
+    rf.phone ? `Tel: ${esc(rf.phone)}` : '',
+    rf.email ? esc(rf.email) : '',
   ].filter(Boolean).map((l) => `<div>${l}</div>`).join('')
 
   const fiscal = [
-    settings.kraPin ? `PIN: <strong>${esc(settings.kraPin)}</strong>` : '',
-    settings.vatNumber ? `VAT: <strong>${esc(settings.vatNumber)}</strong>` : '',
+    rf.kraPin ? `PIN: <strong>${esc(rf.kraPin)}</strong>` : '',
+    rf.vatNo ? `VAT: <strong>${esc(rf.vatNo)}</strong>` : '',
   ].filter(Boolean).join('&nbsp;&nbsp;·&nbsp;&nbsp;')
 
   const billTo = isCredit && sale.creditName
-    ? `<div class="party-name">${esc(sale.creditName)}</div>${sale.creditPhone ? `<div class="party-line">${esc(sale.creditPhone)}</div>` : ''}`
-    : `<div class="party-name">Walk-in customer</div><div class="party-line">Cash sale</div>`
+    ? `<div class="party-name">${esc(sale.creditName)}</div>${sale.creditPhone ? `<div class="party-line">${esc(sale.creditPhone)}</div>` : ''}${rf.customerPin ? `<div class="party-line">PIN: ${esc(rf.customerPin)}</div>` : ''}`
+    : `<div class="party-name">Walk-in customer</div><div class="party-line">Cash sale</div>${rf.customerPin ? `<div class="party-line">PIN: ${esc(rf.customerPin)}</div>` : ''}`
 
   const rows = sale.items.map((it) => `
     <tr>
@@ -333,7 +337,7 @@ function buildA4Invoice(sale: SaleInfo, settings: Settings, ctx: A4Ctx): string 
     <div style="min-width:200px;">
       <div class="meta-row"><span class="k">Date</span><span class="v">${dateStr}</span></div>
       <div class="meta-row"><span class="k">Time</span><span class="v">${timeStr}</span></div>
-      <div class="meta-row"><span class="k">Served by</span><span class="v">${esc(sale.cashier)}</span></div>
+      ${rf.cashier ? `<div class="meta-row"><span class="k">Served by</span><span class="v">${esc(rf.cashier)}</span></div>` : ''}
     </div>
   </div>
 
@@ -362,7 +366,7 @@ function buildA4Invoice(sale: SaleInfo, settings: Settings, ctx: A4Ctx): string 
   ${sale.notes ? `<div class="panel"><div class="section-label">Notes</div>${esc(sale.notes)}</div>` : ''}
 
   <div class="signoff">
-    <div class="terms">${isCredit ? 'Accounts are due on demand. E.&amp;O.E.' : 'Thank you for your business. E.&amp;O.E.'}</div>
+    <div class="terms">${isCredit ? 'Accounts are due on demand. E.&amp;O.E.' : `${esc(rf.footer)} E.&amp;O.E.`}</div>
     <div class="sign-line">${isCredit ? 'Received by (sign &amp; date)' : 'Authorised signature'}</div>
   </div>
 

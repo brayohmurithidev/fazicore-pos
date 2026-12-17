@@ -244,7 +244,7 @@ export interface ApiOrgInfo {
   active_product_count: number
   currency: string
   custom_units: string[] | null
-  business_settings?: Record<string, boolean> | null
+  business_settings?: Record<string, boolean | string> | null
 }
 
 export interface ApiSupplier {

@@ -17,6 +17,7 @@ import {
   useMpesaTransactions, useCustomers, type MpesaTransactionItem,
 } from '@/lib/queries'
 import type { PaymentMethod, Settings } from '@/types'
+import { KRA_PIN_RE, normalizePin } from '@/lib/receiptFields'
 
 interface PaymentInfo {
   method: PaymentMethod
@@ -27,6 +28,7 @@ interface PaymentInfo {
   mpesaTransactionId?: number
   creditName?: string
   creditPhone?: string
+  customerPin?: string
 }
 
 // ── Method chip ───────────────────────────────────────────────────────────────
@@ -323,6 +325,8 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
   const [mpesaMode, setMpesaMode]   = useState<'stk' | 'till'>('stk')
   const [creditName, setCreditName] = useState('')
   const [creditPhone, setCreditPhone] = useState('')
+  const [pinOpen, setPinOpen]       = useState(false)
+  const [custPin, setCustPin]       = useState('')
   const [custOpen, setCustOpen]     = useState(false)
   const [stkOpen, setStkOpen]       = useState(false)
   const [showPicker, setShowPicker] = useState(false)
@@ -341,7 +345,7 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
   useEffect(() => {
     if (open) {
       setCashStr(''); setMpesaCashStr(''); setMpesaRef(''); setPickedMpesaTxId(null)
-      setCreditName(''); setCreditPhone('')
+      setCreditName(''); setCreditPhone(''); setPinOpen(false); setCustPin('')
       setCustOpen(false); setStkOpen(false); setShowPicker(false)
       setMethod('cash')
       setMpesaMode(hasStk ? 'stk' : 'till')
@@ -356,7 +360,12 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
   const mpesaAmount = Math.max(0, total - mpesaCash)
   const isSplit   = method === 'mpesa' && mpesaCash > 0
 
+  const pinValue = normalizePin(custPin)
+  const pinBad = pinValue.length > 0 && !KRA_PIN_RE.test(pinValue)
+  const done = (info: PaymentInfo) => onComplete({ ...info, ...(pinValue ? { customerPin: pinValue } : {}) })
+
   const canProceed = () => {
+    if (pinBad) return false
     if (method === 'cash')   return cash >= total
     if (method === 'mpesa') {
       if (mpesaMode === 'stk')  return mpesaCash <= total
@@ -384,7 +393,7 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
   const handleCharge = () => {
     if (method === 'mpesa') {
       if (mpesaMode === 'stk') { setStkOpen(true); return }
-      onComplete({
+      done({
         method: isSplit ? 'mpesa_cash' : 'mpesa',
         cashAmount: mpesaCash,
         mpesaAmount,
@@ -393,12 +402,12 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
       })
       return
     }
-    onComplete({ method, cashTendered: cash, cashAmount: 0, mpesaAmount: 0, creditName, creditPhone })
+    done({ method, cashTendered: cash, cashAmount: 0, mpesaAmount: 0, creditName, creditPhone })
   }
 
   const handleStkConfirm = (receiptNumber: string) => {
     setStkOpen(false)
-    onComplete({ method: isSplit ? 'mpesa_cash' : 'mpesa', cashAmount: mpesaCash, mpesaAmount, mpesaRef: receiptNumber })
+    done({ method: isSplit ? 'mpesa_cash' : 'mpesa', cashAmount: mpesaCash, mpesaAmount, mpesaRef: receiptNumber })
   }
 
   const handlePickerSelect = (tx: MpesaTransactionItem) => {
@@ -629,6 +638,27 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
                   </div>
                 </div>
               )}
+
+              {/* Customer KRA PIN, only when they ask for it on the receipt */}
+              <div className="mt-4">
+                {!pinOpen ? (
+                  <button type="button" onClick={() => setPinOpen(true)} className="text-xs font-semibold text-amber-700 hover:underline">
+                    + Customer KRA PIN on receipt
+                  </button>
+                ) : (
+                  <div>
+                    <Label className="mb-1.5 block">Customer KRA PIN <span className="text-gray-400 font-normal">(optional)</span></Label>
+                    <Input
+                      value={custPin}
+                      onChange={(e) => setCustPin(e.target.value.toUpperCase())}
+                      placeholder="e.g. A123456789Z"
+                      maxLength={14}
+                      className="font-mono"
+                    />
+                    {pinBad && <div className="text-xs text-red-600 mt-1">A KRA PIN is a letter (A or P), 9 digits, then a letter.</div>}
+                  </div>
+                )}
+              </div>
 
             </div>{/* end scrollable body */}
 
