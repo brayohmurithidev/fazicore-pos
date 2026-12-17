@@ -1,17 +1,6 @@
+import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
-import { LoginPage } from '@/pages/auth/LoginPage'
-import { SignupPage } from '@/pages/auth/SignupPage'
-import { DashboardPage } from '@/pages/dashboard/DashboardPage'
-import { POSPage } from '@/pages/pos/POSPage'
-import { InventoryPage } from '@/pages/inventory/InventoryPage'
-import { SalesPage } from '@/pages/sales/SalesPage'
-import { UsersPage } from '@/pages/users/UsersPage'
-import { SettingsPage } from '@/pages/settings/SettingsPage'
-import { CustomersPage } from '@/pages/customers/CustomersPage'
-import { ReportsPage } from '@/pages/reports/ReportsPage'
-import { AuditPage } from '@/pages/audit/AuditPage'
-import { ProfilePage } from '@/pages/profile/ProfilePage'
 import { DevApiCheck } from '@/components/dev/DevApiCheck'
 import { FullscreenKeys } from '@/components/desktop/FullscreenKeys'
 import { TitleBar } from '@/components/layout/TitleBar'
@@ -21,6 +10,19 @@ import { RouteError } from '@/components/shared/RouteError'
 import { isLocalMode } from '@/lib/local-mode'
 import { LicenceGate } from '@/components/licence/LicenceGate'
 import type { Role } from '@/types'
+
+const LoginPage = lazy(() => import('@/pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })))
+const SignupPage = lazy(() => import('@/pages/auth/SignupPage').then((m) => ({ default: m.SignupPage })))
+const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })))
+const POSPage = lazy(() => import('@/pages/pos/POSPage').then((m) => ({ default: m.POSPage })))
+const InventoryPage = lazy(() => import('@/pages/inventory/InventoryPage').then((m) => ({ default: m.InventoryPage })))
+const SalesPage = lazy(() => import('@/pages/sales/SalesPage').then((m) => ({ default: m.SalesPage })))
+const UsersPage = lazy(() => import('@/pages/users/UsersPage').then((m) => ({ default: m.UsersPage })))
+const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const CustomersPage = lazy(() => import('@/pages/customers/CustomersPage').then((m) => ({ default: m.CustomersPage })))
+const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })))
+const AuditPage = lazy(() => import('@/pages/audit/AuditPage').then((m) => ({ default: m.AuditPage })))
+const ProfilePage = lazy(() => import('@/pages/profile/ProfilePage').then((m) => ({ default: m.ProfilePage })))
 
 function roleHome(role: string): string {
   if (role === 'cashier') return '/pos'
@@ -103,7 +105,9 @@ export default function App() {
       {import.meta.env.DEV && <DevApiCheck />}
       <FullscreenKeys />
       <LicenceGate>
-        <RouterProvider router={router} />
+        <Suspense fallback={null}>
+          <RouterProvider router={router} />
+        </Suspense>
       </LicenceGate>
     </>
   )

@@ -110,7 +110,7 @@ jobs:
 
       - name: Build APK
         working-directory: mobile
-        run: flutter build apk --release
+        run: flutter build apk --release --split-per-abi
 
       - name: Build AAB
         working-directory: mobile
@@ -124,7 +124,9 @@ jobs:
           draft: true
           fail_on_unmatched_files: true
           files: |
-            mobile/build/app/outputs/flutter-apk/app-release.apk
+            mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            mobile/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+            mobile/build/app/outputs/flutter-apk/app-x86_64-release.apk
             mobile/build/app/outputs/bundle/release/app-release.aab
 
   # ── iOS IPA (unsigned — sideload / TestFlight via manual upload) ────────────
