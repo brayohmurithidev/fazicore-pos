@@ -2,11 +2,15 @@ name: Offline Edition (Mac test build)
 
 # TEST BUILD ONLY. Same standalone app as the Windows offline edition but it skips the licence
 # screen, so it can be used to check layout and behaviour on a Mac.
-# Run it from Actions > "Offline Edition (Mac test build)" > Run workflow.
+#   git tag offline-mac-v0.1.4 && git push origin offline-mac-v0.1.4   (a new number each time)
+# or run it from Actions > "Offline Edition (Mac test build)" > Run workflow.
 # It uploads the .dmg as a workflow artifact (not a release), so it is not public.
 # The build is unsigned: on first open, right-click the app > Open, or run
 #   xattr -dr com.apple.quarantine "/Applications/Fazistore POS Offline.app"
 on:
+  push:
+    tags:
+      - 'offline-mac-v*'
   workflow_dispatch:
 
 permissions:

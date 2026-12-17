@@ -84,3 +84,29 @@ export function licenceBusiness(): string | null {
     return null
   }
 }
+
+export interface LicenceDetails {
+  business: string
+  licenceId: string
+  issued: string
+  updatesUntil: string
+  buildDate: string
+}
+
+/** Fields written in the saved licence, for the Settings > Licence card. Not a validity check. */
+export function licenceDetails(): LicenceDetails | null {
+  try {
+    const saved = savedLicence()
+    if (!saved) return null
+    if (isCompactLicence(saved)) {
+      const c = parseCompactLicence(saved)
+      return { business: c.business, licenceId: c.id, issued: c.issued, updatesUntil: c.updates_until, buildDate: BUILD_DATE }
+    }
+    const p = JSON.parse(new TextDecoder().decode(b64d(saved.split('.')[0]))) as {
+      business?: string; id?: string; issued?: string; updates_until?: string
+    }
+    return { business: p.business ?? '', licenceId: p.id ?? '', issued: p.issued ?? '', updatesUntil: p.updates_until ?? '', buildDate: BUILD_DATE }
+  } catch {
+    return null
+  }
+}

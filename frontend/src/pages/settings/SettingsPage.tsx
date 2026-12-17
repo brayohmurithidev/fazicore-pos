@@ -18,6 +18,7 @@ import { useThemeStore } from '@/stores/theme'
 import { useBranchStore } from '@/stores/branch'
 import { useBranches, useMyInvoices, useUpdateOrgSettings } from '@/lib/queries'
 import { isLocalMode } from '@/lib/local-mode'
+import { checkLicence, licenceDetails, requestCode, savedLicence, type LicenceStatus } from '@/lib/licence'
 import {
   connectPrinter, forgetPort, getPort, getTauriPort, getAvailablePorts, getSystemPrinters, testPrint,
   connectBluetooth, forgetBluetooth, getBluetoothDevice,
@@ -647,6 +648,71 @@ async function openLink(url: string) {
   }
 }
 
+function LicenceSection() {
+  const [status, setStatus] = useState<LicenceStatus | 'checking'>('checking')
+  const [req, setReq] = useState('')
+  const [copied, setCopied] = useState(false)
+  const d = licenceDetails()
+  const skipped = import.meta.env.VITE_SKIP_LICENCE === 'true'
+
+  useEffect(() => {
+    requestCode().then(setReq).catch(() => setReq(''))
+    const saved = savedLicence()
+    if (!saved) { setStatus({ ok: false, reason: 'No licence saved on this computer.' }); return }
+    checkLicence(saved).then(setStatus)
+  }, [])
+
+  const Row = ({ k, v, mono }: { k: string; v: string; mono?: boolean }) => (
+    <div className="flex items-center justify-between gap-3 py-1">
+      <span className="text-gray-600">{k}</span>
+      <span className={`text-gray-900 text-right break-all ${mono ? 'font-mono text-xs' : ''}`}>{v || '-'}</span>
+    </div>
+  )
+
+  return (
+    <Section title="Licence">
+      <div className="text-sm">
+        <div className="flex items-center justify-between py-1">
+          <span className="text-gray-600">Status</span>
+          {skipped ? (
+            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700">Test build (no licence)</span>
+          ) : status === 'checking' ? (
+            <span className="text-gray-400">Checking...</span>
+          ) : status.ok ? (
+            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-green-50 text-green-700">Active</span>
+          ) : (
+            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-700">Not active</span>
+          )}
+        </div>
+        {status !== 'checking' && !status.ok && !skipped && status.reason && (
+          <div className="text-xs text-red-600 pb-1">{status.reason}</div>
+        )}
+        {d && (
+          <>
+            <Row k="Licensed to" v={d.business} />
+            <Row k="Licence ID" v={d.licenceId} mono />
+            <Row k="Issued" v={d.issued} />
+            <Row k="Updates included until" v={d.updatesUntil} />
+          </>
+        )}
+        {d?.buildDate && <Row k="This version released" v={d.buildDate} />}
+        <div className="flex items-center justify-between gap-2 pt-2">
+          <span className="text-gray-600 shrink-0">Request code</span>
+          <span className="flex items-center gap-2 min-w-0">
+            <span className="font-mono text-xs text-gray-900 truncate">{req || '-'}</span>
+            {req && (
+              <button type="button" className="text-amber-600 hover:underline text-xs" onClick={() => { navigator.clipboard.writeText(req); setCopied(true) }}>
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            )}
+          </span>
+        </div>
+        <p className="text-xs text-gray-400 pt-2">Renewals: send the request code to Fazilabs on WhatsApp.</p>
+      </div>
+    </Section>
+  )
+}
+
 function HelpSection() {
   return (
     <Section title="Help & Support">
@@ -833,6 +899,7 @@ function GeneralTab() {
         {!isLocalMode && <TillBranchSection />}
         <AppearanceSection />
         {isTauri && <BackupSection />}
+        {isTauri && isLocalMode && <LicenceSection />}
         <HelpSection />
       </Group>
     </div>
