@@ -1119,6 +1119,7 @@ export function POSPage() {
       cash_amount: (payInfo.cashAmount as number) ?? 0,
       credit_customer_name: (payInfo.creditName as string) ?? undefined,
       credit_customer_phone: (payInfo.creditPhone as string) ?? undefined,
+      customer_kra_pin: (payInfo.customerPin as string) || undefined,
       customer_id: loyaltyCustomer?.id ?? undefined,
       loyalty_points_redeemed: pointsRedeemed,
     }

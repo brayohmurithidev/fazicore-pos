@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.kra_pin import clean_kra_pin
 from app.schemas.qty import Qty
 
 from app.models.order import OrderStatus, PaymentMethod, PaymentStatus
@@ -79,6 +80,7 @@ class OrderCreate(BaseModel):
     cash_amount: float = 0
     credit_customer_name: str | None = None
     credit_customer_phone: str | None = None
+    customer_kra_pin: str | None = None
     notes: str | None = None
     idempotency_key: str | None = None
     loyalty_points_redeemed: int = 0
@@ -90,6 +92,12 @@ class OrderCreate(BaseModel):
     device_id: str | None = Field(default=None, max_length=64)
     receipt_ref: str | None = Field(default=None, max_length=40)
     client_created_at: datetime | None = None
+
+
+    @field_validator("customer_kra_pin")
+    @classmethod
+    def _clean_pin(cls, v: str | None) -> str | None:
+        return clean_kra_pin(v)
 
 
 class OrderItemOut(BaseModel):
@@ -151,6 +159,7 @@ class OrderOut(BaseModel):
     cash_amount: float
     credit_customer_name: str | None
     credit_customer_phone: str | None
+    customer_kra_pin: str | None = None
     notes: str | None
     voided_by: int | None = None
     voided_at: datetime | None = None
