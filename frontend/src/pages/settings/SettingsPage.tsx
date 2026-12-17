@@ -807,6 +807,42 @@ function TillBranchSection() {
   )
 }
 
+function ReceiptDetailsSection({ isAdmin }: { isAdmin: boolean }) {
+  const { settings, update } = useSettingsStore()
+  const on = (v: boolean | undefined) => v !== false
+  const set = (k: 'receiptBranch' | 'receiptPhone' | 'receiptEmail' | 'receiptKraPin' | 'receiptVatNo' | 'receiptCashier', v: boolean) => {
+    update({ [k]: v }); toast.success('Saved')
+  }
+  const rows: Array<[Parameters<typeof set>[0], string, string]> = [
+    ['receiptBranch', 'Branch name and location', 'Shown under the business name'],
+    ['receiptPhone', 'Phone number', 'The business phone from Business Information'],
+    ['receiptEmail', 'Email', 'The business email from Business Information'],
+    ['receiptKraPin', 'KRA PIN', 'The business KRA PIN'],
+    ['receiptVatNo', 'VAT number', 'The business VAT number'],
+    ['receiptCashier', 'Cashier name', 'Who served the customer'],
+  ]
+  return (
+    <Section title="Receipt details">
+      <div className="text-xs text-gray-400 mb-1">Choose what the business shows on receipts and invoices.{!isLocalMode && ' Shared with every device.'}</div>
+      {rows.map(([k, label, sub]) => (
+        <Toggle key={k} label={label} sub={sub} value={on(settings[k])} onChange={(v) => set(k, v)} locked={!isAdmin} lockedReason="Admin only" />
+      ))}
+      <div className="py-2">
+        <div className="text-sm font-medium text-gray-900">Footer message</div>
+        <div className="text-xs text-gray-400 mt-0.5 mb-1.5">Printed at the bottom. Leave empty for "Thank you for your purchase!"</div>
+        <Input
+          key={settings.receiptFooter ?? ''}
+          defaultValue={settings.receiptFooter ?? ''}
+          maxLength={120}
+          disabled={!isAdmin}
+          placeholder="Thank you for your purchase!"
+          onBlur={(e) => { const v = e.target.value.trim(); if (v !== (settings.receiptFooter ?? '')) { update({ receiptFooter: v }); toast.success('Saved') } }}
+        />
+      </div>
+    </Section>
+  )
+}
+
 function GeneralTab() {
   const { settings, update } = useSettingsStore()
   const { user } = useAuthStore()
@@ -876,6 +912,7 @@ function GeneralTab() {
           <Toggle label="Show Business Logo" sub="Include logo on printed receipts" value={settings.showLogo} onChange={(v) => patchSaved('showLogo', v)} locked={!isAdmin} lockedReason="Admin only" />
           {!isLocalMode && <Toggle label="Digital Receipt (SMS)" sub="Send receipt via SMS to customer" value={settings.smsReceipt} onChange={(v) => patchSaved('smsReceipt', v)} locked={!isAdmin || flags.sms_receipts === false} lockedReason={!isAdmin ? 'Admin only' : 'Upgrade'} />}
         </Section>
+        <ReceiptDetailsSection isAdmin={isAdmin} />
       </Group>
 
       {(showPrinter || (isTauri && !isLocalMode)) && (

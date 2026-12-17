@@ -2,6 +2,7 @@ import React from 'react'
 import { Printer, Text, Row, Line, Cut, Br, render } from 'react-thermal-printer'
 import type { SaleInfo, Settings } from '@/types'
 import { fmtQty, lineAmount } from '@/lib/qty'
+import { receiptFields } from '@/lib/receiptFields'
 
 const W = 32 // character columns for 58mm paper
 
@@ -39,6 +40,7 @@ export async function renderReceipt(sale: SaleInfo, settings: Settings): Promise
   const vatLabel = vatRates.length === 1 ? `VAT (${vatRates[0]}%)` : 'VAT (incl.)'
 
   const totalLine = padRow('TOTAL', f(sale.total), W)
+  const rf = receiptFields(sale, settings)
 
   return render(
     <Printer type="epson" width={W}>
@@ -46,19 +48,20 @@ export async function renderReceipt(sale: SaleInfo, settings: Settings): Promise
       <Text align="center" bold size={{ width: 2, height: 2 }}>
         {settings.businessName.toUpperCase()}
       </Text>
-      {sale.branchName     && <Text align="center" bold>{clip(sale.branchName, W)}</Text>}
-      {sale.branchLocation && <Text align="center">{clip(sale.branchLocation, W)}</Text>}
-      {settings.businessPhone && <Text align="center">{clip(settings.businessPhone, W)}</Text>}
-      {settings.businessEmail && <Text align="center">{clip(settings.businessEmail, W)}</Text>}
-      {settings.kraPin    && <Text align="center">KRA PIN: {settings.kraPin}</Text>}
-      {settings.vatNumber && <Text align="center">VAT: {settings.vatNumber}</Text>}
+      {rf.branchName     && <Text align="center" bold>{clip(rf.branchName, W)}</Text>}
+      {rf.branchLocation && <Text align="center">{clip(rf.branchLocation, W)}</Text>}
+      {rf.phone  && <Text align="center">{clip(rf.phone, W)}</Text>}
+      {rf.email  && <Text align="center">{clip(rf.email, W)}</Text>}
+      {rf.kraPin && <Text align="center">KRA PIN: {rf.kraPin}</Text>}
+      {rf.vatNo  && <Text align="center">VAT: {rf.vatNo}</Text>}
 
       {/* ── Meta ── */}
       <Line />
       {sale.payment === 'credit' && <Text bold>INVOICE</Text>}
       <Text>Receipt: #{sale.id}</Text>
       <Text>Date:    {date}  {time}</Text>
-      <Text>Cashier: {sale.cashier}</Text>
+      {rf.cashier && <Text>Cashier: {rf.cashier}</Text>}
+      {rf.customerPin && <Text>Customer PIN: {rf.customerPin}</Text>}
 
       {sale.payment === 'credit' && sale.creditName && (
         <React.Fragment>
@@ -126,7 +129,7 @@ export async function renderReceipt(sale: SaleInfo, settings: Settings): Promise
 
       {/* ── Footer ── */}
       <Line />
-      <Text align="center">Thank you for shopping with us!</Text>
+      <Text align="center">{clip(rf.footer, W)}</Text>
       <Text align="center">Powered by Fazistore</Text>
       <Br />
       <Br />

@@ -84,3 +84,17 @@ async def test_business_switches_are_admin_only_merged_and_audited(db):
     from sqlalchemy import select
     rows = (await s.execute(select(AuditLog))).scalars().all()
     assert [r.action for r in rows] == ["org.business_settings_changed"] * 2
+
+
+@pytest.mark.asyncio
+async def test_receipt_settings_switches_and_footer_text(db):
+    s, org, admin, _ = db
+    out = await org_api.update_org_settings(
+        org_api.OrgSettingsUpdate(business_settings={"receipt_phone": False, "receipt_footer": "  Karibu tena!  "}), s, admin)
+    assert out.business_settings == {"receipt_phone": False, "receipt_footer": "Karibu tena!"}
+    with pytest.raises(HTTPException) as e:  # a switch must be true/false
+        await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"receipt_email": "yes"}), s, admin)
+    assert e.value.status_code == 422
+    with pytest.raises(HTTPException) as e:  # footer is capped
+        await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"receipt_footer": "x" * 121}), s, admin)
+    assert e.value.status_code == 422

@@ -125,6 +125,8 @@ export interface SaleInfo {
   mpesaRef?: string
   creditName?: string
   creditPhone?: string
+  /** Customer's KRA PIN, when they ask for it on the receipt. Printed for this sale only. */
+  customerPin?: string
 }
 
 export interface Settings {
@@ -161,6 +163,14 @@ export interface Settings {
   showVat: boolean
   showLogo: boolean
   smsReceipt: boolean
+  // What the business shows on receipts and invoices (a missing value means show)
+  receiptBranch?: boolean
+  receiptPhone?: boolean
+  receiptEmail?: boolean
+  receiptKraPin?: boolean
+  receiptVatNo?: boolean
+  receiptCashier?: boolean
+  receiptFooter?: string
   // Branches
   branchInventory: boolean
   consolidatedReports: boolean
