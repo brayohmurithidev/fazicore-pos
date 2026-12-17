@@ -141,13 +141,20 @@ export async function renderTestReceipt(settings: Settings): Promise<Uint8Array>
   const date = now.toLocaleDateString('en-KE', { day: '2-digit', month: 'short', year: 'numeric' })
   const time = now.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' })
 
+  const TW = settings.receiptPaper === '58mm' ? 32 : 48
+  const ruler = '1234567890'.repeat(5).slice(0, TW)
+
   return render(
-    <Printer type="epson" width={W}>
+    <Printer type="epson" width={TW}>
       <Text align="center" bold size={{ width: 2, height: 1 }}>TEST PRINT</Text>
       <Br />
-      <Text align="center" bold>{clip(settings.businessName.toUpperCase(), W)}</Text>
+      <Text align="center" bold>{clip(settings.businessName.toUpperCase(), TW)}</Text>
       <Line />
       <Text>Date: {date}  {time}</Text>
+      <Line />
+      <Text>Paper set to: {settings.receiptPaper === '58mm' ? '58mm' : settings.receiptPaper === 'a4' ? 'A4' : '80mm'}</Text>
+      <Text>{ruler}</Text>
+      <Text>If the numbers above wrap onto a second line, or stop well short of the right edge, change Receipt Paper in Settings.</Text>
       <Line />
       <Text align="center">Printer is working correctly!</Text>
       <Text align="center">Powered by Fazistore</Text>

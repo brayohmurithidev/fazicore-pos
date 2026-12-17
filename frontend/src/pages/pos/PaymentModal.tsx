@@ -334,7 +334,9 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
   const { data: mpesaStatus } = useMpesaStatus()
   const hasDaraja = !!mpesaStatus?.has_live_credentials
 
-  const hasStk    = !isLocalMode && settings.mpesaStk    && flags.mpesa_stk    !== false
+  // STK Push is offered only when Daraja credentials are saved. Without them the push used to run in a
+  // fake simulation that marked the sale paid with no money received.
+  const hasStk    = !isLocalMode && settings.mpesaStk    && flags.mpesa_stk    !== false && hasDaraja
   const hasManual = settings.mpesaManual && flags.mpesa_manual !== false
   const hasMpesa  = hasStk || hasManual
 
