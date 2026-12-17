@@ -18,6 +18,7 @@ const MAP: Array<[keyof Settings, string]> = [
   ['receiptVatNo', 'receipt_vat_no'],
   ['receiptCashier', 'receipt_cashier'],
   ['receiptFooter', 'receipt_footer'],
+  ['receiptWebsite', 'receipt_website'],
 ]
 
 /** The server-side part of a settings change, or null when it holds nothing shared. */

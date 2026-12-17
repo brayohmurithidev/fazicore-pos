@@ -171,6 +171,7 @@ export interface Settings {
   receiptVatNo?: boolean
   receiptCashier?: boolean
   receiptFooter?: string
+  receiptWebsite?: string
   // Branches
   branchInventory: boolean
   consolidatedReports: boolean

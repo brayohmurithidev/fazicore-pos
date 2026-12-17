@@ -8,6 +8,7 @@ export interface ReceiptFields {
   branchLocation: string
   phone: string
   email: string
+  website: string
   kraPin: string
   vatNo: string
   cashier: string
@@ -24,6 +25,7 @@ export function receiptFields(sale: SaleInfo, s: Settings): ReceiptFields {
     branchLocation: on(s.receiptBranch) ? sale.branchLocation ?? '' : '',
     phone: on(s.receiptPhone) ? s.businessPhone ?? '' : '',
     email: on(s.receiptEmail) ? s.businessEmail ?? '' : '',
+    website: (s.receiptWebsite ?? '').trim(),
     kraPin: on(s.receiptKraPin) ? s.kraPin ?? '' : '',
     vatNo: on(s.receiptVatNo) ? s.vatNumber ?? '' : '',
     cashier: on(s.receiptCashier) ? sale.cashier : '',
