@@ -98,3 +98,20 @@ async def test_receipt_settings_switches_and_footer_text(db):
     with pytest.raises(HTTPException) as e:  # footer is capped
         await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"receipt_footer": "x" * 121}), s, admin)
     assert e.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_logo_must_be_a_small_png_and_audit_does_not_store_the_image(db):
+    s, org, admin, _ = db
+    logo = "data:image/png;base64," + "A" * 500
+    out = await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"receipt_logo": logo, "show_logo": True}), s, admin)
+    assert out.business_settings["receipt_logo"] == logo
+    for bad in ("data:image/jpeg;base64,AAAA", "data:image/png;base64," + "A" * 60_000):
+        with pytest.raises(HTTPException) as e:
+            await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"receipt_logo": bad}), s, admin)
+        assert e.value.status_code == 422
+    out = await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"receipt_logo": ""}), s, admin)  # remove
+    assert out.business_settings["receipt_logo"] == ""
+    from sqlalchemy import select
+    rows = (await s.execute(select(AuditLog))).scalars().all()
+    assert all(len(str(r.details)) < 2000 for r in rows)

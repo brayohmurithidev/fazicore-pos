@@ -95,6 +95,7 @@ async function _printReceipt(sale: SaleInfo, settings: Settings) {
   // ── Receipt content ───────────────────────────────────────────────────────
   const header = `
     <div class="center" style="margin-bottom:6px">
+      ${rf.logo ? `<img src="${rf.logo}" alt="" style="max-width:100%;max-height:22mm;display:block;margin:0 auto 4px">` : ''}
       <div class="title">${esc(settings.businessName.toUpperCase())}</div>
       ${rf.branchName ? `<div class="bold small">${esc(rf.branchName)}</div>` : ''}
       ${rf.branchLocation ? `<div class="small">${esc(rf.branchLocation)}</div>` : ''}
@@ -318,6 +319,7 @@ function buildA4Invoice(sale: SaleInfo, settings: Settings, ctx: A4Ctx): string 
 <body>
   <div class="letterhead">
     <div>
+      ${rf.logo ? `<img src="${rf.logo}" alt="" style="max-height:18mm;max-width:60mm;display:block;margin-bottom:6px">` : ''}
       <div class="brand-name">${esc(settings.businessName)}</div>
       ${settings.businessType ? `<div class="brand-tag">${esc(settings.businessType)}</div>` : ''}
       <div class="brand-lines">${contactLines}</div>

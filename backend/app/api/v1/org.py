@@ -89,9 +89,11 @@ BUSINESS_SWITCHES = (
     "low_stock_alerts", "expiry_tracking", "show_vat",
     # What the business shows on receipts and invoices
     "receipt_branch", "receipt_phone", "receipt_email", "receipt_kra_pin", "receipt_vat_no",
-    "receipt_cashier", "receipt_footer",
+    "receipt_cashier", "receipt_footer", "receipt_logo", "show_logo",
 )
-RECEIPT_TEXT_KEYS = ("receipt_footer",)
+RECEIPT_LOGO_KEY = "receipt_logo"  # a small PNG as a data URL, shown on receipts and invoices
+RECEIPT_LOGO_MAX = 60_000
+RECEIPT_TEXT_KEYS = ("receipt_footer", RECEIPT_LOGO_KEY)
 RECEIPT_TEXT_MAX = 120
 
 
@@ -176,7 +178,11 @@ async def update_org_settings(
         if unknown:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Unknown setting: {unknown[0]}")
         for k, v in data.business_settings.items():
-            if k in RECEIPT_TEXT_KEYS:
+            if k == RECEIPT_LOGO_KEY:
+                v = v if isinstance(v, str) else None
+                if v is None or len(v) > RECEIPT_LOGO_MAX or (v and not v.startswith("data:image/png;base64,")):
+                    raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Logo must be a small PNG image")
+            elif k in RECEIPT_TEXT_KEYS:
                 if not isinstance(v, str) or len(v.strip()) > RECEIPT_TEXT_MAX:
                     raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"{k} must be text of at most {RECEIPT_TEXT_MAX} characters")
                 data.business_settings[k] = v.strip()
@@ -186,7 +192,9 @@ async def update_org_settings(
         new_bs = {**old_bs, **data.business_settings}
         if new_bs != old_bs:
             org.business_settings = new_bs
-            bs_changes = {k: [old_bs.get(k), v] for k, v in new_bs.items() if old_bs.get(k) != v}
+            # The logo is a big text value: record that it changed, not the image itself.
+            _show = lambda k, x: ("(logo)" if x else None) if k == RECEIPT_LOGO_KEY else x  # noqa: E731
+            bs_changes = {k: [_show(k, old_bs.get(k)), _show(k, v)] for k, v in new_bs.items() if old_bs.get(k) != v}
             await log_action(session, current_user, "org.business_settings_changed", "organization", org.id, org.name, {"changes": bs_changes})
     if data.currency is not None:
         org.currency = data.currency.upper()

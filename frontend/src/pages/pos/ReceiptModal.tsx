@@ -67,7 +67,6 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
   const vatRates = [...new Set(sale.items.filter(i => i.vatRate > 0).map(i => Math.round(i.vatRate * 100)))]
   const vatLabel = vatRates.length === 1 ? `VAT (${vatRates[0]}%)` : 'VAT (incl.)'
   const showVat = settings.showVat && !!settings.vatNumber?.trim() && vatTotal > 0
-  const showLogo = settings.showLogo
   const showSms = settings.smsReceipt
 
   const discountAmt = Math.max(0, Math.round(sale.subtotal - sale.total))
@@ -81,9 +80,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
         <div className="border border-gray-200 rounded-lg p-7 mb-4 bg-white receipt-print">
           <div className="flex justify-between items-start mb-5">
             <div>
-              {showLogo && (
-                <div className="w-14 h-14 rounded-lg bg-gray-100 border border-gray-200 flex items-center justify-center mb-2 text-[10px] font-bold text-gray-400 tracking-widest">LOGO</div>
-              )}
+              {rf.logo && <img src={rf.logo} alt="" className="max-h-16 max-w-[220px] mb-2" />}
               <div className="font-extrabold text-lg text-gray-900 mb-0.5 leading-tight">{biz.name}</div>
               {rf.branchName && <div className="text-sm font-semibold text-gray-700">{rf.branchName}</div>}
               {rf.branchLocation && <div className="text-xs text-gray-500">{rf.branchLocation}</div>}
@@ -176,9 +173,7 @@ export function ReceiptModal({ open, onClose, sale }: Props) {
         <div className="flex justify-center mb-4">
           <div style={{ ...rc, background: '#fff', border: '1px solid #ddd', padding: '20px 24px', width: 280, boxShadow: '2px 2px 8px rgba(0,0,0,0.08)' }} className="receipt-print">
             <div className="text-center mb-2.5" style={rc}>
-              {showLogo && (
-                <div style={{ width: 48, height: 48, background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 6px', fontSize: 9, fontWeight: 700, color: '#9ca3af', letterSpacing: 2 }}>LOGO</div>
-              )}
+              {rf.logo && <img src={rf.logo} alt="" style={{ maxWidth: '100%', maxHeight: 56, margin: '0 auto 6px', display: 'block' }} />}
               <div style={{ fontWeight: 700, fontSize: 15, letterSpacing: 1 }}>{biz.name.toUpperCase()}</div>
               {rf.branchName && <div style={{ fontSize: 12, fontWeight: 600 }}>{rf.branchName}</div>}
               {rf.branchLocation && <div style={{ fontSize: 11 }}>{rf.branchLocation}</div>}

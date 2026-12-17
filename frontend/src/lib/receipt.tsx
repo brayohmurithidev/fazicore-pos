@@ -1,5 +1,5 @@
 import React from 'react'
-import { Printer, Text, Row, Line, Cut, Br, render } from 'react-thermal-printer'
+import { Printer, Text, Row, Line, Cut, Br, Image, render } from 'react-thermal-printer'
 import type { SaleInfo, Settings } from '@/types'
 import { fmtQty, lineAmount } from '@/lib/qty'
 import { receiptFields } from '@/lib/receiptFields'
@@ -42,9 +42,10 @@ export async function renderReceipt(sale: SaleInfo, settings: Settings): Promise
   const totalLine = padRow('TOTAL', f(sale.total), W)
   const rf = receiptFields(sale, settings)
 
-  return render(
+  const doc = (logo: string) => (
     <Printer type="epson" width={W}>
       {/* ── Header ── */}
+      {logo && <Image align="center" src={logo} />}
       <Text align="center" bold size={{ width: 2, height: 2 }}>
         {settings.businessName.toUpperCase()}
       </Text>
@@ -135,8 +136,15 @@ export async function renderReceipt(sale: SaleInfo, settings: Settings): Promise
       <Br />
       <Br />
       <Cut />
-    </Printer>,
+    </Printer>
   )
+
+  // The logo is optional and printer-specific: any failure just prints the receipt without it.
+  const logo = settings.thermalLogo ? rf.logo : ''
+  if (logo) {
+    try { return await render(doc(logo)) } catch { /* print without the logo */ }
+  }
+  return render(doc(''))
 }
 
 export async function renderTestReceipt(settings: Settings): Promise<Uint8Array> {

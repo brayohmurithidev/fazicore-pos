@@ -171,6 +171,10 @@ export interface Settings {
   receiptVatNo?: boolean
   receiptCashier?: boolean
   receiptFooter?: string
+  /** Business logo as a small PNG data URL (shared with every device online). */
+  logoData?: string
+  /** This computer's thermal printer prints the logo (off by default: slow on some printers). */
+  thermalLogo?: boolean
   // Branches
   branchInventory: boolean
   consolidatedReports: boolean
