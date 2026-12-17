@@ -18,6 +18,7 @@ import { useThemeStore } from '@/stores/theme'
 import { useBranchStore } from '@/stores/branch'
 import { useBranches, useMyInvoices, useUpdateOrgSettings } from '@/lib/queries'
 import { isLocalMode } from '@/lib/local-mode'
+import { fileToLogo } from '@/lib/logo'
 import { checkLicence, licenceDetails, requestCode, savedLicence, type LicenceStatus } from '@/lib/licence'
 import {
   connectPrinter, forgetPort, getPort, getTauriPort, getAvailablePorts, getSystemPrinters, testPrint,
@@ -807,6 +808,56 @@ function TillBranchSection() {
   )
 }
 
+function LogoSection() {
+  const { settings, update } = useSettingsStore()
+  const [busy, setBusy] = useState(false)
+  const logo = settings.logoData ?? ''
+
+  const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setBusy(true)
+    try {
+      const data = await fileToLogo(file)
+      update({ logoData: data, showLogo: true })
+      toast.success('Logo saved')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not use that picture.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Section title="Business logo">
+      <div className="text-xs text-gray-400 mb-2">Shown on invoices, the receipt preview and, if you turn it on below, thermal receipts.{!isLocalMode && ' Shared with every device.'}</div>
+      <div className="flex items-center gap-4">
+        <div className="w-28 h-20 rounded-lg border border-dashed border-gray-300 bg-gray-50 flex items-center justify-center overflow-hidden">
+          {logo ? <img src={logo} alt="Logo" className="max-w-full max-h-full" /> : <span className="text-[11px] text-gray-400">No logo</span>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <label className={`px-3 py-1.5 rounded-md text-xs font-semibold border border-gray-300 bg-white hover:border-gray-500 cursor-pointer ${busy ? 'opacity-50 pointer-events-none' : ''}`}>
+            {logo ? 'Change logo' : 'Upload logo'}
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={onPick} />
+          </label>
+          {logo && (
+            <button type="button" onClick={() => { update({ logoData: '' }); toast.success('Logo removed') }} className="px-3 py-1.5 rounded-md text-xs font-semibold text-red-600 border border-red-200 hover:bg-red-50">
+              Remove
+            </button>
+          )}
+        </div>
+      </div>
+      {logo && (
+        <div className="mt-3 border-t border-gray-100 pt-2">
+          <Toggle label="Show logo on receipts and invoices" sub="Business-wide" value={settings.showLogo} onChange={(v) => { update({ showLogo: v }); toast.success('Saved') }} />
+          <Toggle label="Print the logo on this computer's thermal printer" sub="This computer only. Some printers, especially 58mm Bluetooth ones, print it slowly or not at all, so test with Print Test Receipt first." value={settings.thermalLogo === true} onChange={(v) => { update({ thermalLogo: v }); toast.success('Saved') }} />
+        </div>
+      )}
+    </Section>
+  )
+}
+
 function ReceiptDetailsSection({ isAdmin }: { isAdmin: boolean }) {
   const { settings, update } = useSettingsStore()
   const on = (v: boolean | undefined) => v !== false
@@ -890,6 +941,7 @@ function GeneralTab() {
       {isAdmin && (
         <Group id="business" title="Business" hint="Printed on receipts and invoices.">
           <div className="xl:col-span-2"><BusinessInfoSection /></div>
+          <div className="xl:col-span-2"><LogoSection /></div>
         </Group>
       )}
 

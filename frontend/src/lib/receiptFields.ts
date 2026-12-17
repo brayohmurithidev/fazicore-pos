@@ -14,6 +14,8 @@ export interface ReceiptFields {
   cashier: string
   customerPin: string
   footer: string
+  /** Logo data URL when the business shows one, else empty. */
+  logo: string
 }
 
 export const DEFAULT_RECEIPT_FOOTER = 'Thank you for your purchase!'
@@ -30,6 +32,7 @@ export function receiptFields(sale: SaleInfo, s: Settings): ReceiptFields {
     vatNo: on(s.receiptVatNo) ? s.vatNumber ?? '' : '',
     cashier: on(s.receiptCashier) ? sale.cashier : '',
     customerPin: sale.customerPin ?? '',
+    logo: s.showLogo ? s.logoData ?? '' : '',
     footer: (s.receiptFooter ?? '').trim() || DEFAULT_RECEIPT_FOOTER,
   }
 }
