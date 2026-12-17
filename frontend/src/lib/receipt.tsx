@@ -53,6 +53,7 @@ export async function renderReceipt(sale: SaleInfo, settings: Settings): Promise
       {rf.branchLocation && <Text align="center">{clip(rf.branchLocation, W)}</Text>}
       {rf.phone  && <Text align="center">{clip(rf.phone, W)}</Text>}
       {rf.email  && <Text align="center">{clip(rf.email, W)}</Text>}
+      {rf.website && <Text align="center">{clip(rf.website, W)}</Text>}
       {rf.kraPin && <Text align="center">KRA PIN: {rf.kraPin}</Text>}
       {rf.vatNo  && <Text align="center">VAT: {rf.vatNo}</Text>}
 

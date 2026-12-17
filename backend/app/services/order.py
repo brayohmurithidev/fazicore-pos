@@ -234,6 +234,7 @@ class OrderService:
                     org_id=org_id,
                     name=data.credit_customer_name or "Walk-in customer",
                     phone=data.credit_customer_phone,
+                    kra_pin=data.customer_kra_pin,
                 )
                 self.session.add(new_customer)
                 await self.session.flush()
@@ -260,6 +261,7 @@ class OrderService:
             cash_amount=data.cash_amount,
             credit_customer_name=data.credit_customer_name,
             credit_customer_phone=data.credit_customer_phone,
+            customer_kra_pin=data.customer_kra_pin,
             notes=data.notes,
             idempotency_key=data.idempotency_key,
             receipt_ref=data.receipt_ref,
@@ -294,6 +296,9 @@ class OrderService:
             )
             customer = cust_result.scalar_one_or_none()
             if customer:
+                # Remember the buyer's KRA PIN on the customer so the next invoice can reuse it.
+                if data.customer_kra_pin and not customer.kra_pin:
+                    customer.kra_pin = data.customer_kra_pin
                 # Always update stats regardless of loyalty toggle
                 customer.total_spent = float(customer.total_spent) + float(total)
                 customer.total_orders = customer.total_orders + 1

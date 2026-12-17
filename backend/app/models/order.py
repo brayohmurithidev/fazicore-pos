@@ -93,6 +93,8 @@ class Order(Base, TimestampMixin):
     cash_amount: Mapped[float] = mapped_column(Numeric(12, 2), default=0)
     credit_customer_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     credit_customer_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Buyer's KRA PIN when they asked for it on the receipt (also sent to eTIMS as custTin).
+    customer_kra_pin: Mapped[str | None] = mapped_column(String(11), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     # Till-side identity, set when the sale was rung up on a device (mobile app).

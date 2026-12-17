@@ -92,6 +92,8 @@ def _build_payload(
         "invcNo": seq,
         "orgInvcNo": 0,
         "cisInvcNo": order.order_number,
+        "custTin": order.customer_kra_pin,
+        "custNm": order.credit_customer_name,
         "salesTyCd": "N",
         "rcptTyCd": "S",
         "pmtTyCd": _PMT.get(order.payment_method, "01"),
@@ -114,7 +116,7 @@ def _build_payload(
         "modrId":  str(order.cashier_id),
         "modrNm":  order.cashier_name or "Cashier",
         "receipt": {
-            "custTin": None, "custMblNo": None,
+            "custTin": order.customer_kra_pin, "custMblNo": None,
             "rptNo": seq,
             "trdeNm": org_name,
             "adrs": "Nairobi, Kenya",

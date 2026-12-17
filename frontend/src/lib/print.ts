@@ -101,6 +101,7 @@ async function _printReceipt(sale: SaleInfo, settings: Settings) {
       ${rf.branchLocation ? `<div class="small">${esc(rf.branchLocation)}</div>` : ''}
       ${rf.phone ? `<div class="small">${esc(rf.phone)}</div>` : ''}
       ${rf.email ? `<div class="small">${esc(rf.email)}</div>` : ''}
+      ${rf.website ? `<div class="small">${esc(rf.website)}</div>` : ''}
       ${rf.kraPin ? `<div class="small">KRA PIN: ${esc(rf.kraPin)}</div>` : ''}
       ${rf.vatNo ? `<div class="small">VAT No: ${esc(rf.vatNo)}</div>` : ''}
     </div>
@@ -251,6 +252,7 @@ function buildA4Invoice(sale: SaleInfo, settings: Settings, ctx: A4Ctx): string 
     settings.country ? esc(settings.country) : '',
     rf.phone ? `Tel: ${esc(rf.phone)}` : '',
     rf.email ? esc(rf.email) : '',
+    rf.website ? esc(rf.website) : '',
   ].filter(Boolean).map((l) => `<div>${l}</div>`).join('')
 
   const fiscal = [

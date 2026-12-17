@@ -879,6 +879,18 @@ function ReceiptDetailsSection({ isAdmin }: { isAdmin: boolean }) {
         <Toggle key={k} label={label} sub={sub} value={on(settings[k])} onChange={(v) => set(k, v)} locked={!isAdmin} lockedReason="Admin only" />
       ))}
       <div className="py-2">
+        <div className="text-sm font-medium text-gray-900">Website or social handle</div>
+        <div className="text-xs text-gray-400 mt-0.5 mb-1.5">Printed under the contact lines. Leave empty to print nothing.</div>
+        <Input
+          key={`w-${settings.receiptWebsite ?? ''}`}
+          defaultValue={settings.receiptWebsite ?? ''}
+          maxLength={120}
+          disabled={!isAdmin}
+          placeholder="e.g. www.myshop.co.ke or @myshop"
+          onBlur={(e) => { const v = e.target.value.trim(); if (v !== (settings.receiptWebsite ?? '')) { update({ receiptWebsite: v }); toast.success('Saved') } }}
+        />
+      </div>
+      <div className="py-2">
         <div className="text-sm font-medium text-gray-900">Footer message</div>
         <div className="text-xs text-gray-400 mt-0.5 mb-1.5">Printed at the bottom. Leave empty for "Thank you for your purchase!"</div>
         <Input

@@ -614,7 +614,7 @@ export function PaymentModal({ open, onClose, total, onComplete, settings }: Pro
                           <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-52 overflow-y-auto">
                             {custMatches.slice(0, 6).map((c) => (
                               <button key={c.id} type="button"
-                                onMouseDown={(e) => { e.preventDefault(); setCreditName(c.name); setCreditPhone(c.phone ?? ''); setCustOpen(false) }}
+                                onMouseDown={(e) => { e.preventDefault(); setCreditName(c.name); setCreditPhone(c.phone ?? ''); setCustOpen(false); if (c.kra_pin) { setCustPin(c.kra_pin); setPinOpen(true) } }}
                                 className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-gray-50 border-b border-gray-50 last:border-0"
                               >
                                 <div className="min-w-0">

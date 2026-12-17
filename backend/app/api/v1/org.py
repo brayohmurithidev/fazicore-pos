@@ -89,11 +89,11 @@ BUSINESS_SWITCHES = (
     "low_stock_alerts", "expiry_tracking", "show_vat",
     # What the business shows on receipts and invoices
     "receipt_branch", "receipt_phone", "receipt_email", "receipt_kra_pin", "receipt_vat_no",
-    "receipt_cashier", "receipt_footer", "receipt_logo", "show_logo",
+    "receipt_cashier", "receipt_footer", "receipt_website", "receipt_logo", "show_logo",
 )
 RECEIPT_LOGO_KEY = "receipt_logo"  # a small PNG as a data URL, shown on receipts and invoices
 RECEIPT_LOGO_MAX = 60_000
-RECEIPT_TEXT_KEYS = ("receipt_footer", RECEIPT_LOGO_KEY)
+RECEIPT_TEXT_KEYS = ("receipt_footer", "receipt_website", RECEIPT_LOGO_KEY)
 RECEIPT_TEXT_MAX = 120
 
 

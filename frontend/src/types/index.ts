@@ -175,6 +175,7 @@ export interface Settings {
   logoData?: string
   /** This computer's thermal printer prints the logo (off by default: slow on some printers). */
   thermalLogo?: boolean
+  receiptWebsite?: string
   // Branches
   branchInventory: boolean
   consolidatedReports: boolean

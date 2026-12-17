@@ -92,6 +92,8 @@ async def test_receipt_settings_switches_and_footer_text(db):
     out = await org_api.update_org_settings(
         org_api.OrgSettingsUpdate(business_settings={"receipt_phone": False, "receipt_footer": "  Karibu tena!  "}), s, admin)
     assert out.business_settings == {"receipt_phone": False, "receipt_footer": "Karibu tena!"}
+    out = await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"receipt_website": "www.acme.co.ke"}), s, admin)
+    assert out.business_settings["receipt_website"] == "www.acme.co.ke"
     with pytest.raises(HTTPException) as e:  # a switch must be true/false
         await org_api.update_org_settings(org_api.OrgSettingsUpdate(business_settings={"receipt_email": "yes"}), s, admin)
     assert e.value.status_code == 422
