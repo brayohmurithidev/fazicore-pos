@@ -127,6 +127,7 @@ export interface ApiOrder {
   cash_amount: number
   credit_customer_name: string | null
   credit_customer_phone: string | null
+  customer_kra_pin?: string | null
   notes: string | null
   voided_by: number | null
   voided_at: string | null
@@ -338,6 +339,7 @@ export interface ApiCustomer {
   phone: string | null
   address: string | null
   notes: string | null
+  kra_pin?: string | null
   loyalty_points: number
   total_spent: number
   total_orders: number

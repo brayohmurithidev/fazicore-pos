@@ -15,6 +15,7 @@ class Customer(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True, index=True)
     phone: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    kra_pin: Mapped[str | None] = mapped_column(String(11), nullable=True)
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     loyalty_points: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

@@ -1,3 +1,4 @@
+import { isLocalMode } from '@/lib/local-mode'
 import { ClearButton } from '@/components/shared/ClearButton'
 import { useState } from 'react'
 import {
@@ -48,7 +49,7 @@ async function openExternal(url: string) {
 function CustomerFormModal({ open, onClose, initial }: {
   open: boolean; onClose: () => void; initial: ApiCustomer | null
 }) {
-  const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', notes: '' })
+  const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', notes: '', kraPin: '' })
   const [error, setError] = useState<string | null>(null)
   const create = useCreateCustomer()
   const update = useUpdateCustomer()
@@ -60,8 +61,8 @@ function CustomerFormModal({ open, onClose, initial }: {
   const handleOpen = () => {
     setError(null)
     setForm(initial
-      ? { name: initial.name, phone: initial.phone ?? '', email: initial.email ?? '', address: initial.address ?? '', notes: initial.notes ?? '' }
-      : { name: '', phone: '', email: '', address: '', notes: '' })
+      ? { name: initial.name, phone: initial.phone ?? '', email: initial.email ?? '', address: initial.address ?? '', notes: initial.notes ?? '', kraPin: initial.kra_pin ?? '' }
+      : { name: '', phone: '', email: '', address: '', notes: '', kraPin: '' })
   }
 
   const phoneNorm = normalisePhone(form.phone)
@@ -74,7 +75,7 @@ function CustomerFormModal({ open, onClose, initial }: {
     if (phoneNorm && !phoneLooksValid(phoneNorm)) { setError('That phone number does not look right. Use a number like 0712 345 678.'); return }
     setError(null)
     try {
-      const payload = { name: form.name.trim(), phone: phoneNorm || null, email: form.email || null, address: form.address || null, notes: form.notes || null }
+      const payload = { name: form.name.trim(), phone: phoneNorm || null, email: form.email || null, address: form.address || null, notes: form.notes || null, kra_pin: form.kraPin.trim().toUpperCase() || null }
       if (initial) { await update.mutateAsync({ id: initial.id, data: payload }); toast.success('Customer updated') }
       else { await create.mutateAsync(payload); toast.success('Customer created') }
       onClose()
@@ -105,6 +106,13 @@ function CustomerFormModal({ open, onClose, initial }: {
             <Label className="text-xs text-gray-500 mb-1.5 block">Address</Label>
             <Input value={form.address} onChange={(e) => set('address', e.target.value)} placeholder="e.g. Moi Avenue, Nairobi" />
           </div>
+          {!isLocalMode && (
+            <div>
+              <Label className="text-xs text-gray-500 mb-1.5 block">KRA PIN (optional)</Label>
+              <Input value={form.kraPin} onChange={(e) => set('kraPin', e.target.value.toUpperCase())} placeholder="e.g. A123456789Z" maxLength={14} className="font-mono" />
+              <p className="text-[11px] text-gray-400 mt-1">Printed on this customer's invoices and sent with their sales to KRA.</p>
+            </div>
+          )}
           <div>
             <Label className="text-xs text-gray-500 mb-1.5 block">Notes</Label>
             <Input value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="e.g. Pays on the 5th of each month" />

@@ -65,6 +65,7 @@ function orderToSaleInfo(order: ApiOrder): SaleInfo {
     mpesaRef: order.mpesa_ref || undefined,
     creditName: order.credit_customer_name || undefined,
     creditPhone: order.credit_customer_phone || undefined,
+    customerPin: order.customer_kra_pin || undefined,
     notes: order.notes || undefined,
   }
 }
