@@ -132,14 +132,13 @@ class _ProductImportScreenState extends ConsumerState<ProductImportScreen> {
 
   Future<void> _pick() async {
     setState(() => _error = null);
-    final res = await FilePicker.pickFiles(
+    final f = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: const ['csv', 'txt'],
-      withData: true,
     );
-    final f = res?.files.single;
-    if (f == null || f.bytes == null) return;
-    final grid = parseCsv(utf8.decode(f.bytes!, allowMalformed: true).replaceFirst('﻿', ''));
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    final grid = parseCsv(utf8.decode(bytes, allowMalformed: true).replaceFirst('\ufeff', ''));
     if (grid.length < 2) {
       setState(() => _error = 'That file has no rows. Save your sheet as CSV and try again.');
       return;
