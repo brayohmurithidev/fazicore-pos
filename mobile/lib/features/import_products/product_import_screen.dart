@@ -132,7 +132,7 @@ class _ProductImportScreenState extends ConsumerState<ProductImportScreen> {
 
   Future<void> _pick() async {
     setState(() => _error = null);
-    final res = await FilePicker.platform.pickFiles(
+    final res = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['csv', 'txt'],
       withData: true,
